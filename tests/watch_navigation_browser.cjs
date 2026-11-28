@@ -26,8 +26,10 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     const u = new URL(req.url, 'http://localhost');
     const json = data => {res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
     if (u.pathname.startsWith('/static/')) {
-      const name = path.basename(u.pathname);
-      res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'image/png');
+      const name = u.pathname.slice('/static/'.length);
+      if (!/^(?:fonts\/[\w-]+\.woff2|[\w.-]+)$/.test(name)) { res.writeHead(404); return res.end(); }
+      const types = {'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2', '.png':'image/png'};
+      res.setHeader('Content-Type', types[path.extname(name)] || 'application/octet-stream');
       return res.end(fs.readFileSync(path.join(root, name)));
     }
     if (!u.pathname.startsWith('/api/')) {
@@ -92,6 +94,11 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
       if (!out) return;
       fs.mkdirSync(out,{recursive:true});
       await page.addStyleTag({content:'html:after{content:"";position:fixed;inset:0;border-radius:50%;box-shadow:0 0 0 100vw #000;pointer-events:none;z-index:999}'});
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const finite = document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(finite.map(a => a.finished));
+      });
       await page.screenshot({path:path.join(out,name+'.png')});
     }
     await page.addInitScript(() => {
@@ -107,6 +114,11 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     });
     await page.goto(base+'/watch');
     await page.locator('#bootHint').waitFor({state:'hidden'});
+    assert.ok(await page.getByText('SynthPulse',{exact:true}).isVisible(), 'The home wordmark stays visible alongside the overview');
+    await page.evaluate(() => document.fonts.ready);
+    for (const font of ['700 16px Montserrat','400 16px Roboto']) {
+      assert.ok(await page.evaluate(f => document.fonts.check(f),font), 'The local watch font loads: '+font);
+    }
     await shot('start');
     await page.click('#mic');
     assert.equal(await page.locator('#mic').getAttribute('data-phase'), 'opening');
@@ -122,10 +134,17 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.emulateMedia({reducedMotion:'no-preference'});
     for(const width of [200,240,320]){
       await page.setViewportSize({width,height:width});
-      for (const id of ['mic','showChats','showInbox','options']) {
+      for (const id of ['briefOpen','type','mic','liveStart','showChats','showInbox','options']) {
         const box=await page.locator('#'+id).boundingBox();
         assert.ok(Math.hypot(box.x+box.width/2-width/2,box.y+box.height/2-width/2)<width/2-5);
       }
+      const clipped = await page.locator('.watch-brand, .watch-nav button').evaluateAll(nodes => nodes.filter(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node.matches('button') ? node.lastChild : node);
+        const box = range.getBoundingClientRect(), radius = innerWidth / 2;
+        return [box.left,box.right].some(x => [box.top,box.bottom].some(y => Math.hypot(x-radius,y-radius)>radius));
+      }).map(node => node.textContent));
+      assert.deepEqual(clipped, [], 'Home labels inside the '+width+'px circle');
     }
     await page.setViewportSize({width:240,height:240});
     await page.click('#showChats');
@@ -178,6 +197,8 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.click('#workHome');
     await page.click('#showInbox');
     await page.getByText(findings[0].body).waitFor();
+    const firstFinding = await page.locator('#inboxList button').first().boundingBox();
+    assert.ok(firstFinding.y + firstFinding.height / 2 < 200, 'The first scout finding is visible on opening the inbox');
     await shot('meldingen');
     assert.equal(await page.locator('#inboxList .new-finding').count(),0);
     findings.unshift({...findings[0], body:'Nieuwe bevinding', at:1795855000});
@@ -265,7 +286,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     assert.equal(await page.inputValue('#draft'),'Wanneer is mijn overleg?\n\nBron: Werkagenda');assert.ok(page.url().includes('/session/chat-0'));
     await page.goto(base+'/watch?view=inbox');await page.locator('#inboxList button').first().click();
     await page.click('#priceOpen');await page.fill('#priceInput','250');await page.click('#priceSave');assert.equal(ceiling,250);
-    await page.click('#backInbox');await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
+    await page.click('#backInbox');await page.getByLabel('Meldingsopties',{exact:true}).click();await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
     assert.deepEqual(errors,[]);
     console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');

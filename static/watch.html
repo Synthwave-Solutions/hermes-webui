@@ -3,27 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080f19">
-<title>Super Agent · Horloge</title>
+<meta name="theme-color" content="#0b1220">
+<title>SynthPulse · Horloge</title>
 <base href="__WATCH_BASE__">
-<style>html,body{background:#080f19;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
+<style>html,body{background:#0b1220;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
 <link rel="stylesheet" href="static/voice-wave.css?v=1">
-<link rel="stylesheet" href="static/watch.css?v=6">
+<link rel="stylesheet" href="static/watch.css?v=7">
 <script defer src="static/realtime_voice.js?v=2"></script>
-<script defer src="static/watch-library.js?v=4"></script>
-<script defer src="static/watch-center.js?v=1"></script>
+<script defer src="static/watch-library.js?v=5"></script>
+<script defer src="static/watch-center.js?v=2"></script>
 <script defer src="static/watch.js?v=6"></script>
 </head>
 <body>
 <main id="face" data-view="home" data-reader="__WATCH_READER__">
-  <header><img src="static/synthwave-symbol.png" width="18" height="18" alt=""><span>SynthPulse</span><button id="briefOpen" aria-label="Open mijn overzicht">Overzicht ›</button></header>
+  <header>
+    <span class="watch-brand"><img src="static/synthwave-symbol.png" width="24" height="24" alt=""><span>SynthPulse</span></span>
+    <button id="briefOpen" aria-label="Open mijn overzicht">Overzicht ›</button>
+  </header>
   <p id="bootHint">Horlogebediening laden… <a href="?watch=1">Opnieuw laden</a></p>
   <noscript>Schakel JavaScript in om je opdracht te versturen.</noscript>
   <section id="home" aria-label="Spraakbediening">
     <div class="voice-controls">
       <button id="type" class="side" aria-label="Opdracht typen"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4"/></svg><span>Typ</span></button>
-      <button id="mic" class="primary" data-phase="idle" aria-label="Spreek"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
+      <button id="mic" class="primary" data-phase="idle" aria-label="Spreek"><span class="dial-index" aria-hidden="true"></span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
       <button id="liveStart" class="side" aria-label="Live spraak"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg><span>Live</span></button>
     </div>
     <strong id="micLabel">Spreek</strong>
@@ -68,7 +71,8 @@
     <div class="actions"><button id="workHome">Start</button><button id="workOptions">Meer</button></div>
   </section>
   <section id="chats" hidden>
-    <h1>Chats</h1><input id="chatSearch" type="search" aria-label="Zoek een chat" placeholder="Zoek een chat…">
+    <h1>Chats</h1>
+    <div class="chat-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5.5 5.5"/></svg><input id="chatSearch" type="search" aria-label="Zoek een chat" placeholder="Zoek een chat…"></div>
     <div id="chatList" class="rows"></div><button id="moreChats" hidden>Meer chats</button>
     <button class="goHome">Start</button>
   </section>
@@ -89,8 +93,17 @@
     </div>
   </section>
   <section id="inbox" hidden>
-    <h1>Meldingen</h1><button id="followNotices">Gevolgde opdrachten</button><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
-    <div id="inboxList" class="rows"></div><button class="goHome">Start</button>
+    <div class="inbox-tools">
+      <h1>Meldingen</h1>
+      <details id="inboxPreferences">
+        <summary aria-label="Meldingsopties" title="Meldingsopties"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></summary>
+        <div class="inbox-preferences">
+          <button id="followNotices">Gevolgde opdrachten</button><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
+        </div>
+      </details>
+    </div>
+    <div id="inboxList" class="rows"></div>
+    <button class="goHome">Start</button>
   </section>
   <section id="finding" hidden>
     <h1 id="findingBot"></h1><p id="findingAt" class="hint"></p><div id="findingBody"></div>
