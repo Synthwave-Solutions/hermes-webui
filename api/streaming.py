@@ -896,6 +896,9 @@ def _webui_surface_context_prompt(surface_context: Optional[dict]) -> str:
         ("profile", "Profile"),
         ("workspace", "Workspace"),
     )
+    if surface_context.get("source") == "watch":
+        from api.watch_voice import WATCH_INSTRUCTIONS
+        lines.append(WATCH_INSTRUCTIONS)
     for key, label in fields:
         raw = surface_context.get(key)
         value = str(raw).strip() if raw is not None else ""
@@ -7011,6 +7014,7 @@ def _run_agent_streaming(
     sender_identity=None,
     continuation_ref=None,
     execution_profile=None,
+    watch_mode=False,
 ):
     """Run agent in background thread, writing SSE events to STREAMS[stream_id].
 
@@ -7023,6 +7027,7 @@ def _run_agent_streaming(
     and the session user id handed to the agent) runs as that person, so being
     in someone else's chat grants nothing beyond your own access.
     """
+    _watch_turn_prompt = ""
     q = STREAMS.get(stream_id)
     if q is None:
         # The stream was cancelled before the worker started; the route layer
@@ -9109,7 +9114,7 @@ def _run_agent_streaming(
                 agent.ephemeral_system_prompt = _webui_ephemeral_system_prompt(
                     '\n\n'.join(p for p in (_personality_prompt, _personal_overlay) if p),
                     surface_context={
-                        'source': 'webui',
+                        'source': 'watch' if watch_mode else 'webui',
                         'session_id': session_id,
                         'profile': execution_profile or getattr(s, 'profile', None),
                         'workspace': s.workspace,
@@ -9137,6 +9142,8 @@ def _run_agent_streaming(
                     _cron_job_context = ''
                 if _cron_job_context:
                     agent.ephemeral_system_prompt += '\n\n' + _cron_job_context
+            if watch_mode:
+                _watch_turn_prompt = agent.ephemeral_system_prompt
             _pending_started_at = getattr(s, 'pending_started_at', None)
             # Normal chat-start sets pending_started_at before spawning this thread;
             # fallback to now only for recovered/legacy flows where that marker is absent
@@ -9658,6 +9665,8 @@ def _run_agent_streaming(
                             if 'credential_pool' in _agent_params:
                                 _agent_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                             agent = _AIAgent(**_agent_kwargs)
+                            if watch_mode and _watch_turn_prompt:
+                                agent.ephemeral_system_prompt = _watch_turn_prompt
                             from api.personal_mnemosyne import attach as _attach_personal_memory
                             agent = _attach_personal_memory(agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
                             with STREAMS_LOCK:
@@ -10776,6 +10785,8 @@ def _run_agent_streaming(
                     if 'credential_pool' in _agent_params:
                         _heal_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                     _heal_agent = _AIAgent(**_heal_kwargs)
+                    if watch_mode and _watch_turn_prompt:
+                        _heal_agent.ephemeral_system_prompt = _watch_turn_prompt
                     from api.personal_mnemosyne import attach as _attach_personal_memory
                     _heal_agent = _attach_personal_memory(_heal_agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
                     with STREAMS_LOCK:
