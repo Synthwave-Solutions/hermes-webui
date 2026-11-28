@@ -18,7 +18,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     ...Array.from({length:6},(_,i)=>({role:i%2?'assistant':'user',content:'Regel '+i})),
     {role:'user',content:'Wat staat er op de planning?'}, {role:'assistant',content:'Het weekoverzicht staat klaar.'}];
   const reader = 'a'.repeat(64);
-  let pending = null, answer = '', follow = 'off', ceiling = null;
+  let pending = null, answer = '', follow = 'off', ceiling = null, liveModuleLoads = 0;
   let active = '', partial = '', sent = 0, revision = 1, historyOnly = false;
   function startTurn(text) { history.push({role:'user',content:text});active='run-'+(++revision);partial=''; }
   function finishTurn(text) { history.push({role:'assistant',content:text});active='';partial='';revision++; }
@@ -28,6 +28,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     if (u.pathname.startsWith('/static/')) {
       const name = u.pathname.slice('/static/'.length);
       if (!/^(?:fonts\/[\w-]+\.woff2|[\w.-]+)$/.test(name)) { res.writeHead(404); return res.end(); }
+      if (name === 'realtime_voice.js') liveModuleLoads++;
       const types = {'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2', '.png':'image/png'};
       res.setHeader('Content-Type', types[path.extname(name)] || 'application/octet-stream');
       return res.end(fs.readFileSync(path.join(root, name)));
@@ -37,7 +38,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
       return res.end(fs.readFileSync(path.join(root,'watch.html'),'utf8').replace('__WATCH_BASE__','/').replace('__WATCH_READER__',reader).replace('__CSRF_TOKEN_JSON__','"test"'));
     }
     switch (u.pathname.slice(5)) {
-      case 'sessions': return json({sessions:sessions.map((s,i)=>({...s,message_count:i===0?history.length:0}))});
+      case 'sessions': assert.equal(u.searchParams.get('surface'),'watch'); return json({sessions:sessions.map((s,i)=>({...s,message_count:i===0?history.length:0}))});
       case 'me/watch-center':
       case 'me/watch-answer': {
         if(req.method==='GET'){
@@ -288,6 +289,12 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.click('#priceOpen');await page.fill('#priceInput','250');await page.click('#priceSave');assert.equal(ceiling,250);
     await page.click('#backInbox');await page.getByLabel('Meldingsopties',{exact:true}).click();await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
+    assert.equal(liveModuleLoads,0, 'Ordinary dictation and reading load no live call module');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(base+'/watch');
+    await page.click('#liveStart');
+    await page.locator('#mic[data-phase="opening"]').waitFor();
+    assert.equal(liveModuleLoads,1,'Live loaded on demand and fell back to local speech');
     assert.deepEqual(errors,[]);
     console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');
   } finally {

@@ -42,7 +42,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
     el('chatList').textContent = 'Chats ophalen…';
     el('moreChats').hidden = true;
     try {
-      const data = await api('sessions?exclude_hidden=1&personal=1');
+      const data = await api('sessions?exclude_hidden=1&personal=1&surface=watch');
       if (currentView() !== 'chats' || request !== chatRequest) return;
       sessions = (data.sessions || []).filter(s => validId(s.session_id) && !s.archived);
       drawChats();

@@ -1,0 +1,16 @@
+[Unit]
+Description=Keep the local SynthPulse speech recognition model ready
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/hermes-webui/watch-voice/venv/bin/python %h/hermes-webui/scripts/watch_local_transcribe.py --serve
+RuntimeDirectory=synthpulse-watch-stt
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

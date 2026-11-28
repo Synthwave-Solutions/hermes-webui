@@ -66,3 +66,20 @@ def test_watch_live_text_is_scoped_and_contains_only_visible_prose(monkeypatch):
     assert watch_voice.live_reply("chat", "r") == "Hallo"
     config.STREAM_PARTIAL_TEXT["r"] = "<think>unfinished"
     assert watch_voice.live_reply("chat", "r") == ""
+
+
+def test_watch_lists_interactive_conversations_by_origin(monkeypatch):
+    from api import cron_bots, watch_center
+    monkeypatch.setattr(cron_bots, "_load_chats", lambda **_: {"chats":{"default/old":{"session_id":"renamed"}}})
+    rows = [
+        {"session_id":"manual", "title":"Cron audit", "source_tag":"webui", "message_count":3},
+        {"session_id":"legacy", "title":"Weekly"},
+        {"session_id":"fork", "session_source":"fork", "parent_session_id":"manual"},
+        {"session_id":"terminal", "session_source":"external_agent"},
+        {"session_id":"managed", "cron_job":{"job_id":"j"}},
+        {"session_id":"scout", "cron_job":{"job_id":"s","kind":"scout"}},
+        {"session_id":"renamed", "title":"Weekly"},
+        {"session_id":"cron_old"}, {"session_id":"hook", "raw_source":"webhook"},
+        {"session_id":"child", "source_tag":"subagent", "session_source":"webui"},
+    ]
+    assert [r["session_id"] for r in watch_center.conversations(rows)] == ["manual","legacy","fork","terminal"]

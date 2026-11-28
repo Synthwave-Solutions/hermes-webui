@@ -440,7 +440,10 @@ def handle_transcribe(handler):
             return j(handler, {'error': 'No filename in upload'}, status=400)
         safe_name = _sanitize_upload_name(filename)
         suffix = Path(safe_name).suffix or '.webm'
-        with tempfile.NamedTemporaryFile(prefix='webui-stt-', suffix=suffix, delete=False) as tmp:
+        # The engine's local-command interface passes file paths. Its WAV
+        # converter preserves the stem, including our per-recording language hint.
+        prefix = 'webui-watch-nl-' if fields.get('surface') == 'watch' else 'webui-stt-'
+        with tempfile.NamedTemporaryFile(prefix=prefix, suffix=suffix, delete=False) as tmp:
             temp_path = tmp.name
             tmp.write(file_bytes)
         try:
