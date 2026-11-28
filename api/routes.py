@@ -6030,6 +6030,12 @@ def _csrf_rejection_error(handler) -> str:
 
 def _check_csrf(handler) -> bool:
     """Reject cross-origin or tokenless authenticated browser unsafe requests."""
+    from api import automation_token as _atok
+
+    if _atok.get_ctx(handler):
+        # Bearer service token on an allowlisted route (checked in check_auth):
+        # no cookie, so no CSRF. Cookie requests never reach this branch.
+        return True
     if not _check_same_origin_browser_request(handler):
         return False
     if not _is_browser_unsafe_request(handler):
@@ -9956,6 +9962,11 @@ _SIDEBAR_SESSION_RESPONSE_FIELDS = {
     "read_only",
     "is_read_only",
     "gateway_routing",
+    # Group chats filter (sidebar and conversation board): who is in the chat.
+    # Rows are already limited to chats the viewer may see.
+    "owner_email",
+    "participants",
+    "bot_participants",
 }
 
 
@@ -12433,6 +12444,9 @@ def handle_get(handler, parsed) -> bool:
     from api.workspace_access import guard_session_request as guard_workspace_request
     if not guard_workspace_request(handler, parsed):
         return True
+    from api import poll_memo
+    if poll_memo.serve(handler, parsed):
+        return True
     proxy_result = _handle_extension_sidecar_proxy(handler, parsed, "GET")
     if proxy_result is not False:
         return proxy_result
@@ -14696,6 +14710,11 @@ from api.project_collaboration import transaction as _project_transaction
 @_project_transaction
 def handle_post(handler, parsed) -> bool:
     """Handle all POST routes. Returns True if handled, False for 404."""
+    try:
+        from api import poll_memo as _poll_memo
+        _poll_memo.invalidate(parsed.path)
+    except Exception:
+        pass
     from api.bot_builder import guard_profile_request
     if not guard_profile_request(handler, parsed, "POST"):
         return True
@@ -15500,6 +15519,10 @@ def handle_post(handler, parsed) -> bool:
         return _channels_me(handler, "POST", parsed.path, body)
 
     if parsed.path == "/api/session/participants":
+        from api import automation_token as _atok_p
+
+        if not _atok_p.session_gate(handler, body.get("session_id")):
+            return bad(handler, "Session not found", 404)
         from api.project_collaboration import project_for as _participants_project
         try:
             _participants_session = get_session(body.get('session_id'))
@@ -15789,6 +15812,10 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "session_id is required")
         if not is_safe_session_id(sid):
             return bad(handler, "Invalid session_id", 400)
+        from api import automation_token as _atok_d
+
+        if not _atok_d.session_gate(handler, sid):
+            return bad(handler, "Session not found", 404)
         cli_meta_for_delete = _lookup_cli_session_metadata(sid)
         if cli_meta_for_delete.get("read_only"):
             return bad(handler, "Read-only imported sessions cannot be deleted from WebUI", 400)
@@ -17854,6 +17881,11 @@ def handle_post(handler, parsed) -> bool:
 
 def handle_patch(handler, parsed) -> bool:
     """Handle all PATCH routes. Returns True if handled, False for 404."""
+    try:
+        from api import poll_memo as _poll_memo
+        _poll_memo.invalidate(parsed.path)
+    except Exception:
+        pass
     from api.bot_builder import guard_profile_request
     if not guard_profile_request(handler, parsed, "PATCH"):
         return True
@@ -17885,6 +17917,11 @@ def handle_patch(handler, parsed) -> bool:
 
 def handle_delete(handler, parsed) -> bool:
     """Handle all DELETE routes. Returns True if handled, False for 404."""
+    try:
+        from api import poll_memo as _poll_memo
+        _poll_memo.invalidate(parsed.path)
+    except Exception:
+        pass
     from api.bot_builder import guard_profile_request
     if not guard_profile_request(handler, parsed, "DELETE"):
         return True
@@ -17953,6 +17990,11 @@ def handle_delete(handler, parsed) -> bool:
 
 def handle_put(handler, parsed) -> bool:
     """Handle all PUT routes. Returns True if handled, False for 404."""
+    try:
+        from api import poll_memo as _poll_memo
+        _poll_memo.invalidate(parsed.path)
+    except Exception:
+        pass
     from api.bot_builder import guard_profile_request
     if not guard_profile_request(handler, parsed, "PUT"):
         return True
@@ -21456,8 +21498,14 @@ def _handle_cron_recent(handler, parsed):
         # Most polls have nothing to report: answer those from the job files' run times.
         from api.cron_recent_precheck import nothing_new as _cron_nothing_new
 
+        _cron_poll_started = time.time()
         if _cron_nothing_new(handler, since):
-            return j(handler, {"completions": [], "since": since})
+            # Nothing of the caller's ran after `since`. Tell the tab it may ask
+            # from a later moment next time, so a long-open tab stops rescanning
+            # every run since it was loaded. Two minutes of slack cover a run
+            # whose stamp is just before its file write.
+            return j(handler, {"completions": [], "since": since,
+                               "checked_until": max(since, _cron_poll_started - 120.0)})
     except Exception:
         logger.debug("cron completion precheck unavailable", exc_info=True)
     try:
@@ -27992,6 +28040,11 @@ def _handle_session_import(handler, body):
         SESSIONS.move_to_end(s.session_id)
         _evict_sessions_over_cap()  # #4765: safe LRU eviction (never active/unsaved)
     s.save()
+    from api import automation_token as _atok_i
+
+    if _atok_i.get_ctx(handler):
+        _atok_i.record_session(s.session_id)
+        _atok_i.audit(handler, "POST", "/api/session/import", "session_created", s.session_id)
     publish_session_list_changed("session_import")
     return j(handler, {"ok": True, "session": s.compact() | {"messages": s.messages}})
 

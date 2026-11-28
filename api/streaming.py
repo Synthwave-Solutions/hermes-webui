@@ -60,6 +60,7 @@ from api.turn_journal import append_turn_journal_event_for_stream
 from api.usage import prompt_cache_hit_percent
 from api.models import (
     _is_empty_partial_activity_message,
+    _merge_failed_stream_snapshot,
     _evict_sessions_over_cap,
     get_state_db_session_messages,
     reconciled_state_db_messages_for_session,
@@ -450,6 +451,16 @@ def _persistent_state_snapshot(profile_home: str | None, memory_home: str | None
     return {"memory": memory, "skills": skills}
 
 
+def _persistent_state_wait_seconds() -> float:
+    try:
+        return max(0.0, float(os.environ.get("HERMES_WEBUI_PERSISTENT_STATE_WAIT_SECONDS", "0.15")))
+    except (TypeError, ValueError):
+        return 0.15
+
+
+_PERSISTENT_STATE_WAIT_SECONDS = _persistent_state_wait_seconds()
+
+
 class _PersistentStateSnapshotTask:
     """One turn-owned, explicit-path scan; join before model work and on every exit."""
 
@@ -702,6 +713,7 @@ def _is_fallback_lifecycle_message(kind: str, message: str) -> bool:
         k == 'lifecycle'
         and (
             'rate limited' in m
+            or m.startswith('⏳ provider temporarily unavailable — retrying automatically')
             or 'switching to fallback' in m
             or 'falling back' in m
             or 'fallback activated' in m
@@ -1487,6 +1499,12 @@ def _classify_provider_error(err_str: str, exc=None, *, silent_failure: bool = F
             'type': 'interrupted',
             'hint': 'The run stopped before a provider response completed. If you did not cancel it, try again.',
         }
+    if 'content_policy_blocked' in _err_lower or 'request was blocked by our safety systems' in _err_lower:
+        return {
+            'label': 'Provider safety block',
+            'type': 'content_policy_blocked',
+            'hint': 'The provider stopped this reply. Your conversation has been saved.',
+        }
     _is_quota = _is_quota_error_text(err_str)
     _is_auth = (
         not _is_quota and (
@@ -1610,6 +1628,7 @@ def _provider_error_payload(message: str, err_type: str, hint: str = '', *, prov
     _message = str(message or '')
     _safe_message = _redact_text(_message).strip() if _message else ''
     _friendly_messages = {
+        'content_policy_blocked': 'The provider stopped the reply because of its safety policy.',
         'quota_exhausted': 'The service has no available capacity right now.',
         'rate_limit': 'The service is receiving too many requests right now.',
         'auth_mismatch': 'The assistant could not sign in to the selected service.',
@@ -6519,6 +6538,11 @@ def _snapshot_and_append_partial_on_error(session, stream_id) -> dict | None:
         return None
     if not isinstance(session.messages, list):
         session.messages = []
+    if session.messages:
+        merged = _merge_failed_stream_snapshot(session.messages[-1], _partial_msg)
+        if merged is not None:
+            session.messages[-1] = merged
+            return merged
     if not _partial_marker_already_present(session.messages, _partial_msg):
         session.messages.append(_partial_msg)
         return _partial_msg
@@ -7521,6 +7545,15 @@ def _run_agent_streaming(
         if sender_email or execution_profile:
             from api.group_chat import require_turn_membership
             require_turn_membership(s, _turn_identity)
+        # Admins and owners (sw-admins) get YOLO (skip action approvals) by
+        # default, once per chat per server start, so turning it off sticks.
+        try:
+            from api.route_approvals import yolo_by_default
+            if yolo_by_default(_turn_identity):
+                from tools.approval_yolo import apply_launch_yolo
+                apply_launch_yolo(session_id)
+        except Exception:
+            logger.debug("admin default yolo unavailable", exc_info=True)
         if execution_profile:
             from api.group_chat import bot_allowed, normalize_bots
             from api.project_collaboration import project_for as _worker_project_for
@@ -8600,6 +8633,12 @@ def _run_agent_streaming(
                         continue
                     _fallback_seen.add(_identity)
                     _fallback_chain.append(_fb_entry)
+            # An interactive automatic route may have a separate backup for a
+            # capacity outage. Explicitly selected models retain their own chain.
+            _capacity_backup = _cfg.get('webui_capacity_fallback')
+            if isinstance(_capacity_backup, dict) and _capacity_backup.get('source_model') == resolved_model:
+                for _entry in _fallback_entries(_capacity_backup):
+                    _fallback_chain.append({**_entry, 'capacity_only': True})
             _fallback_resolved = _fallback_chain or None
 
             # Build kwargs defensively — guard newer params so the WebUI
@@ -9120,15 +9159,25 @@ def _run_agent_streaming(
                 agent._memory_manager.raw_user_content = msg_text
             with _run_timing_stage('attachment_prepare'):
                 user_message = _build_native_multimodal_message(workspace_ctx, _agent_msg_text, attachments, workspace, cfg=_cfg)
-            try:
-                with _run_timing_stage('persistent_state_wait'):
-                    _persistent_state_before = _persistent_state_scan.result()
-            finally:
+            # The "before" picture of memory and skill files is only compared
+            # after the turn. The scan started before the prompt was prepared
+            # and normally ends well before the model's first reply, so the
+            # request no longer waits for it (measured 18 Nov 2026: 0.3 s per
+            # turn, 1.6 s for one turn in ten). Only when the scan is still
+            # running after a short grace does the turn go on without it; the
+            # result is picked up at writeback.
+            with _run_timing_stage('persistent_state_wait'):
+                if _persistent_state_scan.thread is not None:
+                    _persistent_state_scan.thread.join(_PERSISTENT_STATE_WAIT_SECONDS)
+            if _persistent_state_scan.finished is not None:
                 _record_run_timing(
                     'persistent_state_before', _persistent_state_scan.started,
                     _persistent_state_scan.finished,
                     outcome='raised' if _persistent_state_scan.error else 'completed',
                 )
+                _persistent_state_before = _persistent_state_scan.result()
+            else:
+                _persistent_state_before = _persistent_state_scan
             with _run_timing_stage('history_sanitize'):
                 _run_conversation_kwargs = dict(
                     user_message=user_message,
@@ -10181,6 +10230,8 @@ def _run_agent_streaming(
                         logger.debug("Memory lifecycle mark failed for session %s", s.session_id, exc_info=True)
                 with _stream_writeback_stage(_writeback_timings, "persistent_state_scan"):
                     try:
+                        if isinstance(_persistent_state_before, _PersistentStateSnapshotTask):
+                            _persistent_state_before = _persistent_state_before.result()
                         _persistent_changes = _persistent_state_changes(
                             _persistent_state_before,
                             _persistent_state_snapshot(_profile_home, str(_personal_root)),
@@ -10630,7 +10681,7 @@ def _run_agent_streaming(
             _exc_label, _exc_type, _exc_hint = (
                 _classification['label'], _classification['type'], _classification['hint'],
             )
-        elif _classification['type'] in {'overloaded', 'service_unavailable'}:
+        elif _classification['type'] in {'overloaded', 'service_unavailable', 'content_policy_blocked'}:
             _exc_label, _exc_type, _exc_hint = (
                 _classification['label'], _classification['type'], _classification['hint'],
             )
