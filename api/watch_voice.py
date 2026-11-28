@@ -1,5 +1,6 @@
 """Dutch watch turn instructions and the optional local Dutch voice."""
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,6 +17,23 @@ WATCH_INSTRUCTIONS = (
     "alleen op verzoek of als ze voor de opdracht zelf nodig zijn."
 )
 _slots = BoundedSemaphore(2)
+_WATCH_BROWSER = re.compile(r"Galaxy[ -]?Watch|Wear[ -]?OS|SM-(?:L3|R9)\d{2}|\bWatch\b.*SamsungBrowser", re.I)
+
+
+def watch_page(path, query, user_agent):
+    if path.rstrip("/") == "/watch":
+        return True
+    choice = query.get("watch")
+    if choice is not None:
+        return choice == ["1"]
+    return bool(_WATCH_BROWSER.search(user_agent or ""))
+
+
+def watch_base(path):
+    # Resolve relative to the browser's mount point, including slash-terminated session links.
+    if path.startswith("/session/"):
+        return "../../" if path.endswith("/") else "../"
+    return "../" if path == "/watch/" else "./"
 
 
 def dutch_audio(handler, text):

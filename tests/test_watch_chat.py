@@ -33,3 +33,16 @@ def test_realtime_watch_language_and_prompt_are_per_call(monkeypatch):
     assert "language" not in ordinary["audio"]["input"]["transcription"]
     assert "zelfstandig" in watch["instructions"] and "zelfstandig" not in ordinary["instructions"]
     assert watch["tools"] == ordinary["tools"]
+
+
+def test_watch_startup_without_client_redirect():
+    from api.watch_voice import watch_base, watch_page
+    agent = "Mozilla/5.0 (Linux; Android; SM-L330) SamsungBrowser"
+    assert watch_page("/", {}, agent)
+    assert watch_page("/session/s1/", {}, agent)
+    assert watch_page("/watch/", {}, "Android")
+    assert not watch_page("/", {"watch": ["0"]}, agent)
+    assert not watch_page("/", {}, "SamsungBrowser Android Phone")
+    assert watch_base("/watch") == "./"
+    assert watch_base("/watch/") == "../"
+    assert watch_base("/session/s1/") == "../../"
