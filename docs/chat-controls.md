@@ -49,8 +49,21 @@ Use **Meer → Voorlezen** to switch automatic playback off on this device.
 
 Playback prefers an installed Dutch browser voice. The optional server fallback
 uses a local Piper installation at `~/.local/share/hermes-webui/watch-voice/venv/bin/piper`
-with the Dutch `nl_NL-mls-medium.onnx` voice and its same-named JSON configuration
+with the Dutch `nl_NL-pim-medium.onnx` voice and its same-named JSON configuration
 beside it in the watch-voice folder. Install piper-tts in that dedicated venv and
 use the published Rhasspy Piper voice files and model card. Set
 `HERMES_WEBUI_WATCH_VOICE_DIR` to use another installation directory. The ordinary
 TTS endpoint retains its authentication, rate limit and deployment audio policy.
+
+**Live** opens an authenticated OpenAI Realtime audio session on an explicit tap.
+It supports a two-way Dutch conversation and the existing managed work controls.
+A task link opens the underlying chat for progress and approvals. Hanging up or
+putting the browser in the background releases the microphone. A failed initial
+connection falls back to ordinary dictation without replaying any work request.
+The live speech model uses API billing. Background work uses the normal session
+model and routing policy.
+
+For local transcription on a host with a separate Python runtime, install
+faster-whisper in the dedicated speech environment and cache the small multilingual
+model there. Point the WebUI service's supported HERMES_LOCAL_STT_COMMAND at that
+interpreter and scripts/watch_local_transcribe.py with {input_path} and {output_dir}.

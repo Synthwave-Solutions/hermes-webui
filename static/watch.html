@@ -12,6 +12,7 @@ const watchBase=document.createElement('base');watchBase.href=location.origin+wa
 window.watchCsrf=__CSRF_TOKEN_JSON__;
 </script>
 <link rel="stylesheet" href="static/watch.css">
+<script defer src="static/realtime_voice.js"></script>
 <script defer src="static/watch.js"></script>
 </head>
 <body>
@@ -20,7 +21,13 @@ window.watchCsrf=__CSRF_TOKEN_JSON__;
   <section id="home" aria-label="Spraakbediening">
     <button id="mic" class="primary" aria-label="Spreek"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
     <strong id="micLabel">Spreek</strong>
-    <div class="actions"><button id="type">Typ</button><button id="options">Meer</button></div>
+    <div class="actions"><button id="type">Typ</button><button id="liveStart">Live</button><button id="options">Meer</button></div>
+  </section>
+  <section id="live" hidden aria-label="Live spraak">
+    <h1 id="liveState" role="status">Verbinden…</h1><p id="liveCaption"></p>
+    <button id="liveMic" class="accent" disabled>Microfoon aan</button>
+    <div id="liveTasks"></div><button id="liveEnd">Ophangen</button>
+    <audio id="liveAudio" autoplay playsinline></audio>
   </section>
   <section id="compose" hidden>
     <label for="draft">Je opdracht</label>

@@ -15,7 +15,7 @@
   $('autoRead').checked = get('watch-auto-read') !== 'off';
   function show(name) {
     view=name;
-    for(const id of ['home','compose','work','settings']) $(id).hidden=id!==name;
+    for(const id of ['home','compose','work','settings','live']) $(id).hidden=id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
   }
   function work(title,note='',answer='') {
@@ -187,11 +187,17 @@
       else work('Verbinding herstellen','De agent werkt verder.');}}
     finally{polling=false;later();}
   }
+  async function ensureSession() {
+    if(!sid){
+      const data=await api('session/new',{body:{chat_mode:'super'}});
+      keepSession(data.session.session_id);
+    }
+  }
   async function submit() {
     const text=$('draft').value.trim();if(!text || busy || run)return;
     busy=true;readyText='';stopAudio();show('work');work('Versturen…');
     try{
-      if(!sid){const data=await api('session/new',{body:{chat_mode:'super'}});keepSession(data.session.session_id);}
+      await ensureSession();
       const res=await api('chat/start',{body:{session_id:sid,message:text,surface:'watch'}});
       if(!res.stream_id)throw new Error('Onbevestigd');
       rememberRun(res.stream_id);save('watch-result:'+sid,'');$('draft').value='';busy=false;
@@ -201,6 +207,71 @@
     }
   }
   function idle(){show('home');setMic('Spreek');}
+  const liveAudio=$('liveAudio');
+  let liveEpoch=0, openingMic=false, liveConnected=false, liveTimeout;
+  const liveVoice=new SynPulseVoice({
+    current:()=>sid,
+    media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
+    peer:()=>new RTCPeerConnection(),
+    connect:(session_id,sdp)=>api('voice/realtime/call',{body:{session_id,sdp,surface:'watch'}}),
+    snapshot:id=>api('voice/realtime/status?voice_id='+encodeURIComponent(id)),
+    end:voice_id=>api('voice/realtime/end',{body:{voice_id}}),
+    audio:stream=>{liveAudio.srcObject=stream;liveAudio.muted=!$('autoRead').checked;liveAudio.play().catch(()=>{});},
+    silence:()=>{},release:()=>{liveAudio.pause();liveAudio.srcObject=null;},
+    status:(state,muted)=>{
+      if(view!=='live')return;
+      if(state==='off')return;
+      $('liveState').textContent=({connecting:'Verbinden…',muted:'Microfoon uit',listening:'Ik luister',speaking:'Antwoord',thinking:'Even geduld'})[state]||'Live';
+      $('liveMic').disabled=state==='connecting';
+      $('liveMic').textContent=muted?'Microfoon aan':'Microfoon uit';
+      if(state!=='connecting'){
+        clearTimeout(liveTimeout);liveConnected=true;
+        if(openingMic){openingMic=false;liveVoice.mic(true);}
+      }
+    },
+    error:()=>{
+      if(view!=='live')return;
+      if(liveConnected)endLive('Live is gestopt. Bekijk je chat voor lopend werk.');
+      else localFallback();
+    },
+    transcript:entries=>{$('liveCaption').textContent=entries.at(-1)?.text||'';},
+    tasks:tasks=>{
+      const list=$('liveTasks');list.replaceChildren();
+      for(const task of tasks){
+        if(!/^[a-zA-Z0-9_-]+$/.test(task.session_id||''))continue;
+        const link=document.createElement('a');
+        link.className='action';link.href=new URL('session/'+encodeURIComponent(task.session_id)+'?watch=0',document.baseURI).href;
+        link.textContent=({waiting_approval:'Goedkeuring nodig',done:'Resultaat',error:'Taak gestopt'})[task.status]||'Taak bekijken';
+        list.append(link);
+      }
+    }
+  });
+  function endLive(message=''){
+    liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice.stop();idle();$('feedback').textContent=message;
+  }
+  async function localFallback(){
+    endLive();await record();
+    if(view==='home')$('feedback').textContent='Live niet beschikbaar. Spreek je opdracht in.';
+  }
+  $('liveStart').onclick=async()=>{
+    if(busy||run||isRecording())return;
+    const epoch=++liveEpoch;stopAudio();liveConnected=false;show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
+    try{
+      const capability=await api('voice/realtime/capability');
+      if(epoch!==liveEpoch)return;
+      if(!capability.available || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){
+        await localFallback();
+        return;
+      }
+      await ensureSession();if(epoch!==liveEpoch)return;
+      openingMic=true;liveTimeout=setTimeout(()=>endLive('Verbinding te traag. Tik op Spreek.'),30000);
+      await liveVoice.start(sid);
+    }catch{if(epoch===liveEpoch)await localFallback();}
+  };
+  $('liveMic').onclick=()=>{liveAudio.play().catch(()=>{});liveVoice.mic(liveVoice.muted);};
+  $('liveEnd').onclick=()=>endLive();
+  addEventListener('pagehide',()=>{if(view==='live')endLive();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='live')endLive();});
   $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>compose();$('send').onclick=submit;
   $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
   function settings(){stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}

@@ -117,6 +117,7 @@ class LoopbackBridge:
             self.tls_context.verify_mode = ssl.CERT_REQUIRED
             self.tls_context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             self.tls_context.load_verify_locations(cafile=self.tls_cert)
+        self.watch = False
         self.actor, self.session_id = actor, session_id
         names = ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site",
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
@@ -196,8 +197,11 @@ class LoopbackBridge:
                       "independent subtasks when permitted. Do not claim a subagent started unless the tool "
                       "actually confirms it. If unavailable or denied, report that limitation.\n\n" + request)
         try:
-            self.request("POST", "/api/chat/start", {"session_id": sid, "message": prompt,
-                         "model": parent.get("model"), "model_provider": parent.get("model_provider")})
+            turn = {"session_id": sid, "message": prompt, "model": parent.get("model"),
+                    "model_provider": parent.get("model_provider")}
+            if self.watch:
+                turn["surface"] = "watch"
+            self.request("POST", "/api/chat/start", turn)
         except PermissionError:
             raise
         except Exception:

@@ -23,7 +23,7 @@ def dutch_audio(handler, text):
     folder = Path(os.getenv("HERMES_WEBUI_WATCH_VOICE_DIR") or
                   Path.home() / ".local/share/hermes-webui/watch-voice")
     binary = folder / "venv/bin/piper"
-    model = folder / "nl_NL-mls-medium.onnx"
+    model = folder / "nl_NL-pim-medium.onnx"
     if len(text) > 1600:
         return bad(handler, "Watch speech accepts up to 1600 characters per part", 400)
     if not (binary.is_file() and model.is_file()):
