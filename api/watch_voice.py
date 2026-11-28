@@ -1,0 +1,72 @@
+"""Dutch watch turn instructions and the optional local Dutch voice."""
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
+
+from api.helpers import bad
+
+WATCH_INSTRUCTIONS = (
+    "De gebruiker werkt vanaf een smartwatch. Voer de opdracht zelfstandig uit met de beschikbare "
+    "tools en binnen de bestaande rechten. Maak redelijke, omkeerbare keuzes, controleer het resultaat "
+    "en vraag alleen om een noodzakelijke beslissing of verplichte goedkeuring. Geef na afloop het "
+    "resultaat eerst, in natuurlijk Nederlands, meestal één tot drie korte zinnen. Schrijf voor een klein "
+    "scherm en om hardop voor te lezen. Benoem eerlijk wat nog openstaat. Geef uitgebreide details "
+    "alleen op verzoek of als ze voor de opdracht zelf nodig zijn."
+)
+_slots = BoundedSemaphore(2)
+
+
+def dutch_audio(handler, text):
+    """Run only after the ordinary authenticated TTS route and its gateway policy checks."""
+    folder = Path(os.getenv("HERMES_WEBUI_WATCH_VOICE_DIR") or
+                  Path.home() / ".local/share/hermes-webui/watch-voice")
+    binary = folder / "venv/bin/piper"
+    model = folder / "nl_NL-pim-medium.onnx"
+    if len(text) > 1600:
+        return bad(handler, "Watch speech accepts up to 1600 characters per part", 400)
+    if not (binary.is_file() and model.is_file()):
+        return bad(handler, "Local Dutch voice is unavailable", 503)
+    if not _slots.acquire(blocking=False):
+        return bad(handler, "Dutch voice is busy", 429)
+    try:
+        with TemporaryDirectory(prefix="watch-voice-") as tmp:
+            wav = Path(tmp) / "answer.wav"
+            subprocess.run([str(binary), "-m", str(model), "-f", str(wav)],
+                           input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=55, check=True)
+            audio = wav.read_bytes()
+    except (OSError, subprocess.SubprocessError):
+        return bad(handler, "Dutch speech could not be generated", 503)
+    finally:
+        _slots.release()
+    handler.send_response(200)
+    handler.send_header("Content-Type", "audio/wav")
+    handler.send_header("Cache-Control", "private, no-store")
+    handler.send_header("Content-Length", str(len(audio)))
+    handler.end_headers()
+    handler.wfile.write(audio)
+    return True
+
+
+def related_run(session_id, origin):
+    """Follow only durable handoffs and specialist reports belonging to this request."""
+    from api.bot_specialists import _db
+    current = origin
+    seen = set()
+    with _db() as db:
+        while current not in seen and len(seen) < 16:
+            seen.add(current)
+            step = db.execute(
+                "SELECT state, target_stream AS next_run, 'completed' AS finished FROM jobs WHERE session_id=? AND origin_stream=? "
+                "UNION ALL SELECT state, result_stream AS next_run, 'delivered' AS finished FROM specialists WHERE session_id=? AND origin_stream=?",
+                (session_id, current, session_id, current)).fetchone()
+            if step is None:
+                return {"run_id": current, "state": "settled"}
+            if step["state"] in {"failed", "interrupted", "cancelled", "report_failed"}:
+                return {"run_id": current, "state": "failed"}
+            if step["state"] != step["finished"] or not step["next_run"]:
+                return {"run_id": current, "state": "pending"}
+            current = step["next_run"]
+    return {"run_id": current, "state": "unknown"}

@@ -530,6 +530,7 @@ def _run_gateway_chat_streaming(
     model_provider=None,
     goal_related=False,
     sender_email=None,
+    watch_mode=False,
 ):
     """Bridge a WebUI chat turn through Hermes Gateway's API server.
 
@@ -661,7 +662,7 @@ def _run_gateway_chat_streaming(
             _gateway_system_prompt = _webui_ephemeral_system_prompt(
                 None,
                 surface_context={
-                    "source": "webui",
+                    "source": "watch" if watch_mode else "webui",
                     "session_id": session_id,
                     "profile": getattr(s, "profile", None),
                     "workspace": s.workspace if s is not None else str(workspace),

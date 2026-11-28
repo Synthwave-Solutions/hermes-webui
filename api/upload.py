@@ -510,7 +510,9 @@ def _stt_provider_capability_from_module(stt):
         def has_browser_audio_converter():
             helper = getattr(stt, "_find_ffmpeg_binary", None)
             try:
-                return bool(helper()) if callable(helper) else False
+                if helper is None:
+                    from tools.transcription_audio import _find_ffmpeg_binary as helper
+                return bool(helper())
             except Exception:
                 return False
 

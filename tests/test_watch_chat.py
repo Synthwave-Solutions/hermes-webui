@@ -1,0 +1,35 @@
+from api.streaming import _webui_surface_context_prompt
+
+
+def test_watch_instructions_are_per_turn_and_preserve_human_approval():
+    watch = _webui_surface_context_prompt({"source": "watch"})
+    chat = _webui_surface_context_prompt({"source": "webui"})
+    for phrase in ("Nederlands", "zelfstandig", "goedkeuring"):
+        assert phrase in watch
+        assert phrase not in chat
+
+
+def test_watch_follows_only_its_own_delivered_results(tmp_path, monkeypatch):
+    from api import bot_specialists, watch_voice
+    monkeypatch.setattr("api.config.STATE_DIR", tmp_path)
+    with bot_specialists._db() as db:
+        db.execute("""INSERT INTO jobs(id,session_id,origin_stream,source_bot,target_bot,task,authority,ceiling,depth,state,target_stream,created,updated)
+            VALUES ('1','s','origin','a','b','t','a','c',1,'completed','handoff',1,1)""")
+    assert watch_voice.related_run('s', 'origin') == {'run_id':'handoff','state':'settled'}
+    assert watch_voice.related_run('other', 'origin') == {'run_id':'origin','state':'settled'}
+    with bot_specialists._db() as db:
+        db.execute("UPDATE jobs SET state='ready'")
+    assert watch_voice.related_run('s', 'origin')['state'] == 'pending'
+
+
+def test_realtime_watch_language_and_prompt_are_per_call(monkeypatch):
+    from api import realtime_voice as voice
+    for fn in ("_studio_prompt", "interaction_preference_prompt", "actor_identity_prompt"):
+        monkeypatch.setattr(voice, fn, lambda *a: "")
+    monkeypatch.setattr(voice, "_studio_tools", lambda *a: [])
+    ordinary = voice.session_config()
+    watch = voice.session_config(watch=True)
+    assert watch["audio"]["input"]["transcription"]["language"] == "nl"
+    assert "language" not in ordinary["audio"]["input"]["transcription"]
+    assert "zelfstandig" in watch["instructions"] and "zelfstandig" not in ordinary["instructions"]
+    assert watch["tools"] == ordinary["tools"]

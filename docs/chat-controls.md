@@ -29,3 +29,41 @@ MCP tools, terminal commands, API toolsets and model providers. You can save a
 preference for an unavailable connection. The profile and account status underneath
 the name show what is currently available. If you switch off the API serving your
 conversation model, select another provider or switch the API back on to continue.
+
+## Galaxy Watch
+
+The watch opens a Dutch, round-screen view automatically on wearable browsers and
+compact square touch screens. Add `?watch=1` to the WebUI or an existing conversation
+URL to open it explicitly. **Meer → Volledige chat** opens the regular interface,
+including approvals. The view resumes the conversation in the URL or the last one
+opened in that browser. **Meer → Nieuwe chat** starts fresh on the next message.
+
+Tap **Spreek**, speak, then tap **Klaar** to submit. Browser speech recognition can
+also submit at the end of an utterance. **Typ** supports the watch keyboard's
+dictation. The usual authenticated chat engine, tool permissions and approvals
+apply. A watch-only turn instruction asks the agent to execute routine steps
+independently and give a brief spoken Dutch result. The watch checks the run
+journal and outstanding delegation when the page becomes visible again. It
+preserves a final answer for reading and offers **Luister** if autoplay is blocked.
+Use **Meer → Voorlezen** to switch automatic playback off on this device.
+
+Playback prefers an installed Dutch browser voice. The optional server fallback
+uses a local Piper installation at `~/.local/share/hermes-webui/watch-voice/venv/bin/piper`
+with the Dutch `nl_NL-pim-medium.onnx` voice and its same-named JSON configuration
+beside it in the watch-voice folder. Install piper-tts in that dedicated venv and
+use the published Rhasspy Piper voice files and model card. Set
+`HERMES_WEBUI_WATCH_VOICE_DIR` to use another installation directory. The ordinary
+TTS endpoint retains its authentication, rate limit and deployment audio policy.
+
+**Live** opens an authenticated OpenAI Realtime audio session on an explicit tap.
+It supports a two-way Dutch conversation and the existing managed work controls.
+A task link opens the underlying chat for progress and approvals. Hanging up or
+putting the browser in the background releases the microphone. A failed initial
+connection falls back to ordinary dictation without replaying any work request.
+The live speech model uses API billing. Background work uses the normal session
+model and routing policy.
+
+For local transcription on a host with a separate Python runtime, install
+faster-whisper in the dedicated speech environment and cache the small multilingual
+model there. Point the WebUI service's supported HERMES_LOCAL_STT_COMMAND at that
+interpreter and scripts/watch_local_transcribe.py with {input_path} and {output_dir}.

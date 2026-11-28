@@ -164,9 +164,10 @@ def _studio_prompt(actor_email, session_id):
         + (" Current solutions: " + opps + "." if opps else ""))
 
 
-def session_config(actor_email=None, session_id=None):
+def session_config(actor_email=None, session_id=None, *, watch=False):
+    from api.watch_voice import WATCH_INSTRUCTIONS
     from api.realtime_voice_runtime import TOOLS
-    return {
+    config = {
         "type": "realtime", "model": MODEL,
         "instructions": (
             "You are SynthPulse's live voice assistant. Answer conversational questions directly and naturally. "
@@ -195,6 +196,11 @@ def session_config(actor_email=None, session_id=None):
             "output": {"voice": "marin"},
         },
     }
+    if watch:
+        config["instructions"] += ("\n\n" + WATCH_INSTRUCTIONS +
+            " Bij een werkopdracht wacht je op het bevestigde eindresultaat voordat je het resultaat uitspreekt.")
+        config["audio"]["input"]["transcription"]["language"] = "nl"
+    return config
 
 
 def hangup_call(call_id, route=None, *, post=None):
@@ -210,7 +216,7 @@ def hangup_call(call_id, route=None, *, post=None):
             pass
 
 
-def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, route=None):
+def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, route=None, watch=False):
     """Return SDP and internal provider call ID. Credentials stay on the server."""
     post = post or requests.post
     route = route or realtime_route()
@@ -232,7 +238,7 @@ def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, ro
         headers={"Authorization": authorization(route),
                  "OpenAI-Safety-Identifier": hashlib.sha256(actor.encode()).hexdigest()},
         files={"sdp": (None, sdp),
-               "session": (None, json.dumps(session_config(actor, session_id)), "application/json")},
+               "session": (None, json.dumps(session_config(actor, session_id, watch=watch)), "application/json")},
         timeout=25,
     )
     if response.status_code not in (200, 201) or not response.text.startswith("v=0"):
@@ -275,7 +281,9 @@ def handle(handler, *, capability=False):
             return bad(handler, "Voice mode is not enabled. Ask an administrator to enable speech.", 503)
         if not voice_access(handler):
             return bad(handler, "Voice is not allowed by your current policy", 403)
+        watch = body.get("surface") == "watch"
         bridge = LoopbackBridge(handler, actor, sid)
+        bridge.watch = watch
         def access_check():
             try:
                 bridge.check()
@@ -284,7 +292,7 @@ def handle(handler, *, capability=False):
                 return False
         bridge.check()
         answer, call_id = create_call(body.get("sdp"), actor, access_check=access_check,
-                                      session_id=sid, route=route)
+                                      session_id=sid, route=route, watch=watch)
         controller = VoiceController(bridge, call_id)
         controller.route = route  # the sideband and the hangup use the call's own route
         register(controller)
