@@ -17,7 +17,10 @@
   $('autoRead').checked = get('watch-auto-read') !== 'off';
   function show(name) {
     if (view === name && !$(name).hidden) return;
+    $('doneMark').classList.remove('fresh');
     view=name;
+    $('face').dataset.view=name;
+    $(name).dataset.enter = 'true';
     for(const section of document.querySelectorAll('#face > section')) section.hidden=section.id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
     if(selectedApp&&['home','compose'].includes(name))$('feedback').textContent=selectedApp.name;
@@ -27,6 +30,7 @@
     $('taskPanel').hidden = !active;
     if(!active) renderTasks([]);
     if(view==='home') setMic(run || busy ? 'Volg opdracht' : 'Spreek');
+    $('doneMark').hidden=title!=='Klaar';
     $('state').textContent=title; $('note').textContent=note;
     $('answer').textContent=answer; $('answer').hidden=!answer;
     $('read').hidden=!answer; $('again').hidden=!!run || busy;
@@ -106,10 +110,11 @@
     function failed(){if(seq===audioSeq){stopAudio();$('feedback').textContent='Tik op Luister om de tekst af te spelen.';}}
     next(0);
   }
-  function setMic(label,recording=false) {
-    $('mic').classList.toggle('recording',recording);$('mic').setAttribute('aria-label',label);
+  function setMic(label,phase='idle') {
+    $('mic').dataset.phase=phase;
+    $('mic').classList.toggle('recording',phase==='listening');$('mic').setAttribute('aria-label',label);
     $('micLabel').textContent=label;
-    for(const id of ['type','options','showChats','showInbox','liveStart']) $(id).disabled=recording;
+    for(const id of ['type','options','showChats','showInbox','liveStart']) $(id).disabled=phase!=='idle';
   }
   function cancelCapture() {
     captureSeq++;clearTimeout(recordingTimer);
@@ -138,10 +143,11 @@
       try {
         const sr=new Recognition();sr.lang='nl-NL';sr.continuous=false;sr.interimResults=false;
         capture={finish:()=>sr.stop(),abort:()=>{sr.onend=sr.onerror=null;sr.abort();}};
+        sr.onstart=()=>{if(seq===captureSeq)setMic('Stop opname','listening');};
         sr.onresult=e=>{result=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
         sr.onerror=e=>{if(e.error!=='no-speech')recognitionFailed=true;fail('Spraakinvoer lukte niet. Dicteer via je toetsenbord.');};
         sr.onend=()=>heard(result);
-        sr.start();setMic('Klaar',true);recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
+        setMic('Even geduld','opening');sr.start();recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
       }catch {recognitionFailed=true;fail('Gebruik de microfoon op je toetsenbord.');return;}
     }
     if(serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia){
@@ -149,7 +155,7 @@
     }
     let stream, recorder;
     const release=()=>stream?.getTracks().forEach(track=>track.stop());
-    capture={finish:()=>cancelCapture(),abort:release};setMic('Even geduld',true);
+    capture={finish:()=>cancelCapture(),abort:release};setMic('Even geduld','opening');
     try {
       stream=await navigator.mediaDevices.getUserMedia({audio:true});
       if(seq!==captureSeq){release();return;}
@@ -161,21 +167,24 @@
         abort:()=>{recorder.onstop=recorder.onerror=null;if(recorder.state==='recording')recorder.stop();release();}};
       recorder.onerror=()=>fail('Opname mislukt. Gebruik dicteren op je toetsenbord.');
       recorder.onstop=async()=>{
-        release();clearTimeout(recordingTimer);if(seq!==captureSeq)return;setMic('Omzetten…',true);
+        release();clearTimeout(recordingTimer);if(seq!==captureSeq)return;setMic('Spraak omzetten','processing');
         const form=new FormData(), type=recorder.mimeType||'audio/webm';
         form.append('file',new Blob(chunks,{type}), 'opdracht.'+(type.includes('mp4')?'mp4':type.includes('ogg')?'ogg':'webm'));
         try {const data=await api('transcribe',{form});heard(data.transcript||'');}
         catch {preferBrowser=true;fail('Omzetten lukte niet. Typ of dicteer je opdracht.');}
       };
-      recorder.start();setMic('Klaar',true);recordingTimer=setTimeout(()=>capture?.finish(),45000);
+      recorder.start();setMic('Stop opname','listening');recordingTimer=setTimeout(()=>capture?.finish(),45000);
     } catch {release();fail('Geef microfoontoegang of gebruik dicteren op je toetsenbord.');}
   }
   function rememberRun(id) {run=id;save('watch-run:'+sid,id);}
   function later(delay=2400){clearTimeout(timer);if(run && !document.hidden)timer=setTimeout(poll,delay);}
   function endRun(title,note,answer='') {
     const id=run;rememberRun('');busy=false;readyText=answer;work(title,note,answer);
+    if(title==='Klaar' && view==='work' && !document.hidden && matchMedia('(prefers-reduced-motion: no-preference)').matches)
+      $('doneMark').classList.add('fresh');
     if(answer){save('watch-result:'+sid,id);if($('autoRead').checked && !document.hidden && view==='work')speak(answer);}
   }
+  $('doneMark').addEventListener('animationend',()=>$('doneMark').classList.remove('fresh'));
   function finalText(session) {
     for(const msg of [...(session.messages||[])].reverse()){
       if(msg.role==='user')break;
@@ -251,9 +260,10 @@
     status:(state,muted)=>{
       if(view!=='live')return;
       if(state==='off')return;
-      $('liveState').textContent=({connecting:'Verbinden…',muted:'Microfoon uit',listening:'Ik luister',speaking:'Antwoord',thinking:'Even geduld'})[state]||'Live';
+      $('live').dataset.state=state;
+      $('liveState').textContent=({connecting:'Verbinden…',muted:'Microfoon uit',listening:'Ik luister',speaking:'Ik antwoord',thinking:'Even denken'})[state]||'Live';
       $('liveMic').disabled=state==='connecting';
-      $('liveMic').textContent=muted?'Microfoon aan':'Microfoon uit';
+      $('liveMic').textContent=muted?'Zet mic aan':'Demp';
       if(state!=='connecting'){
         clearTimeout(liveTimeout);liveConnected=true;
         if(openingMic){openingMic=false;liveVoice.mic(true);}
@@ -286,7 +296,7 @@
   $('liveStart').onclick=async()=>{
     if(busy||run){show('work');return;}
     if(isRecording())return;
-    const epoch=++liveEpoch;stopAudio();liveConnected=false;show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
+    const epoch=++liveEpoch;stopAudio();liveConnected=false;$('live').dataset.state='connecting';show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
     try{
       const capability=await api('voice/realtime/capability');
       if(epoch!==liveEpoch)return;

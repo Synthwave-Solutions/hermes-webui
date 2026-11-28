@@ -1,0 +1,33 @@
+/* Discrete call states from SynPulseVoice. The bars do not measure audio volume. */
+.voice-wave {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8%;
+  color: inherit;
+  pointer-events: none;
+}
+.voice-wave i {
+  height: 68%;
+  width: 9%;
+  border-radius: 99px;
+  background: currentColor;
+  --beat: -.35s;
+}
+.voice-wave i:nth-child(odd) { height: 43%; --beat: -.12s; }
+.voice-wave i:nth-child(3) { height: 94%; --beat: -.58s; }
+.voice-wave i:nth-child(4) { --beat: -.48s; }
+.voice-wave i:last-child { --beat: -.7s; }
+[data-state="muted"] .voice-wave i { height: 10%; opacity: .65; }
+:is([data-state="connecting"], [data-state="thinking"]) .voice-wave i { height: 16%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-state="listening"] .voice-wave i { animation: voice-listen 1.8s ease-in-out infinite; }
+  [data-state="speaking"] .voice-wave i { animation: voice-speak .76s var(--beat) ease-in-out infinite alternate; }
+  :is([data-state="connecting"], [data-state="thinking"]) .voice-wave i {
+    animation: voice-wait 1.6s var(--beat) ease-in-out infinite;
+  }
+}
+@keyframes voice-listen { 50% { transform: scaleY(.55); } }
+@keyframes voice-speak { from { transform: scaleY(.34); } to { transform: scaleY(1); } }
+@keyframes voice-wait { 50% { opacity: .45; transform: translateY(-2px); } }

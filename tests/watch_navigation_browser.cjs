@@ -60,9 +60,32 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
       await page.addStyleTag({content:'html:after{content:"";position:fixed;inset:0;border-radius:50%;box-shadow:0 0 0 100vw #000;pointer-events:none;z-index:999}'});
       await page.screenshot({path:path.join(out,name+'.png')});
     }
+    await page.addInitScript(() => {
+      window.finishCues = 0;
+      document.addEventListener('animationstart', event => {
+        if (event.animationName === 'watch-draw-check') window.finishCues++;
+      });
+      window.SpeechRecognition = class {
+        start() { window.testRecognition = this; }
+        abort() {}
+        stop() { this.onend?.(); }
+      };
+    });
     await page.goto(base+'/watch');
     await page.locator('#bootHint').waitFor({state:'hidden'});
     await shot('start');
+    await page.click('#mic');
+    assert.equal(await page.locator('#mic').getAttribute('data-phase'), 'opening');
+    await page.evaluate(() => window.testRecognition.onstart());
+    assert.equal(await page.locator('#mic').getAttribute('data-phase'), 'listening');
+    const micRing = () => page.locator('#mic').evaluate(n => getComputedStyle(n, '::after').animationName);
+    assert.equal(await micRing(), 'watch-record-ring');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await micRing(), 'none');
+    await page.click('#mic');
+    await page.locator('#compose').waitFor();
+    await page.click('#compose .back');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     for(const width of [200,240,320]){
       await page.setViewportSize({width,height:width});
       for (const id of ['mic','showChats','showInbox','options']) {
@@ -74,6 +97,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.click('#showChats');
     await page.getByText('Weekplanning',{exact:true}).waitFor();
     await shot('chats');
+    assert.equal(await page.locator('#chats').evaluate(n => getComputedStyle(n).animationName), 'watch-view-in');
     await page.fill('#chatSearch','week');
     assert.equal(await page.locator('#chatList a').count(),1);
     await page.locator('#chatList a').first().click();
@@ -93,6 +117,11 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.click('#showInbox');
     await page.getByText(findings[0].body).waitFor();
     await shot('meldingen');
+    assert.equal(await page.locator('#inboxList .new-finding').count(),0);
+    findings.unshift({...findings[0], body:'Nieuwe bevinding', at:1795855000});
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.getByText('Nieuwe bevinding').waitFor();
+    assert.equal(await page.locator('#inboxList .new-finding').count(),1);
     await page.locator('#inboxList button').first().click();
     assert.ok((await page.locator('#findingChat').getAttribute('href')).endsWith('/session/chat-1?watch=1&view=chat'));
     terminal=true;
@@ -101,6 +130,16 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     assert.ok(await page.isHidden('#taskPanel'));
     await page.goto(base+'/watch?view=inbox');
     await page.getByText(findings[1].body).waitFor();
+    await page.goto(base+'/session/chat-0?watch=1&view=chat');
+    await page.click('#reply');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.click('#type');
+    await page.fill('#draft','Rond af');
+    await page.click('#send');
+    await page.waitForFunction(()=>window.finishCues===1);
+    assert.ok(await page.isVisible('#doneMark'));
+    await page.click('#workHome');
+    assert.equal(await page.evaluate(()=>window.finishCues),1);
     assert.deepEqual(errors,[]);
     console.log('Watch navigation, history pagination, notification links, task animation, terminal state and reduced motion passed.');
   } finally {

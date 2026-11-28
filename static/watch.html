@@ -8,21 +8,22 @@
 <base href="__WATCH_BASE__">
 <style>html,body{background:#080f19;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
-<link rel="stylesheet" href="static/watch.css?v=3">
+<link rel="stylesheet" href="static/voice-wave.css?v=1">
+<link rel="stylesheet" href="static/watch.css?v=4">
 <script defer src="static/realtime_voice.js?v=2"></script>
-<script defer src="static/watch-library.js?v=1"></script>
-<script defer src="static/watch.js?v=3"></script>
+<script defer src="static/watch-library.js?v=2"></script>
+<script defer src="static/watch.js?v=4"></script>
 </head>
 <body>
-<main id="face">
+<main id="face" data-view="home">
   <header><img src="static/synthwave-symbol.png" width="18" height="18" alt="">SynthPulse</header>
   <p id="bootHint">Horlogebediening laden… <a href="?watch=1">Opnieuw laden</a></p>
   <noscript>Schakel JavaScript in om je opdracht te versturen.</noscript>
   <section id="home" aria-label="Spraakbediening">
     <div class="voice-controls">
-      <button id="type" class="side" aria-label="Opdracht typen"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4"/></svg></button>
-      <button id="mic" class="primary" aria-label="Spreek"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
-      <button id="liveStart" class="side" aria-label="Live spraak"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg></button>
+      <button id="type" class="side" aria-label="Opdracht typen"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4"/></svg><span>Typ</span></button>
+      <button id="mic" class="primary" data-phase="idle" aria-label="Spreek"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
+      <button id="liveStart" class="side" aria-label="Live spraak"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg><span>Live</span></button>
     </div>
     <strong id="micLabel">Spreek</strong>
     <nav class="watch-nav" aria-label="Navigatie">
@@ -32,9 +33,13 @@
     </nav>
   </section>
   <section id="live" hidden aria-label="Live spraak">
-    <h1 id="liveState" role="status">Verbinden…</h1><p id="liveCaption"></p>
-    <button id="liveMic" class="accent" disabled>Microfoon aan</button>
-    <div id="liveTasks"></div><button id="liveEnd">Ophangen</button>
+    <div class="live-badge" aria-hidden="true"><span class="voice-wave"><i></i><i></i><i></i><i></i><i></i></span></div>
+    <h1 id="liveState" role="status">Verbinden…</h1>
+    <div class="live-controls">
+      <button id="liveMic" class="accent" disabled>Zet mic aan</button>
+      <button id="liveEnd">Ophangen</button>
+    </div>
+    <p id="liveCaption"></p><div id="liveTasks"></div>
     <audio id="liveAudio" autoplay playsinline></audio>
   </section>
   <section id="compose" hidden>
@@ -43,7 +48,10 @@
     <div class="actions"><button id="send" class="accent">Verstuur</button><button class="back">Terug</button></div>
   </section>
   <section id="work" hidden>
-    <h1 id="state" role="status">Aan het werk</h1>
+    <div class="work-heading">
+      <span id="doneMark" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path pathLength="1" d="m5 12 4.5 4.5L19 7"/></svg></span>
+      <h1 id="state" role="status">Aan het werk</h1>
+    </div>
     <div id="taskPanel" hidden>
       <div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <ol id="taskRows" aria-label="Taken"></ol>
@@ -66,7 +74,7 @@
     <button id="older" hidden>Eerdere berichten</button><button class="goHome">Start</button>
   </section>
   <section id="inbox" hidden>
-    <h1>Meldingen</h1><button id="pushToggle" hidden></button><p id="pushHint" class="hint" role="status"></p>
+    <h1>Meldingen</h1><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
     <div id="inboxList" class="rows"></div><button class="goHome">Start</button>
   </section>
   <section id="finding" hidden>
