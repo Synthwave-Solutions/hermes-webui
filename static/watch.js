@@ -291,10 +291,11 @@
         if(!app.url||app.available===false||app.enabled===false)continue;
         const u=new URL(app.url,document.baseURI);
         if(!['https:','http:'].includes(u.protocol))continue;
-        const button=document.createElement('button');button.type='button';button.textContent=app.name;
+        const name=typeof app.name==='string'?app.name:app.name?.nl||app.name?.en||app.id;
+        const button=document.createElement('button');button.type='button';button.textContent=name;
         button.onclick=()=>{
-          selectedApp={name:app.name};show('appActions');
-          $('appName').textContent=app.name;$('appOpen').href=u.href;
+          selectedApp={name};show('appActions');
+          $('appName').textContent=name;$('appOpen').href=u.href;
           $('appSpeak').disabled=$('appType').disabled=!!run||busy;
         };
         list.append(button);
