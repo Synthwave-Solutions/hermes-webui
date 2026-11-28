@@ -209,7 +209,7 @@
   function idle(){show('home');setMic('Spreek');}
   const liveAudio=$('liveAudio');
   let liveEpoch=0, openingMic=false, liveConnected=false, liveTimeout;
-  const liveVoice=new SynPulseVoice({
+  const liveVoice=typeof window.SynPulseVoice==='function' ? new window.SynPulseVoice({
     current:()=>sid,
     media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
     peer:()=>new RTCPeerConnection(),
@@ -245,9 +245,9 @@
         list.append(link);
       }
     }
-  });
+  }) : null;
   function endLive(message=''){
-    liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice.stop();idle();$('feedback').textContent=message;
+    liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
   }
   async function localFallback(){
     endLive();await record();
@@ -259,7 +259,7 @@
     try{
       const capability=await api('voice/realtime/capability');
       if(epoch!==liveEpoch)return;
-      if(!capability.available || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){
+      if(!capability.available || !liveVoice || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){
         await localFallback();
         return;
       }
@@ -283,6 +283,7 @@
   addEventListener('pagehide',()=>{cancelCapture();stopAudio();clearTimeout(timer);});
   addEventListener('pageshow',()=>later(0));
   api('transcribe/capability').then(data=>{serverStt=!!data.available;}).catch(()=>{});
+  $('bootHint').hidden=true;
   if(run){work('Status ophalen');later(0);}
   else if(sid){
     // Resume the viewed chat on this device. Historical answers are read only on an explicit tap.
