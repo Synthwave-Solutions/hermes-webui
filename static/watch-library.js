@@ -279,6 +279,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
   async function inbox(refresh = false) {
     if (!refresh) {
       show('inbox');
+      el('inboxPreferences').open = false;
       el('inboxList').textContent = 'Updates ophalen…';
       inboxSignature = null;
       pushStatus();
