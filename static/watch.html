@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080f19">
 <title>Super Agent · Horloge</title>
-<script>
-const watchPath=location.pathname, watchMarker=watchPath.indexOf('/session/');
-const watchRoot=watchMarker>=0?watchPath.slice(0,watchMarker+1):watchPath.replace(/[^/]*$/,'');
-const watchBase=document.createElement('base');watchBase.href=location.origin+watchRoot;document.head.append(watchBase);
-window.watchCsrf=__CSRF_TOKEN_JSON__;
-</script>
-<link rel="stylesheet" href="static/watch.css">
-<script defer src="static/realtime_voice.js"></script>
-<script defer src="static/watch.js"></script>
+<base href="__WATCH_BASE__">
+<style>html,body{background:#080f19;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
+<script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
+<link rel="stylesheet" href="static/watch.css?v=2">
+<script defer src="static/realtime_voice.js?v=2"></script>
+<script defer src="static/watch.js?v=2"></script>
 </head>
 <body>
 <main id="face">
   <header><img src="static/synthwave-symbol.png" width="18" height="18" alt="">Super Agent</header>
+  <p id="bootHint">Horlogebediening laden… <a href="?watch=1">Opnieuw laden</a></p>
+  <noscript>Schakel JavaScript in om je opdracht te versturen.</noscript>
   <section id="home" aria-label="Spraakbediening">
     <button id="mic" class="primary" aria-label="Spreek"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button>
     <strong id="micLabel">Spreek</strong>

@@ -192,7 +192,8 @@ self.addEventListener('fetch', (event) => {
         if (
           event.request.method === 'GET' &&
           response.status === 200 &&
-          !response.redirected
+          !response.redirected &&
+          response.headers.get('X-SynthPulse-Surface') !== 'watch'
         ) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('./', clone));

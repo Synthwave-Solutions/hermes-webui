@@ -10193,6 +10193,12 @@ button:hover{background:#0087dc;border-color:#0087dc}
 .oidc-login:hover{background:rgba(57,217,138,.15)}
 .passkey-login{margin-top:10px;background:#fff;border-color:rgba(0,157,255,.3);color:#0078c5}
 .err{color:#d92d20;font-size:12px;margin-top:10px;display:none}
+@media (shape:round),(max-width:500px) and (min-aspect-ratio:21/25) and (max-aspect-ratio:25/21){
+body{display:block;min-height:100vh;background:#0b1724;padding:11vh 12vw 18vh;color:#eef6ff}
+.card{width:auto;max-width:100%;padding:6px 0 10px;border:0;color:inherit;background:transparent;box-shadow:none}
+.card h1,.card label,.card .sub{color:#eef6ff}.card h1{font-size:19px}.card .logo{margin:0 auto 7px;width:35px;height:35px}
+.card input,.card button,.card a{font-size:16px;min-width:0;max-width:100%}
+}
 </style></head><body>
 <div class="card">
   <div class="logo"><img src="static/synthwave-symbol.png" alt="Synthwave Solutions"></div>
@@ -12522,7 +12528,7 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/session/manifest.json", "/session/manifest.webmanifest"):
         return _serve_manifest(handler)
 
-    if parsed.path in ("/", "/index.html") or parsed.path.startswith("/session/"):
+    if parsed.path in ("/", "/index.html", "/watch", "/watch/") or parsed.path.startswith("/session/"):
         try:
             from api.extensions import inject_extension_tags
 
@@ -12540,10 +12546,13 @@ def handle_get(handler, parsed) -> bool:
             # The disk read + process-constant token substitutions are cached;
             # only the per-session CSRF token and per-request extension tags are
             # applied here (see _render_index_shell_base).
-            if parse_qs(parsed.query).get("watch") == ["1"]:
+            from api.watch_voice import watch_base, watch_page
+            if watch_page(parsed.path, parse_qs(parsed.query), handler.headers.get("User-Agent", "")):
                 watch = _INDEX_HTML_PATH.with_name("watch.html").read_text(encoding="utf-8")
+                watch = watch.replace("__WATCH_BASE__", watch_base(parsed.path))
                 return t(handler, watch.replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token)),
-                         content_type="text/html; charset=utf-8")
+                         content_type="text/html; charset=utf-8",
+                         extra_headers={"Vary": "User-Agent", "X-SynthPulse-Surface": "watch"})
             html = _render_index_shell_base().replace(
                 "__CSRF_TOKEN_JSON__", json.dumps(csrf_token)
             )

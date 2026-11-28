@@ -34,7 +34,7 @@ conversation model, select another provider or switch the API back on to continu
 
 The watch opens a Dutch, round-screen view automatically on wearable browsers and
 compact square touch screens. Add `?watch=1` to the WebUI or an existing conversation
-URL to open it explicitly. **Meer → Volledige chat** opens the regular interface,
+URL to open it explicitly. The dedicated /watch address loads the watch shell directly. **Meer → Volledige chat** opens the regular interface,
 including approvals. The view resumes the conversation in the URL or the last one
 opened in that browser. **Meer → Nieuwe chat** starts fresh on the next message.
 
