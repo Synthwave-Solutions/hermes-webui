@@ -194,3 +194,5 @@
 .sp-chat-report details[open] summary{margin-bottom:8px}
 .sp-report-details pre{max-height:18rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:640px){.sp-update-count,.sp-org-updates select,.sp-feed-more{min-height:40px}}
+
+.sp-org-feed-picker{margin:0 16px 12px;max-width:calc(100% - 32px);flex-wrap:wrap}

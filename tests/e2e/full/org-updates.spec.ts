@@ -4,9 +4,11 @@ import {test, expect, auth} from './fixtures';
 
 test('ORG UPDATES opens the assigned bot’s result in the original job chat', async ({page}, info) => {
   const repo = process.cwd();
-  execFileSync(process.env.QA_RUNTIME_PYTHON!, [path.join(repo, 'scripts/e2e/seed_findings.py'), '--org-task'], {
-    env:{...process.env, HERMES_WEBUI_AGENT_DIR:auth.engine, PYTHONPATH:[process.env.PYTHONPATH,repo,auth.engine].join(path.delimiter)},
-  });
+  for (const args of [[], ['--org-task']]) {
+    execFileSync(process.env.QA_RUNTIME_PYTHON!, [path.join(repo, 'scripts/e2e/seed_findings.py'), ...args], {
+      env:{...process.env, HERMES_WEBUI_AGENT_DIR:auth.engine, PYTHONPATH:[process.env.PYTHONPATH,repo,auth.engine].join(path.delimiter)},
+    });
+  }
   await page.goto('/');
   const tour = page.locator('#spHelpCard[data-kind="tour_offer"] .sp-help-btn').first();
   await page.addLocatorHandler(tour, () => tour.click());
@@ -16,6 +18,11 @@ test('ORG UPDATES opens the assigned bot’s result in the original job chat', a
   const badge = page.locator('.sp-update-pair').filter({has:page.locator('[data-name="qa-research"]')}).getByRole('button', {name:/Recent updates/});
   await badge.click();
   await expect(feed.getByRole('combobox')).toHaveValue('qa-research');
+  await feed.getByRole('button', {name:'Findings for you'}).click();
+  await expect(feed).toContainText('Three customer interviews');
+  await expect(feed).not.toContainText('Private report for Alice');
+  await feed.getByRole('button', {name:'Notifications'}).click();
+  await expect(feed).not.toContainText('Three customer interviews');
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({width,height:900});
     await page.evaluate(() => closeMobileSidebar());
@@ -29,6 +36,7 @@ test('ORG UPDATES opens the assigned bot’s result in the original job chat', a
   await expect(reader.locator('pre')).toBeHidden();
   await reader.getByRole('button', {name:'Discuss in chat'}).click();
   await expect(page.locator('#composerSelectionChips')).toContainText('Two suppliers');
+  await expect(page.locator('#composerSelectionChips')).not.toContainText('"records"');
   const card = page.locator('#msgInner .sp-chat-report').filter({hasText:'Supplier check'}).last();
   await expect(card).toBeVisible();
   await expect(card.locator('pre')).toBeHidden();

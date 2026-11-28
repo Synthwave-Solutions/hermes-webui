@@ -12,7 +12,7 @@
 (function(){
   'use strict';
   const NL = {
-    view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
+    org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
@@ -44,7 +44,7 @@
     hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
-    view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
+    org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
@@ -603,7 +603,7 @@
             el.dataset.reportRun === row.run_at && el.dataset.reportJob === row.job_id);
           match?.scrollIntoView({block:'center'});
         }
-        _addNamedContextBlock(row.details || row.body, row.bot + ' · ' + findingDate(row));
+        _addNamedContextBlock(row.body, [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · '));
         document.getElementById('msg')?.focus({preventScroll:true});
       }
     } catch (_e) { showToast(w('failed')); }

@@ -14,21 +14,24 @@
     section.className = 'wp-card wp-findings sp-org-updates';
     section.setAttribute('aria-label', w('bot_updates'));
     section.innerHTML = `<header class="wp-card-head"><h3>${esc(w('bot_updates'))}</h3><select hidden aria-label="${esc(w('org_filter'))}"></select></header>
+      <div class="om-seg sp-org-feed-picker" role="group" hidden aria-label="${esc(w('bot_updates'))}"><button type="button" data-feed="alerts">${esc(w('org_notifications'))}</button><button type="button" data-feed="scouts">${esc(w('findings'))}</button></div>
       <div class="wp-findings-list"></div><p class="wp-findings-note" role="status"></p><button type="button" class="om-link sp-feed-more" hidden></button>`;
     root.insertBefore(section, before || null);
     const select = section.querySelector('select'), list = section.querySelector('.wp-findings-list');
     const note = section.querySelector('[role=status]'), more = section.querySelector('.sp-feed-more');
+    const picker = section.querySelector('.sp-org-feed-picker');
     const key = scope(), previous = selections.get(root);
-    const selection = previous?.key === key ? previous : {key, bot:'', limit:3};
+    const selection = previous?.key === key ? previous : {key, bot:'', feed:'alerts', limit:3};
     selections.set(root, selection);
-    let rows = [], signature = null, busy = false;
+    let feeds = {alerts:[], scouts:[]}, signature = null, busy = false;
 
     function draw() {
-      const matches = rows.filter(row => !select.value || row.responsible === select.value);
+      for (const button of picker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.feed === selection.feed));
+      const matches = feeds[selection.feed].filter(row => !select.value || row.responsible === select.value);
       list.innerHTML = matches.slice(0, selection.limit).map((row, i) => view.card(row, i)).join('');
       list.hidden = !matches.length;
       note.hidden = !!matches.length;
-      note.textContent = matches.length ? '' : w('org_empty');
+      note.textContent = matches.length ? '' : w(selection.feed === 'scouts' ? 'findings_empty' : 'org_empty');
       more.hidden = matches.length <= selection.limit;
       more.textContent = w('more', {n:Math.min(3, matches.length-selection.limit)});
       list.onclick = event => {
@@ -39,6 +42,10 @@
         if (button.hasAttribute('data-finding-chat')) void view.discuss(row, button);
       };
     }
+    picker.onclick = event => {
+      const tab = event.target.closest('[data-feed]');
+      if (tab) { selection.feed = tab.dataset.feed; selection.limit = 3; draw(); }
+    };
     select.onchange = () => { selection.bot = select.value; selection.limit = 3; draw(); };
     more.onclick = () => {
       const first = list.children.length;
@@ -66,11 +73,12 @@
           button = document.createElement('button'); button.className = 'sp-update-count'; button.type = 'button';
           host.append(button);
         }
-        button.innerHTML = li('bell', 13) + '<span>' + items.count + '</span>';
-        button.title = w('org_count',{bot:items.label, n:items.count});
+        const feed = items.alerts ? 'alerts' : 'scouts';
+        button.innerHTML = li(items.alerts ? 'bell' : 'file-text', 13) + '<span>' + items[feed] + '</span>';
+        button.title = w(items.alerts ? 'org_count' : 'scout_count', {bot:items.label, n:items[feed]});
         button.setAttribute('aria-label',button.title);
         button.onclick = event => {
-          event.stopPropagation(); select.value = bot; select.onchange();
+          event.stopPropagation(); selection.feed = feed; select.value = bot; select.onchange();
           section.scrollIntoView({block:'nearest'}); select.focus({preventScroll:true});
         };
       });
@@ -82,14 +90,18 @@
         const data = await request(key);
         if (!section.isConnected || key !== scope()) return;
         if (!Array.isArray(data.findings)) throw new Error();
-        const stamp = JSON.stringify(data.findings);
+        const stamp = JSON.stringify(data);
         if (stamp === signature) return;
         signature = stamp;
-        rows = data.findings.map(row => ({...row, ...window.SPJobReports.result(row.body, row)}));
+        const project = row => ({...row, ...window.SPJobReports.result(row.body, row)});
+        feeds = {alerts:data.findings.map(project), scouts:(data.scout_findings || []).map(project)};
+        picker.hidden = false;
         const groups = new Map();
-        for (const row of rows) {
-          if (!groups.has(row.responsible)) groups.set(row.responsible, {label:row.bot, count:0});
-          groups.get(row.responsible).count++;
+        for (const [feed, rows] of Object.entries(feeds)) {
+          for (const row of rows) {
+            if (!groups.has(row.responsible)) groups.set(row.responsible, {label:row.bot, alerts:0, scouts:0});
+            groups.get(row.responsible)[feed]++;
+          }
         }
         select.replaceChildren(new Option(w('all_bots'), ''));
         for (const [bot, group] of [...groups].sort((a,b) => a[1].label.localeCompare(b[1].label))) select.add(new Option(group.label, bot));
@@ -99,7 +111,7 @@
         badges(groups); draw();
       } catch (_) {
         if (!section.isConnected || key !== scope()) return;
-        signature = null; rows = []; draw(); badges(new Map()); select.hidden = true;
+        signature = null; feeds = {alerts:[], scouts:[]}; picker.hidden = true; draw(); badges(new Map()); select.hidden = true;
         note.textContent = w('failed') + ' ';
         const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'om-link';
         retry.textContent = w('retry'); retry.onclick = refresh; note.append(retry);
