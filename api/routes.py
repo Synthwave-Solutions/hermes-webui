@@ -12540,6 +12540,10 @@ def handle_get(handler, parsed) -> bool:
             # The disk read + process-constant token substitutions are cached;
             # only the per-session CSRF token and per-request extension tags are
             # applied here (see _render_index_shell_base).
+            if parse_qs(parsed.query).get("watch") == ["1"]:
+                watch = _INDEX_HTML_PATH.with_name("watch.html").read_text(encoding="utf-8")
+                return t(handler, watch.replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token)),
+                         content_type="text/html; charset=utf-8")
             html = _render_index_shell_base().replace(
                 "__CSRF_TOKEN_JSON__", json.dumps(csrf_token)
             )
@@ -13591,7 +13595,14 @@ def handle_get(handler, parsed) -> bool:
         try:
             from api.session_ops import session_status
             _clear_stale_stream_state(get_session(sid, metadata_only=True))
-            return j(handler, session_status(sid))
+            snapshot = session_status(sid)
+            watch_run = parse_qs(parsed.query).get("watch_run", [""])[0]
+            if watch_run:
+                if not is_safe_session_id(watch_run):
+                    return bad(handler, "Invalid run ID", 400)
+                from api.watch_voice import related_run
+                snapshot["watch_run"] = related_run(sid, watch_run)
+            return j(handler, snapshot)
         except KeyError:
             return bad(handler, "Session not found", 404)
 
@@ -19654,6 +19665,10 @@ def _handle_tts(handler, parsed):
     if engine in tts_backend.SERVER_ENGINES:
         return tts_backend.synthesize(handler, text, engine, voice)
 
+    if engine == "watch-nl":
+        from api.watch_voice import dutch_audio
+        return dutch_audio(handler, text)
+
     # ── Edge TTS ────────────────────────────────────────────────────────
     allowed = {
         "zh-CN-XiaoxiaoNeural", "zh-CN-XiaoyiNeural", "zh-CN-YunxiNeural",
@@ -22552,6 +22567,8 @@ def _start_chat_stream_for_session(
     diag.stage("worker_thread_start") if diag else None
     worker_target = _run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming
     worker_kwargs = {"model_provider": model_provider, "goal_related": goal_related}
+    if source == "watch":
+        worker_kwargs["watch_mode"] = True
     if sender_identity and not backend_is_gateway:
         worker_kwargs['sender_identity'] = sender_identity
     if continuation_ref:
@@ -23323,7 +23340,7 @@ def _handle_chat_start(handler, body, diag=None):
             "model": model,
             "model_provider": model_provider,
             "normalized_model": normalized_model,
-            "source": "webui",
+            "source": "watch" if body.get("surface") == "watch" else "webui",
             "route": "/api/chat/start",
             "diag": diag,
             # Who typed this. Only differs from the owner in a group chat, and

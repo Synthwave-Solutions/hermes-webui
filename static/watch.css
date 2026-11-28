@@ -1,0 +1,16 @@
+:root{color-scheme:dark;font:16px/1.32 Roboto,system-ui,sans-serif;color:#eef5ff;background:#080f19}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 44%,#13263a,#080f19 70%);min-height:100vh}
+main{--inset:max(13vw,12px);height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:13vh var(--inset) 16vh;text-align:center;max-width:440px;margin:auto}
+header{display:flex;gap:5px;justify-content:center;align-items:center;color:#bed3e9;font-weight:600;font-size:clamp(12px,5vw,16px);margin:0 0 8px}header img{object-fit:contain}
+section{display:flex;flex-direction:column;align-items:center;gap:5px}
+[hidden]{display:none!important}button,.action{font:inherit;color:inherit;border:0;background:#203247;border-radius:999px;min-height:42px;padding:8px 14px;text-decoration:none;display:inline-flex;justify-content:center;align-items:center;cursor:pointer}
+button:focus-visible,.action:focus-visible,textarea:focus-visible,#answer:focus-visible{outline:2px solid #98efff;outline-offset:2px}
+button:disabled{opacity:.55}.primary{width:clamp(50px,24vmin,78px);height:clamp(50px,24vmin,78px);color:#082130;background:#80e0ff;box-shadow:0 0 0 4px #244151;margin:3px}
+.primary svg{width:52%;height:52%;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}.primary.recording{color:white;background:#a42f43;box-shadow:0 0 0 4px #512431}
+#micLabel,h1{font-size:clamp(16px,7vw,23px);margin:0}p{margin:0;color:#c5d7e7}p:empty{display:none}
+.actions{display:flex;justify-content:center;flex-wrap:wrap;gap:5px}.actions:empty{display:none}
+#home .actions button,#workOptions,.back{color:#c8deee;background:transparent}#feedback{font-size:14px;margin-top:4px}
+textarea{width:100%;resize:vertical;border:1px solid #48617a;background:#122537;color:white;font:inherit;border-radius:12px;padding:8px}
+.accent{background:#82deff;color:#082130}#answer{width:100%;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(16px,6.3vw,22px);line-height:1.42;padding:5px 0}
+#settings>*{max-width:100%}.check{min-height:42px;display:flex;align-items:center;gap:5px}.check input{width:18px;height:18px;accent-color:#80e0ff}
+@media(min-width:500px){main{--inset:26px;padding-top:30px}}

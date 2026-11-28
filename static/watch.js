@@ -1,0 +1,226 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const url = new URL(location.href);
+  const routeSid = location.pathname.match(/\/session\/([^/]+)\/?$/)?.[1];
+  const get = key => {try {return localStorage.getItem(key);} catch {return null;}};
+  const save = (key,val) => {try {if(val)localStorage.setItem(key,val);else localStorage.removeItem(key);} catch {}};
+  let sid = routeSid || get('hermes-webui-session') || '';
+  let run = sid && get('watch-run:'+sid) || '', readyText = '';
+  let view = 'home', busy = false, capture = null, captureSeq = 0, audioSeq = 0;
+  let audio = null, utter = null, audioUrl = '', timer = null, recordingTimer = null, generation = 0;
+  let polling = false, serverStt = null, preferBrowser = false, recognitionFailed = false;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const isRecording = () => !!capture;
+  $('autoRead').checked = get('watch-auto-read') !== 'off';
+  function show(name) {
+    view=name;
+    for(const id of ['home','compose','work','settings']) $(id).hidden=id!==name;
+    $('feedback').textContent=''; $('face').scrollTop=0;
+  }
+  function work(title,note='',answer='') {
+    if(view!=='settings') show('work');
+    $('state').textContent=title; $('note').textContent=note;
+    $('answer').textContent=answer; $('answer').hidden=!answer;
+    $('read').hidden=!answer; $('again').hidden=!!run || busy;
+    $('openChat').hidden=!(sid && !answer); $('openChat').href=fullUrl(); $('newChat').disabled=busy || !!run;
+  }
+  function fullUrl() {
+    const u=new URL(sid?'session/'+encodeURIComponent(sid):'./', document.baseURI);u.searchParams.set('watch','0');return u.href;
+  }
+  function keepSession(id) {
+    sid=id;save('hermes-webui-session',id);
+    const u=new URL('session/'+encodeURIComponent(id),document.baseURI);u.searchParams.set('watch','1');
+    history.replaceState(null,'',u);
+  }
+  async function api(path,{body,form,blob=false}={}) {
+    const headers={'Accept':blob?'audio/*':'application/json'};
+    const init={credentials:'same-origin',cache:'no-store',headers};
+    if(body || form) {
+      init.method='POST'; headers['X-CSRF-Token']=window.watchCsrf;
+      if(form) init.body=form;
+      else {headers['Content-Type']='application/json';init.body=JSON.stringify(body);}
+    }
+    const res=await fetch(new URL('api/'+path,document.baseURI),init);
+    if(!res.ok || res.redirected){
+      const data=await res.json().catch(()=>({}));
+      throw Object.assign(new Error(data.error || 'Verbinding mislukt'),{status:res.status,body:data});
+    }
+    return blob?res.blob():res.json();
+  }
+  function stopAudio() {
+    audioSeq++; if(utter)window.speechSynthesis?.cancel();utter=null;
+    if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null;}
+    if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl='';$('read').textContent='Luister';
+  }
+  function speak(text) {
+    stopAudio();const seq=audioSeq;
+    const plain=text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/[*_`#]/g,'').trim();
+    const chunks=plain.match(/[\s\S]{1,850}(?:\s+|$)|[\s\S]{1,850}/g)||[];
+    if(!chunks.length)return;
+    $('read').textContent='Stop audio';
+    const voice=window.speechSynthesis?.getVoices().find(v=>/^nl(?:-|$)/i.test(v.lang));
+    async function next(i,local=false) {
+      if(seq!==audioSeq)return;
+      if(!chunks[i]){stopAudio();return;}
+      if(voice && !local && window.SpeechSynthesisUtterance) {
+        utter=new SpeechSynthesisUtterance(chunks[i]);utter.lang='nl-NL';utter.voice=voice;
+        utter.onend=()=>next(i+1);utter.onerror=()=>next(i,true);window.speechSynthesis.speak(utter);return;
+      }
+      try {
+        const data=await api('tts',{body:{text:chunks[i],engine:'watch-nl'},blob:true});
+        if(seq!==audioSeq)return;
+        if(audioUrl)URL.revokeObjectURL(audioUrl);
+        audioUrl=URL.createObjectURL(data); audio=new Audio(audioUrl);
+        audio.onended=()=>next(i+1,true);audio.onerror=failed;
+        await audio.play();
+      } catch {failed();}
+    }
+    function failed(){if(seq===audioSeq){stopAudio();$('feedback').textContent='Tik op Luister om de tekst af te spelen.';}}
+    next(0);
+  }
+  function setMic(label,recording=false) {
+    $('mic').classList.toggle('recording',recording);$('mic').setAttribute('aria-label',label);
+    $('micLabel').textContent=label;
+    $('type').disabled=recording;$('options').disabled=recording;
+  }
+  function cancelCapture() {
+    captureSeq++;clearTimeout(recordingTimer);
+    const c=capture;capture=null;
+    if(c){c.abort();}
+    setMic('Spreek');
+  }
+  function compose(message='') {
+    show('compose');$('feedback').textContent=message;$('draft').focus();
+  }
+  async function record() {
+    if(busy || run)return;
+    if(isRecording()){capture.finish();return;}
+    stopAudio();show('home');
+    if(!navigator.mediaDevices?.getUserMedia && !Recognition){compose('Gebruik de microfoon op je toetsenbord.');return;}
+    const seq=++captureSeq;
+    function fail(msg){if(seq!==captureSeq)return;cancelCapture();compose(msg);}
+    function heard(text) {
+      if(seq!==captureSeq)return;
+      cancelCapture();
+      if(text.trim()){ $('draft').value=text.trim(); submit(); }
+      else compose('Geen spraak gehoord. Probeer opnieuw of dicteer via je toetsenbord.');
+    }
+    if(Recognition && !recognitionFailed && (preferBrowser || serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia)) {
+      let result='';
+      try {
+        const sr=new Recognition();sr.lang='nl-NL';sr.continuous=false;sr.interimResults=false;
+        capture={finish:()=>sr.stop(),abort:()=>{sr.onend=sr.onerror=null;sr.abort();}};
+        sr.onresult=e=>{result=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
+        sr.onerror=e=>{if(e.error!=='no-speech')recognitionFailed=true;fail('Spraakinvoer lukte niet. Dicteer via je toetsenbord.');};
+        sr.onend=()=>heard(result);
+        sr.start();setMic('Klaar',true);recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
+      }catch {recognitionFailed=true;fail('Gebruik de microfoon op je toetsenbord.');return;}
+    }
+    if(serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia){
+      compose('Gebruik de microfoon op je toetsenbord.');return;
+    }
+    let stream, recorder;
+    const release=()=>stream?.getTracks().forEach(track=>track.stop());
+    capture={finish:()=>cancelCapture(),abort:release};setMic('Even geduld',true);
+    try {
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(seq!==captureSeq){release();return;}
+      const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(m=>MediaRecorder.isTypeSupported?.(m));
+      recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      const chunks=[];
+      recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      capture={finish:()=>{if(recorder.state==='recording')recorder.stop();},
+        abort:()=>{recorder.onstop=recorder.onerror=null;if(recorder.state==='recording')recorder.stop();release();}};
+      recorder.onerror=()=>fail('Opname mislukt. Gebruik dicteren op je toetsenbord.');
+      recorder.onstop=async()=>{
+        release();clearTimeout(recordingTimer);if(seq!==captureSeq)return;setMic('Omzetten…',true);
+        const form=new FormData(), type=recorder.mimeType||'audio/webm';
+        form.append('file',new Blob(chunks,{type}), 'opdracht.'+(type.includes('mp4')?'mp4':type.includes('ogg')?'ogg':'webm'));
+        try {const data=await api('transcribe',{form});heard(data.transcript||'');}
+        catch {preferBrowser=true;fail('Omzetten lukte niet. Typ of dicteer je opdracht.');}
+      };
+      recorder.start();setMic('Klaar',true);recordingTimer=setTimeout(()=>capture?.finish(),45000);
+    } catch {release();fail('Geef microfoontoegang of gebruik dicteren op je toetsenbord.');}
+  }
+  function rememberRun(id) {run=id;save('watch-run:'+sid,id);}
+  function later(delay=2400){clearTimeout(timer);if(run && !document.hidden)timer=setTimeout(poll,delay);}
+  function endRun(title,note,answer='') {
+    const id=run;rememberRun('');busy=false;readyText=answer;work(title,note,answer);
+    if(answer){save('watch-result:'+sid,id);if($('autoRead').checked && !document.hidden && view==='work')speak(answer);}
+  }
+  function finalText(session) {
+    for(const msg of [...(session.messages||[])].reverse()){
+      if(msg.role==='user')break;
+      if(msg.role!=='assistant'||msg._error||msg.tool_calls?.length)continue;
+      const text=typeof msg.content==='string'?msg.content:(Array.isArray(msg.content)?msg.content.filter(p=>p.type==='text').map(p=>p.text).join('\n'):'');
+      if(text.trim())return text.trim();
+    }
+    return '';
+  }
+  async function poll(){
+    if(!run || polling || document.hidden)return;
+    polling=true;const id=run,gen=generation;
+    const query='?session_id='+encodeURIComponent(sid);
+    try {
+      const statusUrl='session/status'+query+'&watch_run='+encodeURIComponent(id);
+      const data=await api(statusUrl);
+      if(id!==run || gen!==generation)return;
+      const p=data.progress||{};
+      if(p.status==='waiting'){work('Actie nodig','Open de chat voor de vraag of goedkeuring.');return;}
+      const chain=data.watch_run;
+      if(chain?.state==='failed'){endRun('Niet afgerond','Een gedelegeerde taak is gestopt.');return;}
+      if(chain?.state==='pending' || data.agent_running || data.delegation_pending || ['queued','running'].includes(p.status)){
+        work('Aan het werk',data.delegation_pending?'De agent wacht op gedelegeerd werk.':'Je kunt je pols laten zakken.');return;
+      }
+      if(!p.run_id || data.delegation_pending==null || chain?.state!=='settled'){work('Status ophalen','De afronding is nog niet bevestigd.');return;}
+      if(p.run_id!==chain.run_id){endRun('Bekijk het gesprek','Er is een vervolgbeurt gestart. Het resultaat staat in je chat.');return;}
+      if(p.status!=='completed'){endRun(p.status==='canceled'?'Gestopt':'Niet afgerond','Open de chat voor de details.');return;}
+      const {session}=await api('session'+query+'&messages=1&msg_limit=12&resolve_model=0');
+      const check=await api(statusUrl);
+      if(id!==run || gen!==generation || document.hidden)return;
+      if(check.agent_running || check.delegation_pending!==false || check.watch_run?.state!=='settled' || check.progress?.run_id!==chain.run_id || check.watch_run.run_id!==chain.run_id || check.progress?.status!=='completed')return;
+      const answer=finalText(session);
+      endRun('Klaar',answer?'':'Open de chat om het resultaat te bekijken.',answer);
+    }catch(e){if(id===run && gen===generation){
+      if(e.status===403 || e.status===404){endRun('Chat niet beschikbaar','Open de volledige chat of begin een nieuwe.');}
+      else work('Verbinding herstellen','De agent werkt verder.');}}
+    finally{polling=false;later();}
+  }
+  async function submit() {
+    const text=$('draft').value.trim();if(!text || busy || run)return;
+    busy=true;readyText='';stopAudio();show('work');work('Versturen…');
+    try{
+      if(!sid){const data=await api('session/new',{body:{chat_mode:'super'}});keepSession(data.session.session_id);}
+      const res=await api('chat/start',{body:{session_id:sid,message:text,surface:'watch'}});
+      if(!res.stream_id)throw new Error('Onbevestigd');
+      rememberRun(res.stream_id);save('watch-result:'+sid,'');$('draft').value='';busy=false;
+      work('Aan het werk','Je kunt je pols laten zakken.');later(250);
+    } catch(e) {
+      busy=false;show('compose');$('feedback').textContent=e.status===409?'Deze chat is bezig. Open de volledige chat of probeer later opnieuw.':'Versturen is niet bevestigd. Controleer je chat voordat je opnieuw verstuurt.';
+    }
+  }
+  function idle(){show('home');setMic('Spreek');}
+  $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>compose();$('send').onclick=submit;
+  $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
+  function settings(){stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
+  $('options').onclick=$('workOptions').onclick=settings;
+  $('autoRead').onchange=()=>{save('watch-auto-read',$('autoRead').checked?'on':'off');if(!$('autoRead').checked)stopAudio();};
+  for(const b of document.querySelectorAll('.back'))b.onclick=()=>{if(run || readyText || busy){show('work');if(run)later(0);}else idle();};
+  $('newChat').onclick=()=>{if(busy||run)return;generation++;sid='';readyText='';$('draft').value='';save('hermes-webui-session','');const u=new URL('./',document.baseURI);u.searchParams.set('watch','1');history.replaceState(null,'',u);idle();};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCapture();stopAudio();clearTimeout(timer);}else later(0);});
+  addEventListener('pagehide',()=>{cancelCapture();stopAudio();clearTimeout(timer);});
+  addEventListener('pageshow',()=>later(0));
+  api('transcribe/capability').then(data=>{serverStt=!!data.available;}).catch(()=>{});
+  if(run){work('Status ophalen');later(0);}
+  else if(sid){
+    // Resume the viewed chat on this device. Historical answers are read only on an explicit tap.
+    const originalSid=sid, previous=get('watch-result:'+sid);
+    if(previous)api('session/status?session_id='+encodeURIComponent(sid)+'&watch_run='+encodeURIComponent(previous)).then(async status=>{
+      if(status.watch_run?.state!=='settled' || status.progress?.run_id!==status.watch_run.run_id || status.progress.status!=='completed'||status.agent_running||status.delegation_pending!==false)return;
+      const {session}=await api('session?session_id='+encodeURIComponent(originalSid)+'&messages=1&msg_limit=12&resolve_model=0');
+      if(sid!==originalSid||busy||run||view!=='home'||isRecording())return;
+      const text=finalText(session);if(text){readyText=text;work('Klaar','',text);}
+    }).catch(()=>{});
+  }
+})();
