@@ -33,6 +33,12 @@ def _db():
         db.execute("""CREATE TABLE IF NOT EXISTS devices (
             endpoint TEXT PRIMARY KEY, owner TEXT NOT NULL, pending INTEGER DEFAULT 0,
             retry INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS follow (
+            owner TEXT, sid TEXT, profile TEXT, run TEXT, mode TEXT, created INTEGER,
+            checked INTEGER DEFAULT 0, marker TEXT DEFAULT '', PRIMARY KEY(owner,sid))""")
+        db.execute("CREATE TABLE IF NOT EXISTS prices (owner TEXT, sid TEXT, ceiling INTEGER, PRIMARY KEY(owner,sid))")
+        db.execute("CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY, owner TEXT, sid TEXT, kind TEXT, at INTEGER)")
+        db.execute("CREATE TABLE IF NOT EXISTS badges (hash TEXT PRIMARY KEY, owner TEXT, profile TEXT, login TEXT, expires INTEGER, UNIQUE(owner,profile))")
         yield db
 
 
@@ -94,7 +100,7 @@ def handle(handler, body=None):
         return j(handler, {"enabled": body["enabled"]}, extra_headers={"Cache-Control": "no-store"})
 
 
-def enqueue(session, job, profile):
+def enqueue(session, job, profile, text=""):
     if not _path().exists():
         return
     from api import cron_bots, cron_notifications
@@ -110,6 +116,11 @@ def enqueue(session, job, profile):
         flags = cron_notifications.in_app_flags_for(job, success=success, silent=False, viewer=owner)
         # A watch explicitly opted into wrist alerts follows the viewer's popup level.
         # "All" includes successful scout findings, "quiet" only updates the inbox.
+        price = db.execute("SELECT ceiling FROM prices WHERE owner=? AND sid=?", (owner,session.session_id)).fetchone()
+        if price:
+            from api.watch_center import below_price
+            if not success or not below_price(text.partition("\n\n")[2], price[0]):
+                return
         if flags["toast"]:
             db.execute("UPDATE devices SET pending=pending+1 WHERE owner=?", (owner,))
 

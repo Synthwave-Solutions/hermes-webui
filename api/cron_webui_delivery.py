@@ -560,7 +560,7 @@ def deliver_update_to_session(
 
     try:
         from api.watch_push import enqueue
-        enqueue(session, job, profile)
+        enqueue(session, job, profile, text)
     except Exception:
         logger.debug("watch notification could not be queued")
     # Live view: an open tab re-syncs incrementally on the session-updated
@@ -1060,6 +1060,11 @@ def _bridge_loop() -> None:
             flush()
         except Exception:
             logger.debug("watch notification delivery deferred")
+        try:
+            from api.watch_center import poll_followed
+            poll_followed()
+        except Exception:
+            logger.exception("watch follow refresh failed")
         _BRIDGE_STOP.wait(POLL_INTERVAL)
     logger.info("cron WebUI delivery bridge thread stopped")
 

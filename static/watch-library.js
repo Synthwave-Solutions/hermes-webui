@@ -1,5 +1,5 @@
 /* Small-screen views over the same scoped conversations and reports as the main client. */
-function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
+function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, seen, live, finding}) {
   const el = id => document.getElementById(id);
   const threadUrl = id => {
     const url = new URL('session/' + encodeURIComponent(id), document.baseURI);
@@ -69,17 +69,39 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
   const timeline = el('timeline'), messages = el('messages');
   let following = true, loading = false, readOnly = true, active = false;
   let lastStamp = '', tailSignature = '', pendingText = '', lastCount = 0;
+  const from = new URL(location.href).searchParams.get('from');
+  let reading = from!==null && /^\d{1,9}$/.test(from)?Number(from):null;
+  let pageEnd=0, unreadTotal=0, awayAt=null;
+  function clearReading() {
+    reading=null; awayAt=null; el('newer').hidden=true;
+    const url=new URL(location.href);
+    if(url.searchParams.has('from')){url.searchParams.delete('from');history.replaceState(null,'',url);}
+  }
   function jumpLatest() {
     following = true;
     el('latest').hidden = true;
     timeline.scrollTop = timeline.scrollHeight;
+    if(reading===null && awayAt===null && lastCount && currentView()==='thread')seen(sid(),lastCount);
   }
   timeline.addEventListener('scroll', () => {
     if (currentView() !== 'thread') return;
+    if(reading!==null && !loading && !document.hidden){
+      const bottom=timeline.getBoundingClientRect().bottom;
+      const visible=Array.from(messages.children).filter(n=>n.getBoundingClientRect().bottom<=bottom+1);
+      if(visible.length)seen(sid(),Math.min(pageEnd,Number(visible[visible.length-1].dataset.index)+1));
+    }
     following = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 18;
-    el('latest').hidden = following;
+    el('latest').hidden = following && reading===null;
+    if(following && reading===null && awayAt===null && lastCount)seen(sid(),lastCount);
   }, {passive:true});
-  el('latest').onclick = jumpLatest;
+  el('latest').onclick = () => {
+    if(reading===null){jumpLatest();return;}
+    clearReading();thread();
+  };
+  el('newer').onclick=()=>{if(!loading && reading!==null){seen(sid(),pageEnd);readPage(pageEnd);}};
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden && currentView()==='thread' && following && reading===null && !loading)awayAt=lastCount;
+  });
   function updateControls() {
     el('reply').disabled = readOnly || active || hasRun();
     el('threadWork').hidden = !hasRun();
@@ -131,7 +153,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
     renderPending();
     updateControls();
     if (older) timeline.scrollTop = oldTop + timeline.scrollHeight - oldHeight;
-    else if (pinned) jumpLatest();
+    else if (pinned && reading===null && awayAt===null) jumpLatest();
   }
   async function loadPage(mode) {
     const id = sid(), request = threadRequest;
@@ -139,11 +161,24 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
     el('older').disabled = true;
     try {
       let query = 'session?session_id=' + encodeURIComponent(id) + '&messages=1&msg_limit=8&resolve_model=0';
+      if (mode === 'unread') query += '&msg_before=' + (reading+8);
       if (mode === 'older') query += '&msg_before=' + offset;
       const {session} = await api(query);
       if (request !== threadRequest || currentView() !== 'thread' || sid() !== id) return false;
-      if(mode==='initial') active = !!(session.active_stream_id || hasRun());
-      applyPage(session, mode);
+      if(mode==='initial'||mode==='unread') active = !!(session.active_stream_id || hasRun());
+      if(mode==='unread'){
+        const returnedEnd=(Number(session._messages_offset)||0)+(session.messages||[]).length;
+        unreadTotal=Number(session.message_count)||returnedEnd;
+        pageEnd=Math.min(unreadTotal,Math.max(returnedEnd,reading+8));
+        tailSignature='';
+        applyPage(session,'initial');
+        el('newer').hidden=pageEnd>=unreadTotal;
+        el('latest').hidden=false;
+        const target=Array.from(messages.children).find(n=>Number(n.dataset.index)>=reading);
+        if(target){target.classList.add('unread-start');timeline.scrollTop+=target.getBoundingClientRect().top-timeline.getBoundingClientRect().top;}
+        else if(!el('newer').hidden)el('newer').scrollIntoView({block:'nearest'});
+      }else applyPage(session, mode);
+      if(mode==='initial'||mode==='unread')live(session.active_stream_id);
       return true;
     } catch (error) {
       if (request !== threadRequest || currentView() !== 'thread' || sid() !== id) return false;
@@ -151,6 +186,12 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
     } finally {
       if (request === threadRequest) { loading = false; el('older').disabled = false; }
     }
+  }
+  async function readPage(cursor) {
+    reading=cursor;following=false;
+    try {
+      if(await loadPage('unread'))el('threadHint').textContent=pageEnd<unreadTotal?'Lees verder met Volgende berichten.':'';
+    }catch(e){threadError(e);}
   }
   function threadError(error) {
     if(currentView() !== 'thread') return;
@@ -177,6 +218,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
       updateControls(); renderPending();
     }
     const request = threadRequest;
+    if(!older && reading!==null){await readPage(reading);return;}
     try {
       if (await loadPage(older?'older':'initial') && !older) {
         el('threadHint').textContent = active?'Aan het werk…':messages.childElementCount?'':'Nog geen berichten.';
@@ -186,6 +228,12 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
   }
   async function updateThread(status) {
     if (currentView() !== 'thread' || loading) return;
+    live(status.active_stream_id);
+    if (reading!==null) {active=!!(status.agent_running || status.active_stream_id || status.delegation_pending);updateControls();return;}
+    if (awayAt!==null) {
+      if (Number(status.message_count)>awayAt) {const start=awayAt;awayAt=null;await readPage(start);return;}
+      awayAt=null;
+    }
     const p = status.progress || {};
     const stamp = JSON.stringify([status.message_count,status.updated_at,status.active_stream_id,p.run_id,p.status,status.delegation_pending]);
     if (lastStamp !== stamp) {
@@ -211,7 +259,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
   }
   async function refreshHistory() {
     // A conversation imported from another client may have history without a WebUI run.
-    if (currentView() !== 'thread' || loading || !await loadPage('tail')) return;
+    if (currentView() !== 'thread' || loading || reading!==null || !await loadPage('tail')) return;
     settleThread();
     el('threadHint').textContent = messages.childElementCount ? '' : 'Nog geen berichten.';
     if (following) jumpLatest();
@@ -220,7 +268,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
     if (currentView() !== 'thread') return;
     pendingText = ''; active = false;
     el('liveReply').hidden=true; el('replyText').textContent='';
-    if (session) {
+    if (session && reading===null) {
       ++threadRequest; loading = false; el('older').disabled = false;
       applyPage(session,'tail'); el('threadHint').textContent='';
       if (following) jumpLatest();
@@ -253,7 +301,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
         item.dataset.delivery = f.session_id + '/' + f.at;
         if (previous && !previous.has(item.dataset.delivery)) item.classList.add('new-finding');
         item.onclick = () => {
-          show('finding');
+          show('finding');finding(f);
           el('findingBot').textContent = f.bot || type;
           el('findingAt').textContent = [type, date(f.at)].filter(Boolean).join(' · ');
           el('findingBody').textContent = f.body;

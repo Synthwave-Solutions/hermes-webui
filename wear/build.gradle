@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'solutions.synthwave.watch'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    testOptions.unitTests.includeAndroidResources = true
+
+    defaultConfig {
+        applicationId 'solutions.synthwave.watch'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    implementation 'androidx.wear.watchface:watchface-complications-data-source:1.2.1'
+}

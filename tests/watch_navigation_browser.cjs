@@ -17,6 +17,8 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     {role:'user',content:'Eerdere vraag'}, {role:'assistant',content:'Eerder antwoord'},
     ...Array.from({length:6},(_,i)=>({role:i%2?'assistant':'user',content:'Regel '+i})),
     {role:'user',content:'Wat staat er op de planning?'}, {role:'assistant',content:'Het weekoverzicht staat klaar.'}];
+  const reader = 'a'.repeat(64);
+  let pending = null, answer = '', follow = 'off', ceiling = null;
   let active = '', partial = '', sent = 0, revision = 1, historyOnly = false;
   function startTurn(text) { history.push({role:'user',content:text});active='run-'+(++revision);partial=''; }
   function finishTurn(text) { history.push({role:'assistant',content:text});active='';partial='';revision++; }
@@ -30,10 +32,27 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     }
     if (!u.pathname.startsWith('/api/')) {
       res.setHeader('Content-Type','text/html');
-      return res.end(fs.readFileSync(path.join(root,'watch.html'),'utf8').replace('__WATCH_BASE__','/').replace('__CSRF_TOKEN_JSON__','"test"'));
+      return res.end(fs.readFileSync(path.join(root,'watch.html'),'utf8').replace('__WATCH_BASE__','/').replace('__WATCH_READER__',reader).replace('__CSRF_TOKEN_JSON__','"test"'));
     }
     switch (u.pathname.slice(5)) {
-      case 'sessions': return json({sessions});
+      case 'sessions': return json({sessions:sessions.map((s,i)=>({...s,message_count:i===0?history.length:0}))});
+      case 'me/watch-center':
+      case 'me/watch-answer': {
+        if(req.method==='GET'){
+          if(u.searchParams.has('notices'))return json({notices:[{sid:'chat-0',title:'Weekplanning',kind:'result'}]});
+          if(u.searchParams.has('sid'))return json({mode:follow,run:active,ceiling});
+          return json({reader,waiting:pending?[pending]:[]});
+        }
+        let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{
+          const x=JSON.parse(body);assert.equal(req.headers['x-csrf-token'],'test');
+          if(u.pathname.endsWith('watch-answer')){
+            if(!pending || x.clarify_id!==pending.id || x.session_id!==pending.sid){res.statusCode=409;return json({});}
+            pending=null;answer=x.response;
+          }else if(x.action==='follow')follow=x.mode;
+          else if(x.action==='price')ceiling=x.ceiling;
+          return json({ok:true});
+        });return;
+      }
       case 'me/findings': return json({findings});
       case 'me/watch-push': return json({enabled:false,public_key:''});
       case 'session': {
@@ -214,6 +233,40 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('#messages').getByText('Nieuwe regel uit geïmporteerde chat',{exact:true}).waitFor();
     assert.ok(await page.locator('#reply').isDisabled());
+    historyOnly=false;
+    await page.goto(base+'/watch?view=brief');
+    await page.waitForFunction(()=>localStorage.getItem('watch-ready:'+('a'.repeat(64)))==='true');
+    const cursor=history.length;
+    pending={sid:'chat-0',kind:'question',id:'vraag-2',title:'Weekplanning',question:'Welk tijdstip?',choices:['09.00','14.00']};
+    for(let i=0;i<20;i++)finishTurn('Update '+i);
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#attentionOpen').filter({hasText:'Wacht op jou · 1'}).waitFor();
+    await page.locator('#unreadList button').first().waitFor();await shot('overzicht');
+    await page.click('#unreadList button');
+    await page.locator('.unread-start').getByText('Update 0',{exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('from'),String(cursor));
+    await page.click('#newer');
+    await page.locator('.unread-start').getByText('Update 8',{exact:true}).waitFor();
+    await page.click('#latest');await page.locator('#messages').getByText('Update 19',{exact:true}).waitFor();
+    await page.goto(base+'/watch?view=attention&first=1');await page.getByRole('heading',{name:'Welk tijdstip?',exact:true}).waitFor();
+    await shot('vraag');await page.click('#choices button:last-child');
+    await page.getByText('Alles is beantwoord.',{exact:true}).waitFor();assert.equal(answer,'14.00');
+    pending={sid:'chat-0',kind:'question',id:'vraag-3',title:'Weekplanning',question:'Wanneer dan?',choices:[]};
+    await page.goto(base+'/watch?view=attention&first=1');await page.click('#freeAnswer');await page.fill('#draft','Dinsdag');
+    await page.click('#send');await page.getByText('Alles is beantwoord.',{exact:true}).waitFor();
+    assert.equal(answer,'Dinsdag');
+    startTurn('Gevolgde taak');
+    await page.goto(base+'/session/chat-0?watch=1&view=chat');await page.locator('#messages').getByText('Gevolgde taak',{exact:true}).waitFor();
+    await page.click('#threadMore');await page.click('#followOpen');await page.getByText('Alleen als ik nodig ben',{exact:true}).click();
+    assert.equal(follow,'attention');await page.click('#pinChat');
+    await page.fill('#pinName','Mijn overleg');await page.fill('#pinPrompt','Wanneer is mijn overleg?');await page.fill('#pinSource','Werkagenda');await page.click('#savePin');
+    finishTurn('Overleg klaar');
+    await page.getByText('Mijn overleg',{exact:true}).click();await page.locator('#compose').waitFor();
+    assert.equal(await page.inputValue('#draft'),'Wanneer is mijn overleg?\n\nBron: Werkagenda');assert.ok(page.url().includes('/session/chat-0'));
+    await page.goto(base+'/watch?view=inbox');await page.locator('#inboxList button').first().click();
+    await page.click('#priceOpen');await page.fill('#priceInput','250');await page.click('#priceSave');assert.equal(ceiling,250);
+    await page.click('#backInbox');await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
+    console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
     assert.deepEqual(errors,[]);
     console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');
   } finally {
