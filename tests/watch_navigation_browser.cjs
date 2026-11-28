@@ -13,7 +13,13 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
   {session_id:'chat-0', kind:'task', bot:'Planning', at:1795843200, body:'Je weekoverzicht staat klaar.'}];
 
 (async () => {
-  let terminal = false;
+  const history = [
+    {role:'user',content:'Eerdere vraag'}, {role:'assistant',content:'Eerder antwoord'},
+    ...Array.from({length:6},(_,i)=>({role:i%2?'assistant':'user',content:'Regel '+i})),
+    {role:'user',content:'Wat staat er op de planning?'}, {role:'assistant',content:'Het weekoverzicht staat klaar.'}];
+  let active = '', partial = '', sent = 0, revision = 1, historyOnly = false;
+  function startTurn(text) { history.push({role:'user',content:text});active='run-'+(++revision);partial=''; }
+  function finishTurn(text) { history.push({role:'assistant',content:text});active='';partial='';revision++; }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://localhost');
     const json = data => {res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
@@ -32,17 +38,26 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
       case 'me/watch-push': return json({enabled:false,public_key:''});
       case 'session': {
         assert.equal(u.searchParams.get('session_id'), 'chat-0');
-        const older = u.searchParams.has('msg_before');
-        return json({session:{title:sessions[0].title, _messages_offset:older?0:2,_messages_truncated:!older, messages:older?
-          [{role:'user',content:'Eerdere vraag'}]:[{role:'user',content:'Wat staat er op de planning?'},
-          {role:'assistant',content:'Het weekoverzicht staat klaar.'}]}});
+        const end = u.searchParams.has('msg_before')?Number(u.searchParams.get('msg_before')):history.length;
+        const start = Math.max(0,end-Number(u.searchParams.get('msg_limit')||8));
+        return json({session:{title:sessions[0].title, _messages_offset:start,_messages_truncated:start>0,
+          message_count:history.length, active_stream_id:active, read_only:historyOnly, messages:history.slice(start,end)}});
       }
-      case 'chat/start':
+      case 'chat/start': {
         assert.equal(req.headers['x-csrf-token'],'test');
-        return json({stream_id:'active'});
-      case 'session/status': return json({progress:{run_id:'active',status:terminal?'completed':'running'},
-        watch_run:{state:'settled',run_id:'active'},agent_running:!terminal,delegation_pending:false,
-        watch_tasks:[{label:'Bronnen verzamelen',state:'completed'},{label:'Overzicht maken',state:'running'}]});
+        let raw='';
+        req.on('data',part=>raw+=part);
+        req.on('end',()=>{ sent++; startTurn(JSON.parse(raw).message); json({stream_id:active}); });
+        return;
+      }
+      case 'session/status': {
+        if (historyOnly) { res.statusCode=404; return json({error:'Session not found'}); }
+        const id=active || u.searchParams.get('watch_run');
+        return json({progress:{run_id:id,status:active?'running':'completed'},watch_run:{state:'settled',run_id:id},
+          agent_running:!!active,active_stream_id:active,message_count:history.length,updated_at:revision,
+          delegation_pending:false,watch_text:u.searchParams.has('watch_chat')?partial:undefined,
+          watch_tasks:[{label:'Bronnen verzamelen',state:'completed'},{label:'Overzicht maken',state:'running'}]});
+      }
       default: return json({available:false});
     }
   });
@@ -104,10 +119,38 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.getByText('Het weekoverzicht staat klaar.').waitFor();
     await page.click('#older');
     await page.getByText('Eerdere vraag').waitFor();
+    assert.equal(await page.locator('#messages .bubble').first().locator('small').innerText(), 'Jij');
     await page.click('#reply');
-    await page.click('#type');
-    await page.fill('#draft','Maak een overzicht');
+    await page.fill('#draft','Maak oud morgen');
+    await page.locator('#draft').evaluate(n=>n.setSelectionRange(5,8));
+    await page.click('#dictate');
+    await page.evaluate(()=>{
+      testRecognition.onstart();
+      testRecognition.onresult({results:[[{transcript:'het overzicht'}]]});
+    });
+    assert.ok(await page.locator('#send').isDisabled());
+    await page.click('#dictate');
+    assert.equal(await page.inputValue('#draft'),'Maak het overzicht morgen');
+    assert.equal(sent,0);
+    await shot('dicteren');
     await page.click('#send');
+    await page.locator('#thread').waitFor();
+    await page.locator('#messages').getByText('Maak het overzicht morgen',{exact:true}).waitFor();
+    assert.equal(sent,1);
+    partial='Je donderdag begint om negen uur met het teamoverleg. Daarna heb je tijd voor de weekplanning.';
+    await page.locator('#liveReply:not([hidden])').waitFor();
+    await page.locator('#timeline').evaluate(n=>{n.scrollTop=0;});
+    await page.locator('#latest').waitFor();
+    const readingAt=await page.locator('#timeline').evaluate(n=>n.scrollTop);
+    partial+=' Ik schrijf op wat er volgt.';
+    await page.waitForFunction(()=>document.getElementById('replyText').textContent.includes('wat er volgt'));
+    assert.ok(Math.abs(await page.locator('#timeline').evaluate(n=>n.scrollTop)-readingAt)<3);
+    await page.click('#latest');
+    assert.ok(await page.locator('#latest').isHidden());
+    partial='Morgen begint je overleg om negen uur.';
+    await page.waitForFunction(()=>document.getElementById('replyText').textContent==='Morgen begint je overleg om negen uur.');
+    await shot('gesprek-live');
+    await page.click('#threadWork');
     await page.locator('.task-running').waitFor();
     assert.equal(await page.locator('.signal i').first().evaluate(n=>getComputedStyle(n).animationName),'watch-signal');
     await shot('taken');
@@ -124,24 +167,55 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     assert.equal(await page.locator('#inboxList .new-finding').count(),1);
     await page.locator('#inboxList button').first().click();
     assert.ok((await page.locator('#findingChat').getAttribute('href')).endsWith('/session/chat-1?watch=1&view=chat'));
-    terminal=true;
+    finishTurn('Je overzicht is bijgewerkt.');
     await page.waitForFunction(()=>document.getElementById('state').textContent==='Klaar');
     assert.ok(await page.isVisible('#finding'));
     assert.ok(await page.isHidden('#taskPanel'));
     await page.goto(base+'/watch?view=inbox');
     await page.getByText(findings[1].body).waitFor();
     await page.goto(base+'/session/chat-0?watch=1&view=chat');
+    await page.getByText('Je overzicht is bijgewerkt.',{exact:true}).waitFor();
+    // A turn started on another device also appears in an already-open thread.
+    startTurn('Vraag vanaf desktop'); partial='Eerste woorden';
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#liveReply:not([hidden])').waitFor();
+    assert.equal(await page.locator('#replyText').innerText(),'Eerste woorden');
+    finishTurn('Definitief antwoord');
+    await page.getByText('Definitief antwoord',{exact:true}).waitFor();
+    assert.ok(await page.locator('#liveReply').isHidden());
+    assert.equal(await page.locator('#messages').getByText('Definitief antwoord',{exact:true}).count(),1);
     await page.click('#reply');
+    await page.fill('#draft','Bewaar mijn tekst.');
+    await page.click('#dictate');
+    await page.evaluate(()=>testRecognition.onerror({error:'no-speech'}));
+    assert.equal(await page.inputValue('#draft'),'Bewaar mijn tekst.');
+    assert.ok(await page.locator('#send').isEnabled());
+    await page.click('#dictate');
+    await page.evaluate(()=>{window.lateResult=testRecognition.onend;});
+    await page.click('#compose .back');
+    await page.evaluate(()=>window.lateResult());
+    assert.ok(await page.isVisible('#thread'));
+    assert.equal(sent,1);
+    await page.click('#thread .goHome');
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.click('#type');
-    await page.fill('#draft','Rond af');
-    await page.click('#send');
+    await page.click('#mic');
+    await page.evaluate(()=>{testRecognition.onstart();testRecognition.onresult({results:[[{transcript:'Rond af'}]]});});
+    await page.click('#mic');
+    await page.locator('#work:not([hidden]) .task-running').waitFor();
+    finishTurn('Gereed');
     await page.waitForFunction(()=>window.finishCues===1);
     assert.ok(await page.isVisible('#doneMark'));
     await page.click('#workHome');
     assert.equal(await page.evaluate(()=>window.finishCues),1);
+    historyOnly=true;
+    await page.goto(base+'/session/chat-0?watch=1&view=chat');
+    await page.locator('#messages').getByText('Gereed',{exact:true}).waitFor();
+    finishTurn('Nieuwe regel uit geïmporteerde chat');
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#messages').getByText('Nieuwe regel uit geïmporteerde chat',{exact:true}).waitFor();
+    assert.ok(await page.locator('#reply').isDisabled());
     assert.deepEqual(errors,[]);
-    console.log('Watch navigation, history pagination, notification links, task animation, terminal state and reduced motion passed.');
+    console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve=>server.close(resolve));

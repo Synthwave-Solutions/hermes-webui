@@ -30,7 +30,9 @@ It does not send real task notifications or run scheduled jobs.
 
 ### SynthPulse on a watch
 
-Open the watch view and tap **Meldingen** to read recent reports delivered to your personal scout and scheduled-task chats. Tap a report to read it, then **Open gesprek** to continue in its chat. **Chats** lets you search conversation titles and load earlier messages. **Reageer** opens the voice and typing controls for the selected conversation.
+Open the watch view and tap **Meldingen** to read recent reports delivered to your personal scout and scheduled-task chats. Tap a report to read it, then **Open gesprek** to continue in its chat. **Chats** lets you search conversation titles and load earlier messages. **Reageer** opens the editor for that conversation. In **Typ** or **Reageer**, tap **Dicteer** to insert speech at the cursor or replace a selection. Edit the transcription and tap **Verstuur** to send. The separate **Spreek** shortcut sends a spoken command immediately after recording.
+
+After sending from the editor, the watch opens the conversation at the newest message and updates the reply as the agent writes. Scroll up to keep your place while reading earlier messages. **Naar nieuwste** resumes following. **Taken** opens progress for a run started on the watch.
 
 During a watch run, **Aan het werk** shows the agent’s live plan or recent tool operations. Active tasks pulse, finished tasks have a check mark, and reduced-motion devices show static indicators. You can return to the start screen and tap **Volg opdracht** to resume the progress view.
 

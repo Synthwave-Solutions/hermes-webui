@@ -135,3 +135,31 @@ button:active,.action:active{filter:brightness(1.2)}
 @keyframes watch-process-turn { to { transform:rotate(1turn); } }
 @keyframes watch-draw-check { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
 @keyframes watch-finding-in { from { opacity:.65; transform:translateX(4px); } }
+
+.compose-controls,.compose-heading,.thread-actions,.thread-heading { display:flex; align-items:center; justify-content:center; gap:4px; width:100%; }
+.compose-controls button { font-size:clamp(12px,5.5vmin,16px); padding:5px 9px; }
+#face[data-view="compose"] > header { display:none; }
+#compose { gap:7px; }
+#draft { resize:none; }
+.compose-heading { font-size:clamp(15px,6.8vmin,21px); font-weight:680; }
+#dictate svg { width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:1.7; margin-right:3px; }
+#dictate[data-phase="listening"] { color:#ffd4d5; background:#402632; border-color:#ac727d; }
+#dictationHint { overflow-wrap:anywhere; }
+#face[data-view="thread"] { padding:max(11vh,14px) var(--inset) max(13vh,16px); overflow:hidden; }
+#face[data-view="thread"] > header { display:none; }
+#thread { height:100%; min-height:0; gap:4px; }
+.compose-heading,.thread-heading { flex-shrink:0; justify-content:flex-start; padding:0 4%; }
+.compose-heading .back,#backChats { width:35px; min-height:32px; flex-shrink:0; padding:0; font-size:23px; }
+#threadName { min-width:0; text-align:start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:clamp(15px,6.8vmin,21px); margin:0; }
+#timeline { flex:1; min-height:0; width:100%; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#446479 transparent; }
+#timeline:focus-visible { outline:1px solid var(--ice); outline-offset:1px; }
+#timeline .bubble { font-size:clamp(14px,6vmin,18px); line-height:1.35; padding:7px 9px; }
+#timeline .mine { margin-left:8%; border-radius:12px 12px 4px 12px; }
+#timeline .bubble:not(.mine) { margin-right:5%; border-radius:12px 12px 12px 4px; }
+#timeline .live-bubble { border-color:#416776; }
+#timeline > .bubble,#threadHint:not(:empty) { margin-top:4px; }
+#timeline #older { font-size:13px; min-height:34px; margin-bottom:5px; }
+.thread-actions { flex:0 0 auto; flex-wrap:wrap; }
+.thread-actions button { font-size:clamp(12px,5.4vmin,15px); padding:4px 8px; min-height:34px; }
+#latest { color:var(--ice); }
+#latest:not([hidden]) ~ .goHome,#threadWork:not([hidden]) ~ #reply:disabled { display:none; }
