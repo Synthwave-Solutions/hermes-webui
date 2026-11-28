@@ -163,3 +163,25 @@ button:active,.action:active{filter:brightness(1.2)}
 .thread-actions button { font-size:clamp(12px,5.4vmin,15px); padding:4px 8px; min-height:34px; }
 #latest { color:var(--ice); }
 #latest:not([hidden]) ~ .goHome,#threadWork:not([hidden]) ~ #reply:disabled { display:none; }
+
+#briefOpen { display:none; }
+#face[data-view="home"] header > span { display:none; }
+#face[data-view="home"] #briefOpen { display:inline-flex; color:var(--ice); background:transparent; border:0; padding:0 5px; min-height:24px; font-size:inherit; font-weight:650; }
+#face[data-view="home"] header { margin-bottom:3px; }
+#threadMore { flex-shrink:0; min-height:32px; min-width:32px; padding:0; margin-left:auto; }
+#threadName { flex:1; }
+#timeline .unread-start::before { content:"Vanaf hier nieuw"; display:block; color:var(--ice); font-size:.8em; font-weight:650; margin-bottom:4px; }
+#newer { min-height:32px; font-size:13px; }
+#brief h2 { font-size:clamp(15px,6.5vmin,20px); margin:7px 0 0; }
+#brief .rows,#attention .rows,#shortcuts .rows,#followUpdates .rows { text-align:left; }
+#attentionOpen,#briefShortcuts,#choices button,#ruleModes button { width:100%; }
+#decision h1 { font-size:clamp(16px,7vmin,22px); overflow-wrap:anywhere; }
+#watchRule label,#pinEdit label { width:100%; font-size:14px; text-align:start; }
+#priceInput,#pinName,#pinSource { width:100%; font:inherit; color:inherit; min-height:38px; border:1px solid var(--line); border-radius:10px; background:#122537; padding:4px 8px; }
+#ruleModes [aria-pressed="true"] { border-color:var(--ice); color:var(--ice); }
+.pin-row { display:grid; grid-template-columns:1fr 37px; gap:3px; }
+.pin-row button { min-width:0; padding:5px; }
+
+#face:is([data-view="brief"],[data-view="attention"],[data-view="decision"],[data-view="shortcuts"]) > header { display:none; }
+#brief .row { border-inline-start:2px solid #76bed1; }
+#decisionChat { color:var(--ice); }

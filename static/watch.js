@@ -6,7 +6,9 @@
   const routeSid = location.pathname.match(/\/session\/([^/]+)\/?$/)?.[1];
   const get = key => {try {return localStorage.getItem(key);} catch {return null;}};
   const save = (key,val) => {try {if(val)localStorage.setItem(key,val);else localStorage.removeItem(key);} catch {}};
-  let sid = routeSid || get('hermes-webui-session') || '';
+  const shortcut=url.searchParams.get('shortcut');
+  let sid = routeSid || (shortcut && url.searchParams.has('fresh')?'':get('hermes-webui-session')) || '';
+  let center, editingDecision=null, previousDraft='';
   let run = sid && get('watch-run:'+sid) || '', readyText = '';
   let view = 'home', busy = false, capture = null, captureSeq = 0, audioSeq = 0;
   let audio = null, utter = null, audioUrl = '', timer = null, recordingTimer = null, generation = 0;
@@ -19,18 +21,21 @@
   function show(name) {
     if (view === name && !$(name).hidden) return;
     $('doneMark').classList.remove('fresh');
+    if(view==='compose' && editingDecision && name!=='compose'){editingDecision=null;$('draft').value=previousDraft;}
     view=name;
     $('face').dataset.view=name;
     $(name).dataset.enter = 'true';
     for(const section of document.querySelectorAll('#face > section')) section.hidden=section.id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
+    if(name==='home' && center)center.refresh();
     if(name==='thread') later(0);
     else if(!run) clearTimeout(timer);
     if(selectedApp&&['home','compose'].includes(name))$('feedback').textContent=selectedApp.name;
   }
   function work(title,note='',answer='') {
     const active = title === 'Aan het werk' && !!run;
-    $('taskPanel').hidden = !active;
+    $('workDecision').hidden=title!=='Actie nodig';
+    $('taskPanel').hidden = !active; $('workFollow').hidden=!active;
     if(!active) renderTasks([]);
     if(view==='home') setMic(run || busy ? 'Volg opdracht' : 'Spreek');
     $('doneMark').hidden=title!=='Klaar';
@@ -138,7 +143,7 @@
     show('compose');$('dictationHint').textContent=message;
   }
   async function record(mode) {
-    if(busy || run){show('work');return;}
+    if((busy || run) && !(editingDecision && mode==='draft')){show('work');return;}
     if(isRecording()){capture.finish();return;}
     const edit=mode==='draft';
     const field=$('draft');
@@ -261,7 +266,7 @@
       if(chain?.state==='failed'){endRun('Niet afgerond','Een gedelegeerde taak is gestopt.');return;}
       if(chain?.state==='pending' || data.agent_running || data.delegation_pending || ['queued','running'].includes(p.status)){
         const rows=Array.isArray(data.watch_tasks)?data.watch_tasks:[];
-        renderTasks(rows);
+        center.plan(sid,id,rows);renderTasks(rows);
         work('Aan het werk',data.delegation_pending?'Gedelegeerd werk loopt.':rows.length?'':'De agent werkt aan je opdracht.');return;
       }
       if(!p.run_id || data.delegation_pending==null || chain?.state!=='settled'){work('Status ophalen','De afronding is nog niet bevestigd.');return;}
@@ -287,7 +292,10 @@
     }
   }
   async function submit(followChat) {
-    const draft=$('draft').value.trim();if(!draft || busy || run || capture)return;
+    const draft=$('draft').value.trim();
+    if(!draft || capture)return;
+    if(editingDecision){await center.answer(editingDecision,draft);return;}
+    if(busy || run)return;
     const text=selectedApp ? ('Werk in '+selectedApp.name+' met de beschikbare koppelingen van deze chat.\n\n'+draft) : draft;
     busy=true;readyText='';stopAudio();show('work');work('Versturen…');
     try{
@@ -374,7 +382,13 @@
   addEventListener('pagehide',()=>{if(view==='live')endLive();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='live')endLive();});
   const library=bindWatchLibrary({api,show,currentView:()=>view,sid:()=>sid,home:idle,
+    seen:(id,n)=>center?.seen(id,n), live:id=>center?.live(id), finding:f=>center?.finding(f),
     hasRun:()=>!!run, reply:()=>{selectedApp=null;if(!run && !busy)compose();}});
+  center=bindWatchCenter({api,show,view:()=>view,sid:()=>sid,run:()=>run,library,
+    composeDecision:q=>{previousDraft=$('draft').value;editingDecision=q;$('draft').value='';compose();},
+    composePin:prompt=>{if(run || busy){show('work');work('Aan het werk','Deze chat heeft een lopende opdracht.');return;}
+      $('draft').value=prompt;compose();}});
+  $('workDecision').onclick=()=>center.openAttention(true,sid);
   $('workHome').onclick=idle;
   $('threadWork').onclick=()=>{show('work');if(run)later(0);};
   $('dictate').onclick=()=>record('draft');
@@ -411,6 +425,7 @@
   for(const b of document.querySelectorAll('.back'))b.onclick=()=>{
     if(view==='compose'){
       if(isRecording())cancelCapture();
+      if(editingDecision){center.decision(editingDecision);return;}
       if(composeFrom==='thread'){library.thread();return;}
     }
     if(run || readyText || busy){show('work');if(run)later(0);}else if(selectedApp)show('appActions');else idle();};
@@ -421,9 +436,13 @@
   api('transcribe/capability').then(data=>{serverStt=!!data.available;}).catch(()=>{});
   $('bootHint').hidden=true;
   const initial=url.searchParams.get('view');
-  if(initial==='inbox') library.inbox();
+  if(shortcut) center.launchPin(shortcut);
+  else if(initial==='attention') center.openAttention(url.searchParams.get('first')==='1');
+  else if(initial==='brief') center.openBrief();
+  else if(initial==='inbox') library.inbox();
   else if(routeSid && (initial==='chat' || !run && !get('watch-result:'+sid))) library.thread();
   else if(run){show('work');work('Status ophalen');}
+  if(view==='home')center.refresh();
   if(run) later(0);
   else if(sid && view==='home'){
     // Resume the viewed chat on this device. Historical answers are read only on an explicit tap.

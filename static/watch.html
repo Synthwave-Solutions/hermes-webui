@@ -9,14 +9,15 @@
 <style>html,body{background:#080f19;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
 <link rel="stylesheet" href="static/voice-wave.css?v=1">
-<link rel="stylesheet" href="static/watch.css?v=5">
+<link rel="stylesheet" href="static/watch.css?v=6">
 <script defer src="static/realtime_voice.js?v=2"></script>
-<script defer src="static/watch-library.js?v=3"></script>
-<script defer src="static/watch.js?v=5"></script>
+<script defer src="static/watch-library.js?v=4"></script>
+<script defer src="static/watch-center.js?v=1"></script>
+<script defer src="static/watch.js?v=6"></script>
 </head>
 <body>
-<main id="face" data-view="home">
-  <header><img src="static/synthwave-symbol.png" width="18" height="18" alt="">SynthPulse</header>
+<main id="face" data-view="home" data-reader="__WATCH_READER__">
+  <header><img src="static/synthwave-symbol.png" width="18" height="18" alt=""><span>SynthPulse</span><button id="briefOpen" aria-label="Open mijn overzicht">Overzicht ›</button></header>
   <p id="bootHint">Horlogebediening laden… <a href="?watch=1">Opnieuw laden</a></p>
   <noscript>Schakel JavaScript in om je opdracht te versturen.</noscript>
   <section id="home" aria-label="Spraakbediening">
@@ -63,7 +64,7 @@
     <p id="note"></p>
     <div id="answer" tabindex="0" hidden></div>
     <div class="actions"><button id="read" hidden>Luister</button><button id="again" hidden>Spreek</button></div>
-    <a id="openChat" class="action" hidden>Open chat</a>
+    <button id="workDecision" class="accent" hidden>Wacht op jou</button><a id="openChat" class="action" hidden>Open chat</a><button id="workFollow" hidden>Volg deze opdracht</button>
     <div class="actions"><button id="workHome">Start</button><button id="workOptions">Meer</button></div>
   </section>
   <section id="chats" hidden>
@@ -72,13 +73,13 @@
     <button class="goHome">Start</button>
   </section>
   <section id="thread" hidden>
-    <div class="thread-heading"><button id="backChats" aria-label="Terug naar chats">‹</button><h1 id="threadName">Gesprek</h1></div>
+    <div class="thread-heading"><button id="backChats" aria-label="Terug naar chats">‹</button><h1 id="threadName">Gesprek</h1><button id="threadMore" aria-label="Gespreksopties">···</button></div>
     <div id="timeline" tabindex="0" aria-label="Chatgeschiedenis">
       <button id="older" hidden>Eerdere berichten</button>
       <div id="messages" class="rows"></div>
       <article id="pendingQuestion" class="bubble mine" hidden><small>Jij</small><span></span></article>
       <article id="liveReply" class="bubble live-bubble" hidden><small>Agent</small><span id="replyText"></span></article>
-      <p id="threadHint" class="hint" role="status"></p>
+      <p id="threadHint" class="hint" role="status"></p><button id="newer" hidden>Volgende berichten ↓</button>
     </div>
     <div class="thread-actions">
       <button id="latest" hidden>Naar nieuwste ↓</button>
@@ -88,17 +89,46 @@
     </div>
   </section>
   <section id="inbox" hidden>
-    <h1>Meldingen</h1><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
+    <h1>Meldingen</h1><button id="followNotices">Gevolgde opdrachten</button><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
     <div id="inboxList" class="rows"></div><button class="goHome">Start</button>
   </section>
   <section id="finding" hidden>
     <h1 id="findingBot"></h1><p id="findingAt" class="hint"></p><div id="findingBody"></div>
-    <a class="action accent" id="findingChat">Open gesprek</a><button id="backInbox">Meldingen</button>
+    <button id="priceOpen" hidden>Prijsfilter</button><a class="action accent" id="findingChat">Open gesprek</a><button id="backInbox">Meldingen</button>
   </section>
+  <section id="brief" hidden>
+    <h1>Mijn overzicht</h1>
+    <button id="attentionOpen" class="accent">Wacht op jou</button>
+    <h2>Sinds je weg was</h2><div id="unreadList" class="rows"></div>
+    <button id="briefShortcuts">Mijn snelopdrachten</button><button class="goHome">Start</button>
+  </section>
+  <section id="attention" hidden>
+    <h1>Wacht op jou</h1><div id="waitingList" class="rows"></div><button class="toBrief">Overzicht</button>
+  </section>
+  <section id="decision" hidden>
+    <p id="decisionChat" class="hint"></p><h1 id="question"></h1><div id="choices" class="rows"></div>
+    <button id="freeAnswer">Typ of dicteer</button><a id="reviewApproval" class="action accent" hidden>Bekijk goedkeuring</a>
+    <button id="decisionBack">Terug</button>
+  </section>
+  <section id="threadOptions" hidden>
+    <h1>Gespreksopties</h1><button id="followOpen">Volg deze opdracht</button><button id="pinChat">Snelopdracht maken</button><button id="optsBack">Terug</button>
+  </section>
+  <section id="watchRule" hidden>
+    <h1 id="ruleTitle"></h1><div id="ruleModes" class="rows"></div>
+    <label id="priceLabel" hidden>Onder dit bedrag (€)<input id="priceInput" type="number" min="1" max="10000000" step="1" inputmode="numeric"></label>
+    <button id="priceSave" class="accent" hidden>Bewaar filter</button><button id="rulePush">Polsmeldingen instellen</button><button id="ruleBack">Terug</button>
+  </section>
+  <section id="followUpdates" hidden><h1>Gevolgde opdrachten</h1><div class="rows" id="noticeList"></div><button id="noticesBack">Meldingen</button></section>
+  <section id="shortcuts" hidden><h1>Snelopdrachten</h1><div id="pinList" class="rows"></div><button id="addPin">Nieuwe snelopdracht</button><button class="toBrief">Overzicht</button></section>
+  <section id="pinEdit" hidden>
+    <h1>Snelopdracht</h1><label>Naam<input id="pinName" maxlength="42"></label><label>Opdracht<textarea id="pinPrompt" rows="3" maxlength="2000"></textarea></label>
+    <label>Bron (optioneel)<input id="pinSource" maxlength="160" placeholder="Agenda, scout of takenlijst"></label><p id="pinContext" class="hint"></p><button id="savePin" class="accent">Bewaar</button><button id="removePin" hidden>Verwijder</button><button id="pinBack">Terug</button>
+  </section>
+  <section id="pairFace" hidden><h1>Wijzerplaat</h1><p>Installeer de SynthPulse Watch-app en koppel je account.</p><a class="action" id="downloadWear" href="api/me/watch-apk" download hidden>Download Watch-app</a><button id="makePair" class="accent">Koppel</button><a id="pairLink" class="action accent" hidden>Open Watch-app</a><button id="revokePair">Ontkoppel</button><button class="toBrief">Overzicht</button></section>
   <section id="settings" hidden>
     <h1>Opties</h1>
     <label class="check"><input id="autoRead" type="checkbox"> Voorlezen</label>
-    <button id="showApps">Apps</button><button id="newChat">Nieuwe chat</button><a id="full" class="action">Volledige chat</a><button class="back">Terug</button>
+    <button id="openShortcuts">Snelopdrachten</button><button id="faceSetup">Wijzerplaat</button><button id="showApps">Apps</button><button id="newChat">Nieuwe chat</button><a id="full" class="action">Volledige chat</a><button class="back">Terug</button>
   </section>
   <section id="apps" hidden>
     <h1>Apps</h1><button id="appsBack">Terug</button><div id="appList"></div>
