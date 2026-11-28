@@ -13608,7 +13608,11 @@ def handle_get(handler, parsed) -> bool:
                 return bad(handler, "Session not found", 404)
             _clear_stale_stream_state(meta)
             snapshot = session_status(sid)
-            watch_run = parse_qs(parsed.query).get("watch_run", [""])[0]
+            watch_query = parse_qs(parsed.query)
+            if watch_query.get("watch_chat") == ["1"]:
+                from api.watch_voice import live_reply
+                snapshot["watch_text"] = live_reply(sid, snapshot.get("active_stream_id"))
+            watch_run = watch_query.get("watch_run", [""])[0]
             if watch_run:
                 if not is_safe_session_id(watch_run):
                     return bad(handler, "Invalid run ID", 400)

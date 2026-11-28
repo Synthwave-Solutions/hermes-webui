@@ -113,3 +113,20 @@ def task_rows(todos, calls):
             continue
         rows.append({"label": label, "state": state})
     return rows
+
+
+def live_reply(session_id, stream_id):
+    """Visible assistant prose for the active, authorized watch conversation."""
+    from api import config
+    from api.helpers import _redact_text
+    from api.streaming import _extract_inline_thinking_from_content
+
+    with config.STREAM_SESSION_OWNERS_LOCK:
+        if not stream_id or config.STREAM_SESSION_OWNERS.get(stream_id) != session_id:
+            return ""
+    raw = config.STREAM_PARTIAL_TEXT.get(stream_id, "")
+    if not raw:
+        return ""
+    visible, _ = _extract_inline_thinking_from_content(raw, streaming=True)
+    text = _redact_text(visible)
+    return text if len(text) <= 12000 else "…" + text[-12000:]

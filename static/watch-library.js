@@ -1,5 +1,5 @@
 /* Small-screen views over the same scoped conversations and reports as the main client. */
-function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
+function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home}) {
   const el = id => document.getElementById(id);
   const threadUrl = id => {
     const url = new URL('session/' + encodeURIComponent(id), document.baseURI);
@@ -50,52 +50,182 @@ function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
       if (request === chatRequest) el('chatList').textContent = 'Chats ophalen mislukt. Open Chats opnieuw.';
     }
   }
-  function bubble(msg) {
-    if (!['user','assistant'].includes(msg.role) || msg._hidden || msg.hidden || msg._partial) return null;
+  function visibleText(msg) {
+    if (!msg || !['user','assistant'].includes(msg.role) || msg._hidden || msg.hidden || msg._partial) return null;
     const parts = Array.isArray(msg.content) ? msg.content.filter(p => p?.type === 'text').map(p => p.text).join('\n') : msg.content;
     if (typeof parts !== 'string') return null;
-    const content = parts.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think>|$)/gi,'').trim();
-    if (!content) return null;
+    return parts.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think>|$)/gi,'').trim();
+  }
+  function bubble(msg, content) {
     const item = document.createElement('article');
     item.className = 'bubble' + (msg.role === 'user' ? ' mine' : '');
     const name = document.createElement('small');
     name.textContent = msg.role === 'user' ? 'Jij' : 'Agent';
-    item.append(name, document.createTextNode(content));
+    const body = document.createElement('span');
+    body.textContent = content;
+    item.append(name, body);
     return item;
   }
-  async function thread(older = false) {
-    const id = sid();
-    if (!validId(id)) return chats();
-    const request = ++threadRequest;
-    if (!older) {
-      show('thread');
-      offset = 0;
-      el('messages').textContent = 'Gesprek ophalen…';
-      el('reply').disabled = true;
-      el('older').hidden = true;
+  const timeline = el('timeline'), messages = el('messages');
+  let following = true, loading = false, readOnly = true, active = false;
+  let lastStamp = '', tailSignature = '', pendingText = '', lastCount = 0;
+  function jumpLatest() {
+    following = true;
+    el('latest').hidden = true;
+    timeline.scrollTop = timeline.scrollHeight;
+  }
+  timeline.addEventListener('scroll', () => {
+    if (currentView() !== 'thread') return;
+    following = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 18;
+    el('latest').hidden = following;
+  }, {passive:true});
+  el('latest').onclick = jumpLatest;
+  function updateControls() {
+    el('reply').disabled = readOnly || active || hasRun();
+    el('threadWork').hidden = !hasRun();
+  }
+  function renderPending() {
+    const question = el('pendingQuestion');
+    const last = messages.lastElementChild;
+    const duplicate = last?.classList.contains('mine') && last.lastChild.textContent === pendingText;
+    question.hidden = !pendingText || duplicate;
+    if (!question.hidden) question.querySelector('span').textContent = pendingText;
+  }
+  function applyPage(session, mode) {
+    const older = mode === 'older';
+    const start = Number(session._messages_offset) || 0;
+    const rows = session.messages || [];
+    const total = Number(session.message_count) || start + rows.length;
+    const visible = rows.map(visibleText);
+    const signature = JSON.stringify([start, visible.map((text, i) => text ? [rows[i].role, text] : null)]);
+    const pinned = following;
+    const oldHeight = timeline.scrollHeight, oldTop = timeline.scrollTop;
+    readOnly = !!session.read_only;
+    el('threadName').textContent = session.title || 'Gesprek';
+    if (!older && typeof session.pending_user_message === 'string' && session.pending_user_message.trim())
+      pendingText = session.pending_user_message.trim();
+    if (older || signature !== tailSignature) {
+      const fragment = document.createDocumentFragment();
+      rows.forEach((msg, i) => {
+        if (!visible[i]) return;
+        const item = bubble(msg, visible[i]);
+        item.dataset.index = String(start+i);
+        fragment.append(item);
+      });
+      if (older) {
+        messages.prepend(fragment);
+        offset = start;
+      } else {
+        const reset = mode === 'initial' || total < lastCount || start > lastCount;
+        if (reset) messages.replaceChildren();
+        else for (const child of Array.from(messages.children)) {
+          if (Number(child.dataset.index) >= start) child.remove();
+        }
+        messages.append(fragment);
+        offset = reset ? start : Math.min(offset,start);
+        lastCount = total;
+        tailSignature = signature;
+      }
+      el('older').hidden = offset <= 0;
     }
+    renderPending();
+    updateControls();
+    if (older) timeline.scrollTop = oldTop + timeline.scrollHeight - oldHeight;
+    else if (pinned) jumpLatest();
+  }
+  async function loadPage(mode) {
+    const id = sid(), request = threadRequest;
+    loading = true;
     el('older').disabled = true;
     try {
-      const query = 'session?session_id=' + encodeURIComponent(id) + '&messages=1&msg_limit=8&resolve_model=0';
-      const {session} = await api(query + (older ? '&msg_before=' + offset : ''));
-      if (request !== threadRequest || currentView() !== 'thread' || sid() !== id) return;
-      el('threadName').textContent = session.title || 'Gesprek';
-      el('reply').disabled = !!session.read_only;
-      const items = (session.messages || []).map(bubble).filter(Boolean);
-      const list = el('messages');
-      if (!older) list.replaceChildren();
-      // The newest exchange is reachable immediately; earlier pages follow in reading order.
-      list.append(...items.reverse());
-      if (!list.childElementCount) list.textContent = 'Nog geen berichten.';
-      offset = Number(session._messages_offset) || 0;
-      el('older').hidden = !session._messages_truncated || !offset;
-      el('older').disabled = false;
-    } catch {
-      if (request !== threadRequest) return;
-      el('feedback').textContent = 'Dit gesprek kon niet worden opgehaald.';
-      if (!older) el('messages').replaceChildren();
-      el('older').disabled = false;
+      let query = 'session?session_id=' + encodeURIComponent(id) + '&messages=1&msg_limit=8&resolve_model=0';
+      if (mode === 'older') query += '&msg_before=' + offset;
+      const {session} = await api(query);
+      if (request !== threadRequest || currentView() !== 'thread' || sid() !== id) return false;
+      if(mode==='initial') active = !!(session.active_stream_id || hasRun());
+      applyPage(session, mode);
+      return true;
+    } catch (error) {
+      if (request !== threadRequest || currentView() !== 'thread' || sid() !== id) return false;
+      throw error;
+    } finally {
+      if (request === threadRequest) { loading = false; el('older').disabled = false; }
     }
+  }
+  function threadError(error) {
+    if(currentView() !== 'thread') return;
+    if ([401,403,404].includes(error.status)) {
+      ++threadRequest; loading = active = false; readOnly = true; lastStamp = tailSignature = '';
+      messages.replaceChildren(); pendingText = ''; renderPending();
+      el('liveReply').hidden = el('older').hidden = true;
+      el('replyText').textContent = ''; el('latest').hidden = true;
+      el('threadName').textContent = 'Gesprek';
+      updateControls();
+      el('threadHint').textContent = 'Dit gesprek is niet beschikbaar.';
+    } else el('threadHint').textContent = 'Verbinding herstellen…';
+  }
+  async function thread(older = false, sent = '') {
+    if (!validId(sid())) return chats();
+    if (older && (loading || !offset)) return;
+    if (!older) {
+      ++threadRequest; loading = false; active = hasRun(); readOnly = true;
+      offset = lastCount = 0; following = true;
+      lastStamp = tailSignature = ''; pendingText = sent;
+      show('thread'); messages.replaceChildren(); el('replyText').textContent = '';
+      el('older').hidden = el('liveReply').hidden = el('latest').hidden = true;
+      el('threadHint').textContent = 'Gesprek ophalen…';
+      updateControls(); renderPending();
+    }
+    const request = threadRequest;
+    try {
+      if (await loadPage(older?'older':'initial') && !older) {
+        el('threadHint').textContent = active?'Aan het werk…':messages.childElementCount?'':'Nog geen berichten.';
+        if (following) jumpLatest();
+      }
+    } catch (e) { if (request === threadRequest) threadError(e); }
+  }
+  async function updateThread(status) {
+    if (currentView() !== 'thread' || loading) return;
+    const p = status.progress || {};
+    const stamp = JSON.stringify([status.message_count,status.updated_at,status.active_stream_id,p.run_id,p.status,status.delegation_pending]);
+    if (lastStamp !== stamp) {
+      if (!await loadPage('tail')) return;
+      lastStamp = stamp;
+    }
+    const pinned = following;
+    active = !!(status.agent_running || status.active_stream_id || status.delegation_pending || status.watch_run?.state==='pending' || ['queued','running'].includes(p.status));
+    const preview = active && typeof status.watch_text === 'string' ? status.watch_text : '';
+    const text = el('replyText');
+    if (text.textContent !== preview) text.textContent = preview;
+    el('liveReply').hidden = !preview;
+    if (!active) pendingText = '';
+    renderPending();
+    const hint = p.status === 'waiting' ? 'Actie nodig in dit gesprek.' :
+      p.status === 'failed' || status.watch_run?.state === 'failed' ? 'De opdracht is niet afgerond.' :
+      ['canceled','cancelled'].includes(p.status) ? 'De opdracht is gestopt.' :
+      active ? (preview ? 'Agent schrijft…' : 'Aan het werk…') :
+      messages.childElementCount ? '' : 'Nog geen berichten.';
+    if (el('threadHint').textContent !== hint) el('threadHint').textContent = hint;
+    updateControls();
+    if (pinned) jumpLatest();
+  }
+  async function refreshHistory() {
+    // A conversation imported from another client may have history without a WebUI run.
+    if (currentView() !== 'thread' || loading || !await loadPage('tail')) return;
+    settleThread();
+    el('threadHint').textContent = messages.childElementCount ? '' : 'Nog geen berichten.';
+    if (following) jumpLatest();
+  }
+  function settleThread(session) {
+    if (currentView() !== 'thread') return;
+    pendingText = ''; active = false;
+    el('liveReply').hidden=true; el('replyText').textContent='';
+    if (session) {
+      ++threadRequest; loading = false; el('older').disabled = false;
+      applyPage(session,'tail'); el('threadHint').textContent='';
+      if (following) jumpLatest();
+    }
+    updateControls(); renderPending();
   }
   let inboxSignature = null;
   async function inbox(refresh = false) {
@@ -220,5 +350,5 @@ function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
   const refresh = () => { if (!document.hidden && currentView() === 'inbox') inbox(true); };
   document.addEventListener('visibilitychange', refresh);
   setInterval(refresh, 60000);
-  return {threadUrl, thread, inbox};
+  return {threadUrl, thread, inbox, updateThread, settleThread, threadError, refreshHistory};
 }
