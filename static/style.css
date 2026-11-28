@@ -8961,8 +8961,21 @@ html:not([data-nav-audience="admin"]) #composerMobileContextCost{display:none!im
 #chatConnectorsList li {display:flex;align-items:center;gap:7px;padding:9px 1px;border-bottom:1px solid var(--border)}
 #chatConnectorsList li div {flex:1;min-width:0;overflow-wrap:anywhere}
 #chatConnectorsList small {display:block}
-.chat-connector-toggle[aria-pressed="true"] {background:var(--accent-bg);color:var(--accent-text)}
-@media(max-width:720px){.chat-connectors-trigger span{display:none}.chat-connectors-dialog{padding:12px}#chatConnectorsList li{flex-wrap:wrap}#chatConnectorsList li div{min-width:100%}}
+#chatConnectorsList .chat-connector-row {display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;padding:11px 3px;align-items:center}
+.chat-connector-brand {position:relative;display:grid;place-items:center;width:36px;height:36px;overflow:hidden;border-radius:8px;background:var(--surface-subtle,var(--bg));color:var(--muted);font-weight:650;font-size:12px}
+.chat-connector-brand img {position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;padding:5px;background:#fff;object-fit:contain}
+.chat-connector-info select {max-width:100%;display:block}
+.chat-connector-account-action {border:0;background:none;color:var(--accent-text);cursor:pointer;padding:3px 0;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.chat-connector-toggle {display:grid;align-items:center;position:relative;width:48px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}
+.chat-connector-toggle::before,.chat-connector-toggle::after {content:'';grid-area:1/1;border-radius:999px}
+.chat-connector-toggle::before {width:40px;height:23px;justify-self:center;box-sizing:border-box;border:1px solid var(--muted);background:var(--surface-subtle,var(--bg))}
+.chat-connector-toggle::after {width:15px;height:15px;margin-left:8px;background:var(--muted)}
+.chat-connector-toggle[aria-checked=true]::before {background:var(--accent-text);border-color:var(--accent-text)}
+.chat-connector-toggle[aria-checked=true]::after {transform:translateX(17px);background:var(--bg)}
+.chat-connector-toggle:focus-visible {outline:2px solid var(--accent-text);outline-offset:1px;border-radius:8px}
+.chat-connector-toggle:disabled {opacity:.65;cursor:wait}
+@media(prefers-reduced-motion:no-preference){.chat-connector-toggle::after{transition:transform .12s ease-out}}
+@media(max-width:720px){.chat-connectors-trigger span{display:none}.chat-connectors-dialog{padding:12px}#chatConnectorsList .chat-connector-row{gap:9px}}
 @media(prefers-reduced-motion:no-preference){
   .chat-connectors-dialog,.composer-mobile-config-panel,#composerModelDropdown {
     opacity:0;transition:opacity 140ms ease-out,display 140ms allow-discrete,overlay 140ms allow-discrete;

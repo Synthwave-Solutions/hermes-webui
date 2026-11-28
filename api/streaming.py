@@ -7574,7 +7574,7 @@ def _run_agent_streaming(
                 _turn_identity = {"method": "auth_disabled", "email": ""}
         _personal_root = personal_context.ensure_home(_turn_identity)
         from api.personal_credentials import bind as bind_credentials, reset as reset_credentials
-        _personal_credentials_token = bind_credentials(_turn_identity, session_id)
+        _personal_credentials_token = bind_credentials(_turn_identity, session_id, execution_profile or getattr(s, "profile", None))
         _personal_shared = personal_context.shared_conversation(s)
         from tools.memory_tool import bind_personal_memory_dir, reset_personal_memory_dir
         _personal_memory_token = bind_personal_memory_dir(_personal_root / "memories", enabled=not _personal_shared)
@@ -8498,6 +8498,8 @@ def _run_agent_streaming(
             resolved_model, resolved_provider, resolved_base_url = resolve_model_provider(
                 model_with_provider_context(model, provider_context)
             )
+            from tools.connectors.identity import require_chat_provider
+            require_chat_provider(resolved_provider, resolved_base_url)
             configured_base_url = resolved_base_url
 
             # Resolve API key via Hermes runtime provider (matches gateway behaviour).
@@ -8797,7 +8799,9 @@ def _run_agent_streaming(
                 import json as _json
                 from api.config import SESSION_AGENT_CACHE, SESSION_AGENT_CACHE_LOCK
                 _credential_pool = _rt.get('credential_pool')
+                from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
+                    sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',

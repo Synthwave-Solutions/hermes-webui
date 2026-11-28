@@ -13,6 +13,7 @@
   let sessionId = '', generation = 0;
   const catalogs = new Map();
   const failures = new Set();
+  const loadVersions = new Map();
   const pending = new Set();
   const accountChoices = new Map();
   const current = () => dialog.open && sessionId === S.session?.session_id;
@@ -22,13 +23,97 @@
     return node;
   };
 
+  // Product names are shared across interfaces, while each switch addresses one source/key.
+  const aliases = {
+    gh:'github', 'github-pat':'github', ntn:'notion', 'notion-werk':'notion',
+    az:'azure', azctx:'azure', 'azure-sandbox':'azure', chromium:'chrome', 'chromium-browser':'chrome',
+    'n8n-cloud':'n8n', 'n8n-manager':'n8n', n8nac:'n8n', 'obsidian-fs':'obsidian',
+    gcloud:'googlecloud', gcloudctx:'googlecloud', 'gcloud-reauth':'googlecloud', bq:'googlecloud', gsutil:'googlecloud',
+    gws:'google', 'gws-hermes':'google', gchat:'google-chat', 'gdrive-dwd':'google-drive',
+    kubectl:'kubernetes', 'linkedin-carousel':'linkedin', sqlcmd:'microsoftsqlserver', node:'nodejs', npx:'npm',
+    psql:'postgresql', 'pg-dump':'postgresql', 'py.test':'pytest', python3:'python', 'python3.11':'python', pip3:'python',
+    sqlite3:'sqlite', scp:'ssh', 'attio-api':'attio', 'mailchimp-api-key':'mailchimp', 'twenty-crm':'twenty',
+    gptimg:'openai', 'synthpulse-office':'synthwave',
+    'synthwave-docx':'synthwave', 'synthwave-pptx':'synthwave', 'synthwave-dashboard':'synthwave',
+  };
+  const localBrands = new Set('github notion omniroute blender azure chrome docker git googlecloud kubernetes linkedin microsoftsqlserver nodejs npm playwright postgresql pytest python sqlite ssh terraform tmux'.split(' '));
+  const installedAppIcons = new Set('designcraft effectcraft filmcraft lightcraft pdfcraft photocraft soundcraft vectorcraft better-trading-agents'.split(' '));
+  const failedLogos = new Set();
+  function brandKey(key) {
+    const slug = key.toLowerCase().replace(/^(custom|toolset):/, '').replace(/_/g, '-').replace(/-(mcp|cli)$/, '');
+    return aliases[slug] || slug;
+  }
+  function catalogLogo(value) {
+    if (typeof value !== 'string') return '';
+    if (/^\/api\/integrations\/logo\/[a-z0-9._%-]+$/i.test(value)) return value;
+    if (/^https:\/\/logos\.composio\.dev\/api\/[a-z0-9_-]+$/i.test(value)) return value;
+    return '';
+  }
+  function brandTile(row, brandLogos) {
+    const tile = element('span');
+    tile.className = 'chat-connector-brand';
+    tile.setAttribute('aria-hidden','true');
+    const key = brandKey(row.key);
+    const short = row.name.split(/[\s_:-]+/).filter(Boolean);
+    tile.textContent = (short.length > 1 ? short[0][0] + short[1][0] : row.name.slice(0,2)).toUpperCase();
+    const local = localBrands.has(key) ? 'static/connector-brands/'+key+'.svg' : installedAppIcons.has(key) ? 'static/connector-brands/'+key+'.png' : key === 'synthwave' ? 'static/synthwave-symbol.png' : '';
+    const candidates = [...new Set([local, catalogLogo(row.logo), brandLogos.get(key)])].filter(Boolean);
+    function load() {
+      const url = candidates.shift();
+      if (!url) return;
+      if (failedLogos.has(url)) {load(); return;}
+      const img = element('img');
+      img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.onerror = () => {failedLogos.add(url); img.remove(); load();};
+      img.src = url; tile.append(img);
+    }
+    load();
+    return tile;
+  }
+
+  function chatSwitch(row, pendingKey) {
+    const toggle = element('button');
+    toggle.type='button'; toggle.className='chat-connector-toggle';
+    toggle.setAttribute('role','switch');
+    toggle.setAttribute('aria-checked',String(row.selected));
+    toggle.setAttribute('aria-label',row.name+' · '+sourceLabel(row.source)+' · '+t('chat_connect_selection'));
+    toggle.title = t(row.selected ? 'chat_connect_on' : 'chat_connect_off');
+    toggle.disabled = pending.has(pendingKey);
+    toggle.onclick = async () => {
+      const sid = sessionId, g = generation;
+      pending.add(pendingKey); toggle.disabled=true;
+      try {
+        await api('/api/session/connectors',{method:'POST',body:JSON.stringify({session_id:sid,source:row.source,key:row.key,enabled:!row.selected})});
+        if (sid!==sessionId || !current()) return;
+        if (g !== generation) await loadSource(row.source, generation);
+        if (sid!==sessionId || !current()) return;
+        const stored=catalogs.get(row.source)?.connectors.find(entry=>entry.key===row.key);
+        if (stored) stored.selected=!row.selected;
+        notice.textContent=t('chat_connect_saved');
+      } catch (_) { if (sid===sessionId && current()) notice.textContent=t('chat_connect_failed'); }
+      finally {
+        pending.delete(pendingKey);
+        if (sid===sessionId && current()) {
+          render();
+          for (const btn of list.querySelectorAll('[role=switch]')) {
+            if (btn.getAttribute('aria-label')===toggle.getAttribute('aria-label')) {btn.focus({preventScroll:true});break;}
+          }
+        }
+      }
+    };
+    return toggle;
+  }
+
   function render() {
     if (!current()) return;
     const query = search.value.trim().toLocaleLowerCase();
     const rows = [];
+    const brandLogos = new Map();
     const counts = {all:0, mcp:0, cli:0, api:0};
     for (const [source, data] of catalogs) {
       for (const row of data.connectors) {
+        const logo = catalogLogo(row.logo);
+        if (logo && (!brandLogos.has(brandKey(row.key)) || source === 'nango')) brandLogos.set(brandKey(row.key),logo);
         const kinds = row.kinds || ['api'];
         const text = [row.name, row.key, sourceLabel(source), ...kinds].join(' ').toLocaleLowerCase();
         if (!text.includes(query)) continue;
@@ -49,12 +134,15 @@
     const fragment = document.createDocumentFragment();
     for (const row of rows.slice(0, limit)) {
       const item = element('li'), main = element('div'), name = element('strong', row.name);
-      const key = row.source + ':' + row.key;
+      item.className = 'chat-connector-row';
+      main.className = 'chat-connector-info';
+      const key = sessionId + ':' + row.source + ':' + row.key;
+      const toggle = chatSwitch(row, key);
+      item.append(brandTile(row, brandLogos), main, toggle);
       const interfaces = row.kinds.map(value => value.toUpperCase()).join(' / ');
       if (row.managed) {
         const origin = t('chat_connect_origin_' + row.origin);
-        main.append(name, element('small', [interfaces, origin].join(' · ')));
-        item.append(main, element('span', t('chat_connect_status_' + row.status)));
+        main.append(name, element('small', [interfaces, origin, t('chat_connect_status_' + row.status)].join(' · ')));
         if (row.available === false) main.append(element('small', t('chat_connect_restricted')));
         fragment.append(item);
         continue;
@@ -62,7 +150,8 @@
       const accounts = row.accounts || [];
       const meta = element('small', [interfaces, sourceLabel(row.source),
         t(accounts.some(account => account.active) ? 'chat_connect_linked' : row.organization ? 'chat_connect_organization' : accounts.length ? 'chat_connect_expired' : 'chat_connect_unlinked')].join(' · '));
-      main.append(name, meta); item.append(main);
+      main.append(name, meta);
+      if (!row.available) main.append(element('small', t('chat_connect_restricted')));
       let accountSelect;
       if (accounts.length > 1) {
         accountSelect = element('select');
@@ -90,25 +179,9 @@
           if (g===generation && current()) await loadSource(row.source,g);
         } finally { pending.delete(key); if (current()) render(); }
       };
-      item.append(connect);
-      const toggle=element('button', t(!row.available ? 'chat_connect_restricted' :
-        !row.selected ? 'chat_connect_off' : row.connected ? 'chat_connect_on' : 'chat_connect_when_linked'));
-      toggle.type='button'; toggle.className='sm-btn chat-connector-toggle';
-      toggle.setAttribute('aria-label', row.name+' · '+row.source+' · '+t('chat_connect_selection'));
-      toggle.setAttribute('aria-pressed',String(!!(row.available && row.selected)));
-      toggle.disabled=!row.available || pending.has(key);
-      toggle.onclick=async () => {
-        const g=generation; pending.add(key); toggle.disabled=true; connect.disabled=true;
-        try {
-          await api('/api/session/connectors',{method:'POST',body:JSON.stringify({session_id:sessionId,source:row.source,key:row.key,enabled:!row.selected})});
-          if (g!==generation || !current()) return;
-          const stored=catalogs.get(row.source)?.connectors.find(entry=>entry.key===row.key);
-          if (stored) stored.selected=!row.selected;
-          notice.textContent=t('chat_connect_saved');
-        } catch (_) { if (g===generation && current()) notice.textContent=t('chat_connect_failed'); }
-        finally { pending.delete(key); if (g===generation && current()) {render(); list.querySelectorAll('button.chat-connector-toggle').forEach(b=>{if(b.getAttribute('aria-label')===toggle.getAttribute('aria-label'))b.focus();});} }
-      };
-      item.append(toggle); fragment.append(item);
+      connect.className = 'chat-connector-account-action';
+      main.append(connect);
+      fragment.append(item);
     }
     if (rows.length > limit) {
       const item = element('li');
@@ -124,11 +197,13 @@
   }
 
   async function loadSource(source,g) {
+    const version = (loadVersions.get(source) || 0) + 1;
+    loadVersions.set(source,version);
     try {
       const data=await api('/api/session/connectors?'+new URLSearchParams({source,session_id:sessionId}),{timeoutMs:75000,timeoutToast:false});
-      if(g!==generation || !current())return;
+      if(g!==generation || version!==loadVersions.get(source) || !current())return;
       failures.delete(source); catalogs.set(source,data);
-    } catch (_) {if(g!==generation || !current())return;catalogs.delete(source);failures.add(source);}
+    } catch (_) {if(g!==generation || version!==loadVersions.get(source) || !current())return;catalogs.delete(source);failures.add(source);}
     render();
   }
   async function refresh() {
@@ -150,7 +225,7 @@
       dialog.close();
     }
   });
-  document.getElementById('chatConnectorsRefresh').onclick=refresh;
+  document.getElementById('chatConnectorsRefresh').onclick=()=>{if(!pending.size)refresh();};
   filters.onclick = event => {
     const button = event.target.closest('button[data-kind]');
     if (button) {kind=button.dataset.kind; limit=pageSize; render();}

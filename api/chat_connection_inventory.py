@@ -84,26 +84,31 @@ def cli_rows(config, tools, access, ceiling, policy):
     return rows
 
 
-def api_rows(config, groups, active_groups, access):
+def model_providers(config):
+    """Profile-registered model APIs, keyed by the same slug shown in the picker."""
     from api.config import _custom_provider_entries, _custom_provider_slug_from_name
+    providers = {}
+    configured = config.get("providers")
+    if isinstance(configured, dict):
+        for key, spec in configured.items():
+            if isinstance(spec, dict) and any(spec.get(field) for field in ("base_url", "api_key_env", "api_key")):
+                providers[str(key)] = (str(key), spec.get("base_url"))
+    model = config.get("model")
+    if isinstance(model, dict) and model.get("base_url") and model.get("provider"):
+        key = str(model["provider"])
+        providers[key] = (key, model["base_url"])
+    for entry in _custom_provider_entries(config):
+        name = str(entry.get("name") or "").strip()
+        if name and entry.get("base_url"):
+            providers[_custom_provider_slug_from_name(name)] = (name, entry["base_url"])
+    return providers
+
+
+def api_rows(config, groups, active_groups, access):
     from tools.registry import registry
     rows = []
     if access is None or access.has_permission("config:read"):
-        configured = config.get("providers")
-        providers = {}
-        if isinstance(configured, dict):
-            for key, spec in configured.items():
-                if isinstance(spec, dict) and any(spec.get(field) for field in ("base_url", "api_key_env", "api_key")):
-                    providers[str(key)] = str(key)
-        model = config.get("model")
-        if isinstance(model, dict) and model.get("base_url") and model.get("provider"):
-            key = str(model["provider"])
-            providers[key] = key
-        for provider in _custom_provider_entries(config):
-            name = str(provider.get("name") or "").strip()
-            if name and provider.get("base_url"):
-                providers[_custom_provider_slug_from_name(name)] = name
-        for key, name in providers.items():
+        for key, (name, _) in model_providers(config).items():
             if key and allowed(access, "model_providers", key):
                 rows.append(_row(key, name, "api", "configured", None, "model"))
     api_groups = set()
