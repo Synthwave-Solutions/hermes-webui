@@ -10,7 +10,8 @@
   let run = sid && get('watch-run:'+sid) || '', readyText = '';
   let view = 'home', busy = false, capture = null, captureSeq = 0, audioSeq = 0;
   let audio = null, utter = null, audioUrl = '', timer = null, recordingTimer = null, generation = 0;
-  let selectedApp=null;
+  let selectedApp=null, editingVoice=false, composeFrom='home';
+  let threadStreaming=false;
   let polling = false, serverStt = null, preferBrowser = false, recognitionFailed = false;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const isRecording = () => !!capture;
@@ -23,6 +24,8 @@
     $(name).dataset.enter = 'true';
     for(const section of document.querySelectorAll('#face > section')) section.hidden=section.id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
+    if(name==='thread') later(0);
+    else if(!run) clearTimeout(timer);
     if(selectedApp&&['home','compose'].includes(name))$('feedback').textContent=selectedApp.name;
   }
   function work(title,note='',answer='') {
@@ -111,6 +114,14 @@
     next(0);
   }
   function setMic(label,phase='idle') {
+    if(editingVoice){
+      const button=$('dictate');
+      button.dataset.phase=phase;
+      button.querySelector('span').textContent=phase==='idle'?'Dicteer':phase==='listening'?'Stop':label;
+      button.disabled=phase==='processing';
+      $('send').disabled=$('draft').readOnly=phase!=='idle';
+      return;
+    }
     $('mic').dataset.phase=phase;
     $('mic').classList.toggle('recording',phase==='listening');$('mic').setAttribute('aria-label',label);
     $('micLabel').textContent=label;
@@ -120,38 +131,60 @@
     captureSeq++;clearTimeout(recordingTimer);
     const c=capture;capture=null;
     if(c){c.abort();}
-    setMic('Spreek');
+    setMic('Spreek');editingVoice=false;
   }
   function compose(message='') {
-    show('compose');$('feedback').textContent=message;$('draft').focus();
+    if(view!=='compose') composeFrom=view;
+    show('compose');$('dictationHint').textContent=message;
   }
-  async function record() {
+  async function record(mode) {
     if(busy || run){show('work');return;}
     if(isRecording()){capture.finish();return;}
-    stopAudio();show('home');
+    const edit=mode==='draft';
+    const field=$('draft');
+    const start=field.selectionStart,end=field.selectionEnd;
+    stopAudio();
+    if(!edit)show('home');
+    else {field.blur();$('dictationHint').textContent='';}
     if(!navigator.mediaDevices?.getUserMedia && !Recognition){compose('Gebruik de microfoon op je toetsenbord.');return;}
+    editingVoice=edit;
     const seq=++captureSeq;
     function fail(msg){if(seq!==captureSeq)return;cancelCapture();compose(msg);}
     function heard(text) {
       if(seq!==captureSeq)return;
       cancelCapture();
-      if(text.trim()){ $('draft').value=text.trim(); submit(); }
-      else compose('Geen spraak gehoord. Probeer opnieuw of dicteer via je toetsenbord.');
+      const words=text.trim();
+      if(!words){compose('Geen spraak gehoord. Probeer het opnieuw.');return;}
+      if(!edit){field.value=words;submit(false);return;}
+      const left=field.value.slice(0,start), right=field.value.slice(end);
+      const before=left && !/\s$/.test(left) && !/^[,.;:!?)]/.test(words)?' ':'';
+      const after=right && !/^[\s,.;:!?)]/.test(right)?' ':'';
+      const insertion=before+words+after;
+      if(left.length+insertion.length+right.length>field.maxLength){
+        $('dictationHint').textContent='Je bericht is te lang. Kort het in en dicteer opnieuw.';return;
+      }
+      field.setRangeText(insertion,start,end,'end');
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      $('dictationHint').textContent='Tekst ingevoegd.';
     }
     if(Recognition && !recognitionFailed && (preferBrowser || serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia)) {
       let result='';
       try {
-        const sr=new Recognition();sr.lang='nl-NL';sr.continuous=false;sr.interimResults=false;
+        const sr=new Recognition();sr.lang='nl-NL';sr.continuous=false;sr.interimResults=edit;
         capture={finish:()=>sr.stop(),abort:()=>{sr.onend=sr.onerror=null;sr.abort();}};
         sr.onstart=()=>{if(seq===captureSeq)setMic('Stop opname','listening');};
-        sr.onresult=e=>{result=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
+        sr.onresult=e=>{
+          if(seq!==captureSeq)return;
+          result=Array.from(e.results).map(r=>r[0].transcript).join(' ');
+          if(edit)$('dictationHint').textContent=result;
+        };
         sr.onerror=e=>{if(e.error!=='no-speech')recognitionFailed=true;fail('Spraakinvoer lukte niet. Dicteer via je toetsenbord.');};
         sr.onend=()=>heard(result);
         setMic('Even geduld','opening');sr.start();recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
       }catch {recognitionFailed=true;fail('Gebruik de microfoon op je toetsenbord.');return;}
     }
     if(serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia){
-      compose('Gebruik de microfoon op je toetsenbord.');return;
+      fail('Gebruik de microfoon op je toetsenbord.');return;
     }
     let stream, recorder;
     const release=()=>stream?.getTracks().forEach(track=>track.stop());
@@ -177,12 +210,18 @@
     } catch {release();fail('Geef microfoontoegang of gebruik dicteren op je toetsenbord.');}
   }
   function rememberRun(id) {run=id;save('watch-run:'+sid,id);}
-  function later(delay=2400){clearTimeout(timer);if(run && !document.hidden)timer=setTimeout(poll,delay);}
-  function endRun(title,note,answer='') {
+  function later(delay){
+    clearTimeout(timer);
+    if(!document.hidden && (run || view==='thread')){
+      timer=setTimeout(poll,delay ?? (view==='thread'?(run || threadStreaming?1400:7000):2400));
+    }
+  }
+  function endRun(title,note,answer='',session=null) {
     const id=run;rememberRun('');busy=false;readyText=answer;work(title,note,answer);
+    library.settleThread(session);
     if(title==='Klaar' && view==='work' && !document.hidden && matchMedia('(prefers-reduced-motion: no-preference)').matches)
       $('doneMark').classList.add('fresh');
-    if(answer){save('watch-result:'+sid,id);if($('autoRead').checked && !document.hidden && view==='work')speak(answer);}
+    if(answer){save('watch-result:'+sid,id);if($('autoRead').checked && !document.hidden && ['work','thread'].includes(view))speak(answer);}
   }
   $('doneMark').addEventListener('animationend',()=>$('doneMark').classList.remove('fresh'));
   function finalText(session) {
@@ -195,13 +234,27 @@
     return '';
   }
   async function poll(){
-    if(!run || polling || document.hidden)return;
-    polling=true;const id=run,gen=generation;
+    if((!run && view!=='thread') || polling || document.hidden || !sid)return;
+    polling=true;const id=run,gen=generation,chat=sid,following=view==='thread';
     const query='?session_id='+encodeURIComponent(sid);
     try {
-      const statusUrl='session/status'+query+'&watch_run='+encodeURIComponent(id);
-      const data=await api(statusUrl);
-      if(id!==run || gen!==generation)return;
+      const statusUrl='session/status'+query+(id?'&watch_run='+encodeURIComponent(id):'')+(following?'&watch_chat=1':'');
+      let data;
+      try { data=await api(statusUrl); }
+      catch (error) {
+        if(error.status===404 && !id && following && view==='thread' && gen===generation && sid===chat){
+          threadStreaming=false;
+          await library.refreshHistory();return;
+        }
+        throw error;
+      }
+      if(id!==run || gen!==generation || sid!==chat || document.hidden)return;
+      if(following && view==='thread'){
+        threadStreaming=!!(data.agent_running || data.active_stream_id || data.delegation_pending);
+        await library.updateThread(data);
+        if(id!==run || gen!==generation || sid!==chat)return;
+      }
+      if(!id)return;
       const p=data.progress||{};
       if(p.status==='waiting'){work('Actie nodig','Open de chat voor de vraag of goedkeuring.');return;}
       const chain=data.watch_run;
@@ -219,8 +272,10 @@
       if(id!==run || gen!==generation || document.hidden)return;
       if(check.agent_running || check.delegation_pending!==false || check.watch_run?.state!=='settled' || check.progress?.run_id!==chain.run_id || check.watch_run.run_id!==chain.run_id || check.progress?.status!=='completed')return;
       const answer=finalText(session);
-      endRun('Klaar',answer?'':'Open de chat om het resultaat te bekijken.',answer);
-    }catch(e){if(id===run && gen===generation){
+      endRun('Klaar',answer?'':'Open de chat om het resultaat te bekijken.',answer,session);
+    }catch(e){if(id===run && gen===generation && sid===chat){
+      if(following && view==='thread')library.threadError(e);
+      if(!id)return;
       if(e.status===403 || e.status===404){endRun('Chat niet beschikbaar','Open de volledige chat of begin een nieuwe.');}
       else work('Verbinding herstellen','De agent werkt verder.');}}
     finally{polling=false;later();}
@@ -231,8 +286,8 @@
       keepSession(data.session.session_id);
     }
   }
-  async function submit() {
-    const draft=$('draft').value.trim();if(!draft || busy || run)return;
+  async function submit(followChat) {
+    const draft=$('draft').value.trim();if(!draft || busy || run || capture)return;
     const text=selectedApp ? ('Werk in '+selectedApp.name+' met de beschikbare koppelingen van deze chat.\n\n'+draft) : draft;
     busy=true;readyText='';stopAudio();show('work');work('Versturen…');
     try{
@@ -240,7 +295,12 @@
       const res=await api('chat/start',{body:{session_id:sid,message:text,surface:'watch'}});
       if(!res.stream_id)throw new Error('Onbevestigd');
       selectedApp=null;keepSession(sid);rememberRun(res.stream_id);save('watch-result:'+sid,'');$('draft').value='';busy=false;
-      work('Aan het werk','Je kunt je pols laten zakken.');later(250);
+      work('Aan het werk','Je kunt je pols laten zakken.');
+      if(followChat && view==='work'){
+        history.replaceState(null,'',library.threadUrl(sid));
+        library.thread(false,text);
+      }
+      later(250);
     } catch(e) {
       busy=false;show('compose');$('feedback').textContent=e.status===409?'Deze chat is bezig. Open de volledige chat of probeer later opnieuw.':'Versturen is niet bevestigd. Controleer je chat voordat je opnieuw verstuurt.';
     }
@@ -314,9 +374,11 @@
   addEventListener('pagehide',()=>{if(view==='live')endLive();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='live')endLive();});
   const library=bindWatchLibrary({api,show,currentView:()=>view,sid:()=>sid,home:idle,
-    reply:()=>{selectedApp=null;if(run || busy) show('work');else {idle();$('feedback').textContent=$('threadName').textContent;}}});
+    hasRun:()=>!!run, reply:()=>{selectedApp=null;if(!run && !busy)compose();}});
   $('workHome').onclick=idle;
-  $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>{if(busy || run)show('work');else compose();};$('send').onclick=submit;
+  $('threadWork').onclick=()=>{show('work');if(run)later(0);};
+  $('dictate').onclick=()=>record('draft');
+  $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>{if(busy || run)show('work');else compose();};$('send').onclick=()=>submit(true);
   $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
   function settings(){selectedApp=null;stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
   $('appsBack').onclick=settings;
@@ -346,7 +408,12 @@
   };
   $('options').onclick=$('workOptions').onclick=settings;
   $('autoRead').onchange=()=>{save('watch-auto-read',$('autoRead').checked?'on':'off');if(!$('autoRead').checked)stopAudio();};
-  for(const b of document.querySelectorAll('.back'))b.onclick=()=>{if(run || readyText || busy){show('work');if(run)later(0);}else if(selectedApp)show('appActions');else idle();};
+  for(const b of document.querySelectorAll('.back'))b.onclick=()=>{
+    if(view==='compose'){
+      if(isRecording())cancelCapture();
+      if(composeFrom==='thread'){library.thread();return;}
+    }
+    if(run || readyText || busy){show('work');if(run)later(0);}else if(selectedApp)show('appActions');else idle();};
   $('newChat').onclick=()=>{if(busy||run)return;generation++;sid='';readyText='';$('draft').value='';save('hermes-webui-session','');const u=new URL('./',document.baseURI);u.searchParams.set('watch','1');history.replaceState(null,'',u);idle();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCapture();stopAudio();clearTimeout(timer);}else later(0);});
   addEventListener('pagehide',()=>{cancelCapture();stopAudio();clearTimeout(timer);});

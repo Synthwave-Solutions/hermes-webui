@@ -56,3 +56,13 @@ def test_watch_tasks_prefer_redacted_plan_and_hide_tool_arguments():
                                     {"label":"Inspect schedule","state":"running"}]
     assert task_rows([{"content":"Check timing","status":"completed"}], calls) == [
         {"label":"Check timing","state":"completed"}]
+
+
+def test_watch_live_text_is_scoped_and_contains_only_visible_prose(monkeypatch):
+    from api import config, watch_voice
+    monkeypatch.setattr(config, "STREAM_SESSION_OWNERS", {"r": "chat"})
+    monkeypatch.setattr(config, "STREAM_PARTIAL_TEXT", {"r": "<think>internal detail</think>Hallo"})
+    assert watch_voice.live_reply("other", "r") == ""
+    assert watch_voice.live_reply("chat", "r") == "Hallo"
+    config.STREAM_PARTIAL_TEXT["r"] = "<think>unfinished"
+    assert watch_voice.live_reply("chat", "r") == ""

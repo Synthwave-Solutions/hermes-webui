@@ -9,10 +9,10 @@
 <style>html,body{background:#080f19;color:#eef5ff;margin:0;font:16px/1.35 system-ui,sans-serif}main{padding:12vh 12vw;text-align:center}button,a{font:inherit}a{color:#80e0ff}[hidden]{display:none!important}</style>
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
 <link rel="stylesheet" href="static/voice-wave.css?v=1">
-<link rel="stylesheet" href="static/watch.css?v=4">
+<link rel="stylesheet" href="static/watch.css?v=5">
 <script defer src="static/realtime_voice.js?v=2"></script>
-<script defer src="static/watch-library.js?v=2"></script>
-<script defer src="static/watch.js?v=4"></script>
+<script defer src="static/watch-library.js?v=3"></script>
+<script defer src="static/watch.js?v=5"></script>
 </head>
 <body>
 <main id="face" data-view="home">
@@ -43,9 +43,13 @@
     <audio id="liveAudio" autoplay playsinline></audio>
   </section>
   <section id="compose" hidden>
-    <label for="draft">Je opdracht</label>
+    <div class="compose-heading"><button class="back" aria-label="Terug">‹</button><label for="draft">Je bericht</label></div>
     <textarea id="draft" lang="nl" rows="2" placeholder="Typ of dicteer…" maxlength="20000"></textarea>
-    <div class="actions"><button id="send" class="accent">Verstuur</button><button class="back">Terug</button></div>
+    <div class="compose-controls">
+      <button id="dictate" data-phase="idle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg><span>Dicteer</span></button>
+      <button id="send" class="accent">Verstuur</button>
+    </div>
+    <p id="dictationHint" role="status" class="hint"></p>
   </section>
   <section id="work" hidden>
     <div class="work-heading">
@@ -68,10 +72,20 @@
     <button class="goHome">Start</button>
   </section>
   <section id="thread" hidden>
-    <h1 id="threadName">Gesprek</h1>
-    <div class="actions"><button id="reply" class="accent" disabled>Reageer</button><button id="backChats">Chats</button></div>
-    <div id="messages" class="rows"></div>
-    <button id="older" hidden>Eerdere berichten</button><button class="goHome">Start</button>
+    <div class="thread-heading"><button id="backChats" aria-label="Terug naar chats">‹</button><h1 id="threadName">Gesprek</h1></div>
+    <div id="timeline" tabindex="0" aria-label="Chatgeschiedenis">
+      <button id="older" hidden>Eerdere berichten</button>
+      <div id="messages" class="rows"></div>
+      <article id="pendingQuestion" class="bubble mine" hidden><small>Jij</small><span></span></article>
+      <article id="liveReply" class="bubble live-bubble" hidden><small>Agent</small><span id="replyText"></span></article>
+      <p id="threadHint" class="hint" role="status"></p>
+    </div>
+    <div class="thread-actions">
+      <button id="latest" hidden>Naar nieuwste ↓</button>
+      <button id="threadWork" hidden>Taken</button>
+      <button id="reply" class="accent" disabled>Reageer</button>
+      <button class="goHome" aria-label="Startscherm">Start</button>
+    </div>
   </section>
   <section id="inbox" hidden>
     <h1>Meldingen</h1><button id="pushToggle" aria-label="Polsmeldingen" hidden></button><p id="pushHint" class="hint" role="status"></p>
