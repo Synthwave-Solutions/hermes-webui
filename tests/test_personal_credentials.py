@@ -66,3 +66,26 @@ def test_private_catalog_cache_never_crosses_users_and_tracks_credential_changes
     assert hosted_connectors.catalog_for(ALICE) != alice
     path.unlink()
     assert hosted_connectors.catalog_for(ALICE) == [{'slug': 'public'}]
+
+
+def test_native_switches_bind_to_actor_chat_and_profile_until_the_next_turn(monkeypatch):
+    from api import chat_connectors
+    from tools.connectors.identity import chat_command_enabled, disabled_chat_toolsets, require_chat_provider
+    monkeypatch.setattr('api.config.get_config_for_profile_home', lambda home: {
+        'custom_providers': [{'name':'Example', 'base_url':'https://example.test/v1'}]})
+    for source, key in [('cli','gh'), ('mcp','notes'), ('profile_api','custom:example')]:
+        chat_connectors.set_enabled(ALICE, 'chat-a', source, key, False)
+    with personal_credentials.scope(ALICE, 'chat-a', 'default'):
+        assert disabled_chat_toolsets() == {'mcp-notes'}
+        assert not chat_command_enabled('gh --version')
+        with pytest.raises(PermissionError, match='disabled in this chat'):
+            require_chat_provider('custom', 'https://example.test/v1/')
+        chat_connectors.set_enabled(ALICE, 'chat-a', 'cli', 'gh', True)
+        assert not chat_command_enabled('gh --version')
+        for person, sid in [(BOB, 'chat-a'), (ALICE, 'chat-b')]:
+            with personal_credentials.scope(person, sid):
+                assert not disabled_chat_toolsets() and chat_command_enabled('gh --version')
+                require_chat_provider('custom:example')
+        assert disabled_chat_toolsets() == {'mcp-notes'}
+    with personal_credentials.scope(ALICE, 'chat-a'):
+        assert chat_command_enabled('gh --version')

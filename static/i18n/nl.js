@@ -2,7 +2,7 @@
 // Dutch (nl): plain B1-level Dutch for SynthPulse. Missing keys fall back to English.
 window.__registerHermesLocale('nl', {
   chat_connect_title: "Connectors",
-  chat_connect_intro: "Bekijk MCP-servers, CLI-tools en API’s voor dit gesprek. Je keuze voor deze chat geldt vanaf je volgende bericht.",
+  chat_connect_intro: "Kies welke koppelingen de agent in deze chat mag gebruiken. Je keuze geldt vanaf je volgende bericht.",
   chat_connect_type: "Type koppeling",
   chat_connect_all: "Alles",
   chat_connect_more: "Toon meer",
@@ -11,7 +11,7 @@ window.__registerHermesLocale('nl', {
   chat_connect_origin_model: "Modelprovider",
   chat_connect_origin_toolset: "Agenttool",
   chat_connect_status_configured: "Ingesteld",
-  chat_connect_status_disabled: "Uitgeschakeld",
+  chat_connect_status_disabled: "Uitgeschakeld in profiel",
   chat_connect_status_invalid: "Ongeldige configuratie",
   chat_connect_status_installed: "Lokaal geïnstalleerd",
   chat_connect_status_declared: "Geregistreerd",
@@ -25,6 +25,7 @@ window.__registerHermesLocale('nl', {
   chat_connect_reconnect: "Opnieuw koppelen",
   chat_connect_restricted: "Niet beschikbaar in chat",
   chat_connect_when_linked: "Aan zodra gekoppeld",
+  chat_connect_when_available: "Aan zodra beschikbaar in deze chat",
   chat_connect_on: "Aan in chat",
   chat_connect_off: "Uit in chat",
   chat_connect_selection: "Gebruik in deze chat",

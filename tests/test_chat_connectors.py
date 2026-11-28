@@ -127,3 +127,22 @@ def test_mcp_inventory_respects_catalog_permission_and_bot_ceiling():
     ceiling.allows.side_effect = lambda dim, name: name == "notes"
     rows = inv.mcp_rows(cfg, set(), None, ceiling)
     assert [(row["name"],row["available"]) for row in rows] == [("notes", False)]
+
+
+def test_native_chat_selections_round_trip_without_changing_another_chat(tmp_path, monkeypatch):
+    from api import chat_connectors as chat
+    from types import SimpleNamespace
+    monkeypatch.setattr("api.config.STATE_DIR", tmp_path)
+    actor = {"email": "member@example.org"}
+    monkeypatch.setattr("api.ownership._request_identity", lambda h: actor)
+    monkeypatch.setattr("api.personal_context.session_for", lambda *a: SimpleNamespace(profile="default"))
+    monkeypatch.setattr("api.routes.j", lambda h, body, status=200: (status, body))
+    for source, key in [("mcp","notes"), ("cli","c++"), ("profile_api","toolset:web"), ("profile_api","custom:example")]:
+        monkeypatch.setattr(chat.chat_connection_inventory, "rows_for", lambda *a: [{"key":key,"name":"Example","available":True}])
+        data = {"session_id":"first","source":source,"key":key,"enabled":False}
+        assert chat.handle(None, data, write=True)[0] == 200
+        assert chat.handle(None, data)[1]["connectors"][0]["selected"] is False
+        assert chat.handle(None, dict(data, session_id="second"))[1]["connectors"][0]["selected"] is True
+        assert chat.handle(None, dict(data,key="absent"), write=True)[0] in (400,403)
+        assert chat.handle(None, dict(data,enabled=True), write=True)[0] == 200
+        assert chat.handle(None, data)[1]["connectors"][0]["selected"] is True
