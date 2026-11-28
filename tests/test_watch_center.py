@@ -13,7 +13,7 @@ def test_scout_ceiling_strict_and_localized():
 def test_waiting_includes_only_current_personal_questions(monkeypatch):
     from api import watch_center as center, clarify
     a=clarify.submit_pending("watch-question-a", {"question":"Wanneer?", "choices_offered":["09.00","14.00"]})
-    b=clarify.submit_pending("watch-question-b", {"question":"Andere gebruiker"})
+    clarify.submit_pending("watch-question-b", {"question":"Andere gebruiker"})
     try:
         monkeypatch.setattr(center, "get_session", lambda sid, **kw: SimpleNamespace(
             session_id=sid, owner_email="m@example.test" if sid.endswith("-a") else "q@example.test",
@@ -88,3 +88,18 @@ def test_answer_requires_current_owned_question(monkeypatch):
         assert c.answer("me",body)==409
     finally:
         clarify.clear_pending(body["session_id"])
+
+
+def test_engine_question_batch_resumes_with_stable_answers():
+    import threading
+    from api.streaming import _synthpulse_clarify_adapter
+    calls = []
+    def respond(question, choices, sid, cancel, event):
+        calls.append((sid, question))
+        return choices[-1]
+    response = _synthpulse_clarify_adapter(
+        respond, "watch-chat", threading.Event(), None,
+        [{"qid":"q0", "question":"Wanneer?", "choices":["09.00","14.00"]},
+         {"qid":"q1", "question":"Waar?", "choices":["Online","Kantoor"]}])
+    assert calls == [("watch-chat","Wanneer?"), ("watch-chat","Waar?")]
+    assert response == {"answers":{"q0":"14.00","q1":"Kantoor"}, "outcome":"submitted"}
