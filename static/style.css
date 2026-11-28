@@ -9000,6 +9000,7 @@ html:not([data-nav-audience="admin"]) #composerMobileContextCost{display:none!im
 .chat-connector-toggle::after {width:15px;height:15px;margin-left:8px;background:var(--muted)}
 .chat-connector-toggle[aria-checked=true]::before {background:var(--accent-text);border-color:var(--accent-text)}
 .chat-connector-toggle[aria-checked=true]::after {transform:translateX(17px);background:var(--bg)}
+.chat-connector-waiting[aria-checked=true]::before {background:var(--muted);border-color:var(--muted)}
 .chat-connector-toggle:focus-visible {outline:2px solid var(--accent-text);outline-offset:1px;border-radius:8px}
 .chat-connector-toggle:disabled {opacity:.65;cursor:wait}
 @media(prefers-reduced-motion:no-preference){.chat-connector-toggle::after{transition:transform .12s ease-out}}

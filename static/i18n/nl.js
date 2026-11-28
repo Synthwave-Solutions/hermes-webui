@@ -25,6 +25,7 @@ window.__registerHermesLocale('nl', {
   chat_connect_reconnect: "Opnieuw koppelen",
   chat_connect_restricted: "Niet beschikbaar in chat",
   chat_connect_when_linked: "Aan zodra gekoppeld",
+  chat_connect_when_available: "Aan zodra beschikbaar in deze chat",
   chat_connect_on: "Aan in chat",
   chat_connect_off: "Uit in chat",
   chat_connect_selection: "Gebruik in deze chat",

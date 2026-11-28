@@ -350,6 +350,7 @@ window.__registerHermesLocale('en', {
     chat_connect_reconnect: "Reconnect",
     chat_connect_restricted: "Unavailable in chat",
     chat_connect_when_linked: "On when connected",
+    chat_connect_when_available: "On when available in this chat",
   chat_connect_on: "On in chat",
     chat_connect_off: "Off in chat",
     chat_connect_selection: "Use in this chat",

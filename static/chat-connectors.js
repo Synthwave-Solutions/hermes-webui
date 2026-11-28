@@ -56,7 +56,10 @@
     const key = brandKey(row.key);
     const short = row.name.split(/[\s_:-]+/).filter(Boolean);
     tile.textContent = (short.length > 1 ? short[0][0] + short[1][0] : row.name.slice(0,2)).toUpperCase();
-    const local = localBrands.has(key) ? 'static/connector-brands/'+key+'.svg' : installedAppIcons.has(key) ? 'static/connector-brands/'+key+'.png' : key === 'synthwave' ? 'static/synthwave-symbol.png' : '';
+    let local = '';
+    if (localBrands.has(key)) local = 'static/connector-brands/'+key+'.svg';
+    else if (installedAppIcons.has(key)) local = 'static/connector-brands/'+key+'.png';
+    else if (key === 'synthwave') local = 'static/synthwave-symbol.png';
     const candidates = [...new Set([local, catalogLogo(row.logo), brandLogos.get(key)])].filter(Boolean);
     function load() {
       const url = candidates.shift();
@@ -77,7 +80,9 @@
     toggle.setAttribute('role','switch');
     toggle.setAttribute('aria-checked',String(row.selected));
     toggle.setAttribute('aria-label',row.name+' · '+sourceLabel(row.source)+' · '+t('chat_connect_selection'));
-    toggle.title = t(row.selected ? 'chat_connect_on' : 'chat_connect_off');
+    const waiting = row.available === false || (!row.managed && !row.connected);
+    toggle.classList.toggle('chat-connector-waiting', waiting);
+    toggle.title = t(!row.selected ? 'chat_connect_off' : waiting ? 'chat_connect_when_available' : 'chat_connect_on');
     toggle.disabled = pending.has(pendingKey);
     toggle.onclick = async () => {
       const sid = sessionId, g = generation;
@@ -143,7 +148,7 @@
       if (row.managed) {
         const origin = t('chat_connect_origin_' + row.origin);
         main.append(name, element('small', [interfaces, origin, t('chat_connect_status_' + row.status)].join(' · ')));
-        if (row.available === false) main.append(element('small', t('chat_connect_restricted')));
+        if (row.available === false) main.append(element('small', t(row.selected ? 'chat_connect_when_available' : 'chat_connect_restricted')));
         fragment.append(item);
         continue;
       }
@@ -151,7 +156,8 @@
       const meta = element('small', [interfaces, sourceLabel(row.source),
         t(accounts.some(account => account.active) ? 'chat_connect_linked' : row.organization ? 'chat_connect_organization' : accounts.length ? 'chat_connect_expired' : 'chat_connect_unlinked')].join(' · '));
       main.append(name, meta);
-      if (!row.available) main.append(element('small', t('chat_connect_restricted')));
+      if (!row.available) main.append(element('small', t(row.selected ? 'chat_connect_when_available' : 'chat_connect_restricted')));
+      else if (row.selected && !row.connected) main.append(element('small', t('chat_connect_when_linked')));
       let accountSelect;
       if (accounts.length > 1) {
         accountSelect = element('select');
@@ -225,7 +231,7 @@
       dialog.close();
     }
   });
-  document.getElementById('chatConnectorsRefresh').onclick=()=>{if(!pending.size)refresh();};
+  document.getElementById('chatConnectorsRefresh').onclick=()=>{if(!pending.size){failedLogos.clear();refresh();}};
   filters.onclick = event => {
     const button = event.target.closest('button[data-kind]');
     if (button) {kind=button.dataset.kind; limit=pageSize; render();}
