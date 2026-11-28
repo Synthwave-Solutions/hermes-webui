@@ -15,7 +15,7 @@
   $('autoRead').checked = get('watch-auto-read') !== 'off';
   function show(name) {
     view=name;
-    for(const id of ['home','compose','work','settings','live']) $(id).hidden=id!==name;
+    for(const id of ['home','compose','work','settings','live','apps']) $(id).hidden=id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
   }
   function work(title,note='',answer='') {
@@ -33,9 +33,9 @@
     const u=new URL('session/'+encodeURIComponent(id),document.baseURI);u.searchParams.set('watch','1');
     history.replaceState(null,'',u);
   }
-  async function api(path,{body,form,blob=false}={}) {
+  async function api(path,{body,form,blob=false,keepalive=false}={}) {
     const headers={'Accept':blob?'audio/*':'application/json'};
-    const init={credentials:'same-origin',cache:'no-store',headers};
+    const init={credentials:'same-origin',cache:'no-store',headers,keepalive};
     if(body || form) {
       init.method='POST'; headers['X-CSRF-Token']=window.watchCsrf;
       if(form) init.body=form;
@@ -215,7 +215,7 @@
     peer:()=>new RTCPeerConnection(),
     connect:(session_id,sdp)=>api('voice/realtime/call',{body:{session_id,sdp,surface:'watch'}}),
     snapshot:id=>api('voice/realtime/status?voice_id='+encodeURIComponent(id)),
-    end:voice_id=>api('voice/realtime/end',{body:{voice_id}}),
+    end:voice_id=>api('voice/realtime/end',{body:{voice_id},keepalive:true}),
     audio:stream=>{liveAudio.srcObject=stream;liveAudio.muted=!$('autoRead').checked;liveAudio.play().catch(()=>{});},
     silence:()=>{},release:()=>{liveAudio.pause();liveAudio.srcObject=null;},
     status:(state,muted)=>{
@@ -275,6 +275,21 @@
   $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>compose();$('send').onclick=submit;
   $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
   function settings(){stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
+  $('appsBack').onclick=settings;
+  $('showApps').onclick=async()=>{
+    show('apps');const list=$('appList');list.textContent='Apps ophalen…';
+    try{
+      const {apps}=await api('apps');list.replaceChildren();
+      for(const app of apps||[]){
+        if(!app.url||app.available===false||app.enabled===false)continue;
+        const u=new URL(app.url,document.baseURI);
+        if(!['https:','http:'].includes(u.protocol))continue;
+        const link=document.createElement('a');link.className='action';link.href=u.href;
+        link.textContent=app.name;list.append(link);
+      }
+      if(!list.childElementCount)list.textContent='Er zijn geen apps ingesteld voor je account.';
+    }catch{list.textContent='De apps konden niet worden opgehaald.';}
+  };
   $('options').onclick=$('workOptions').onclick=settings;
   $('autoRead').onchange=()=>{save('watch-auto-read',$('autoRead').checked?'on':'off');if(!$('autoRead').checked)stopAudio();};
   for(const b of document.querySelectorAll('.back'))b.onclick=()=>{if(run || readyText || busy){show('work');if(run)later(0);}else idle();};
