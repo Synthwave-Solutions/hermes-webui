@@ -150,3 +150,71 @@ def test_watch_origin_chat_uses_per_run_status_and_hides_old_empty_ticks(registr
     assert [r["body"] for r in feed.handle(None, watch=True)[1]["findings"]] == ["Delivery problem"]
     job["owner_email"] = "other@example.test"
     assert feed.handle(None, watch=True)[1]["findings"] == []
+
+
+def test_org_groups_by_responsible_bot_and_kind_with_original_chat(registry, monkeypatch):
+    jobs = {
+        "sales": {"id":"daily", "assigned_bot":"adviser", "owner_email":ME, "name":"Check"},
+        "research": {"id":"daily", "assigned_bot":"adviser", "owner_email":ME, "managed_by":"scout"},
+        "private": {"id":"daily", "assigned_bot":"revoked", "owner_email":ME},
+        "disabled": {"id":"daily", "owner_email":ME, "notify":{"in_app":"off"}},
+    }
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [(p, p) for p in jobs])
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda p: [jobs[p]])
+    for profile in jobs:
+        registry(profile, messages=[report(d, "Result", profile=profile) for d in range(1, 12)],
+                 cron_job={"job_id":"daily", "profile":profile, "kind":"scout" if profile == "research" else "task"})
+    rows = feed.handle(None, org=True)[1]["findings"]
+    assert len(rows) == 2 * feed.ORG_PER_KIND
+    assert {r["responsible"] for r in rows} == {"adviser"}
+    assert {r["bot"] for r in rows} == {"Adviser"}
+    assert {r["kind"] for r in rows} == {"task", "scout"}
+    assert {r["session_id"] for r in rows} == {"chat-sales", "chat-research"}
+    assert all(r["session_id"] == "chat-" + r["profile"] for r in rows)
+    assert rows[0]["at"] >= rows[-1]["at"]
+    assert {r["job_name"] for r in rows if r["kind"] == "task"} == {"Check"}
+
+
+def test_org_origin_chat_respects_participation_and_records_delivery_failure(registry, monkeypatch):
+    chat = registry("group", cron_job=None, bot_participants=["sales"])
+    job = {"id":"origin", "owner_email":ME, "assigned_bot":"adviser",
+           "origin":{"platform":"webui", "chat_id":chat.session_id}, "notify":{"in_app":"failures"}}
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [("sales","sales")])
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda _: [job])
+    failed = report(2, "Delivery failed", job="origin")
+    failed["cron_delivery"].update(delivery_failed=True, job_name="Morning check")
+    chat.messages = [report(1, "OK", job="origin"), failed]
+    row, = feed.handle(None, org=True)[1]["findings"]
+    assert (row["status"], row["profile"], row["responsible"], row["job_name"]) == ("error", "group", "adviser", "Morning check")
+    chat.bot_participants = []
+    assert feed.handle(None, org=True)[1]["findings"] == []
+
+
+def test_org_task_without_chat_requires_task_access_and_obeys_quiet_runs(registry, monkeypatch, tmp_path):
+    from api import cron_scope
+    from api.governance import enforce
+
+    monkeypatch.setattr(enforce, "identity_has_permission", lambda *_: True)
+    monkeypatch.setattr(cron_scope, "caller_sees_cron_profile", lambda *_, **__: True)
+    monkeypatch.setattr(delivery, "delivery_state_for_job", lambda *_: ("delivered", None))
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [("sales", tmp_path)])
+    job = {"id":"external", "name":"Summary", "owner_email":ME, "assigned_bot":"research",
+           "last_status":"ok", "last_run_at":"2026-10-01T12:00:00Z", "deliver":"email",
+           "notify":{"in_app":"all", "delivery":"all"}}
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda _: [job])
+    row, = feed.handle(None, org=True)[1]["findings"]
+    assert (row["session_id"], row["responsible"], row["job_id"], row["status"]) == ("", "research", "external", "ok")
+    assert feed.handle(None, watch=True)[1]["findings"] == []
+    monkeypatch.setattr(cron_scope, "caller_sees_cron_profile", lambda *_, **__: False)
+    assert feed.handle(None, org=True)[1]["findings"] == []
+    monkeypatch.setattr(cron_scope, "caller_sees_cron_profile", lambda *_, **__: True)
+    job["notify"]["in_app"] = "off"
+    assert feed.handle(None, org=True)[1]["findings"] == []
+    job["notify"]["in_app"] = "all"
+    output = tmp_path / "cron/output/external"
+    output.mkdir(parents=True)
+    (output / "result.md").write_text("## Response\n[SILENT]")
+    assert feed.handle(None, org=True)[1]["findings"] == []
+    monkeypatch.setattr(enforce, "identity_has_permission", lambda *_: False)
+    job["last_status"] = "error"
+    assert feed.handle(None, org=True)[1]["findings"] == []

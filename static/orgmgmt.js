@@ -489,6 +489,7 @@
       body.innerHTML = `<p class="om-intro">${H(w('org_intro'))}</p><div class="om-empty"><h3>${H(w('empty_title'))}</h3><p>${H(me && me.can_manage ? w('empty_body') : w('empty_member'))}</p>
         ${me && me.can_manage ? `<div class="om-actions"><button type="button" class="sm-btn primary" data-om-view="manage">${H(w('empty_start'))}</button><button type="button" class="sm-btn" data-om-template>${H(w('empty_template'))}</button></div>` : ''}</div>
         ${unassignedHtml()}`;
+      window.SPOrgUpdates?.mount(body, body.querySelector('.om-unassigned'));
       return;
     }
     const selected = O.selected ? findTeam(O.selected) : null;
@@ -498,6 +499,7 @@
         <div class="om-tree2">${chartHtml(depts)}${unassignedHtml()}</div>
         ${O.detail ? detailDrawerHtml() : drawerHtml(selected)}
       </div>`;
+    window.SPOrgUpdates?.mount(body, body.querySelector('.om-layout'));
     if (O.detail) paintDetail();
     else if (selected) loadTeamPlaybooks(selected.key);
     if (!O.zoom) { // first visit: fit the chart to the width once; the person's own zoom is kept after that

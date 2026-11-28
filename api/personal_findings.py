@@ -1,5 +1,6 @@
 """Personal results for Studio, projected from delivered messages in job chats."""
 from heapq import nlargest
+from pathlib import Path
 
 from api import cron_bots, cron_notifications, cron_webui_delivery as delivery
 from api.config import load_settings
@@ -9,20 +10,21 @@ from api.ownership import request_owner_email
 from api.project_collaboration import session_access_checker
 
 HOME_LIMIT = 12
+ORG_PER_KIND = 5
 
 
-def _results(session, link, popup=None):
-    watch = popup is not None
+def _results(session, link, popup=None, *, org_fields=None):
+    notifications = popup is not None
     seen = set()
     for message in reversed(session.messages):
         if not isinstance(message, dict) or message.get("role") != "assistant":
             continue
         run = message.get("cron_delivery")
-        if not isinstance(run, dict) or run.get("job_id") != link["job_id"] or (not watch and run.get("status") != "ok"):
+        if not isinstance(run, dict) or run.get("job_id") != link["job_id"] or (not notifications and run.get("status") != "ok"):
             continue
         if run.get("profile") and cron_bots.normalize_profile(run["profile"]) != link["profile"]:
             continue
-        if watch and not run.get("profile") and cron_bots.normalize_profile(session.profile) != link["profile"]:
+        if notifications and not run.get("profile") and cron_bots.normalize_profile(session.profile) != link["profile"]:
             continue
         at = delivery.parse_run_at(run.get("run_at"))
         if not at or at in seen:
@@ -34,10 +36,10 @@ def _results(session, link, popup=None):
             continue
         header, separator, body = text.replace("\r\n", "\n").partition("\n\n")
         if not separator or not header.startswith(delivery.RESULT_HEADING):
-            if not watch:
+            if not notifications:
                 continue
             body = text
-        if watch:
+        if notifications:
             success = cron_notifications._run_succeeded(run) and not run.get("delivery_failed")
             # Historical external-delivery errors carry the script's failure
             # envelope but only the execution status in their metadata.
@@ -48,13 +50,17 @@ def _results(session, link, popup=None):
         body = delivery.scout_report_body(body)
         if not body or delivery._is_silent_response(body):
             continue
-        if watch and success and body.startswith("# Cron Job:") and delivery.output_is_silent(body):
+        if notifications and success and body.startswith("# Cron Job:") and delivery.output_is_silent(body):
             continue
         seen.add(at)
         row = {"session_id": session.session_id, "profile": link["profile"],
                "run_at": run["run_at"], "at": at.timestamp(), "body": body}
-        if watch:
+        if notifications:
             row["kind"] = link.get("kind") or "task"
+        if org_fields is not None:
+            row.update(org_fields, profile=cron_bots.normalize_profile(session.profile),
+                       job_name=str(run.get("job_name") or org_fields["job_name"]),
+                       status="ok" if success else "error")
         yield row
 
 
@@ -89,9 +95,32 @@ def _personal_results(email, allowed_profile):
                 yield from _results(session, link)
 
 
-def _watch_results(email, allowed_profile):
+def _task_notice(job, home, fields, popup, ledger):
+    # A completion can notify in-app even when output delivery went elsewhere.
+    # Its task status is sufficient here. Full output uses the normal task route.
+    at = delivery.parse_run_at(job.get("last_run_at"))
+    if not at or not is_safe_session_id(job["id"]) or not job.get("last_status"):
+        return None
+    state, _ = delivery.delivery_state_for_job(job, ledger)
+    success = cron_notifications._run_succeeded({"status":job["last_status"]})
+    delivery_failed = success and state == "failed"
+    if state in {"silent", "pending", "skipped"} or not popup[success and not delivery_failed]:
+        return None
+    if success and not delivery_failed and cron_notifications._latest_run_output_is_silent(
+        job, output_dir=Path(home) / "cron" / "output"
+    ):
+        return None
+    return {**fields, "session_id":"", "profile":fields["store"], "body":"",
+            "kind":"scout" if job.get("managed_by") == "scout" else "task",
+            "run_at":job["last_run_at"], "at":at.timestamp(), "delivery_failed":delivery_failed,
+            "status":"ok" if success and not delivery_failed else "error"}
+
+
+def _notification_results(email, allowed_profile, *, org=False, can_read_job=None):
     registry = cron_bots._load_chats(strict=True)["chats"]
     project_access = session_access_checker(email)
+
+    ledger = delivery.load_ledger() if org else None
 
     def readable(session, sid, profile, job_id, dedicated):
         if (session is None or session.session_id != sid or session.archived
@@ -110,35 +139,75 @@ def _watch_results(email, allowed_profile):
             job_id = job.get("id")
             if not job_id or cron_bots.job_person_email(job) != email or not allowed_profile(profile):
                 continue
+            responsible = cron_bots.job_bot(job, profile) if org else None
+            if org and not allowed_profile(responsible):
+                continue
             entry = registry.get(cron_bots._chat_key(job_id, profile))
             if not isinstance(entry, dict):
                 entry = {}
             dedicated = entry.get("session_id") if str(entry.get("owner_email") or "").lower() == email else None
-            candidates = {sid for sid in (dedicated, delivery._webui_origin_session_id(job))
-                          if isinstance(sid, str) and is_safe_session_id(sid)}
-            if not candidates:
+            candidates = dict.fromkeys(sid for sid in (delivery._webui_origin_session_id(job), dedicated)
+                                       if isinstance(sid, str) and is_safe_session_id(sid))
+            if not candidates and not org:
                 continue
             popup = {ok: cron_notifications.in_app_flags_for(job, success=ok, silent=False,
                                                               viewer=email)["toast"] for ok in (True, False)}
             if not any(popup.values()):
                 continue
+            fields = ({"responsible":responsible, "store":profile, "job_id":job_id,
+                       "job_name":str(job.get("name") or "")} if org else None)
+            need_notice = org and bool(job.get("last_run_at"))
             for sid in candidates:
                 try:
                     metadata = get_session(sid, metadata_only=True)
                     if not readable(metadata, sid, profile, job_id, sid == dedicated):
+                        need_notice = False
                         continue
                     session = get_session_for_scan(sid)
                 except KeyError:
                     continue
                 if readable(session, sid, profile, job_id, sid == dedicated):
-                    link = {"job_id":job_id, "profile":profile,
-                            "kind":"scout" if job.get("managed_by") == "scout" else "task"}
-                    if sid == dedicated:
-                        link = cron_bots.normalize_job_link(session.cron_job)
-                    yield from _results(session, link, popup)
+                    scout = job.get("managed_by") == "scout" or (sid == dedicated and session.cron_job.get("kind") == "scout")
+                    link = {"job_id":job_id, "profile":profile, "kind":"scout" if scout else "task"}
+                    for row in _results(session, link, popup, org_fields=fields):
+                        if row["run_at"] == job.get("last_run_at"):
+                            need_notice = False
+                        yield row
+                    # A persisted but filtered (e.g. silent) update is still
+                    # accounted for. Do not reintroduce it as a status card.
+                    if need_notice and any(
+                        isinstance(m, dict) and m.get("role") == "assistant"
+                        and isinstance(run := m.get("cron_delivery"), dict)
+                        and run.get("job_id") == job_id and run.get("run_at") == job.get("last_run_at")
+                        and cron_bots.normalize_profile(run.get("profile") or session.profile) == profile
+                        for m in reversed(session.messages)
+                    ):
+                        need_notice = False
+                else:
+                    need_notice = False
+            if need_notice and can_read_job and can_read_job(profile, job):
+                notice = _task_notice(job, home, fields, popup, ledger)
+                if notice:
+                    yield notice
 
 
-def handle(handler, *, watch=False):
+def _org_recent(source):
+    # One busy monitor must not displace another bot's latest report. Keep at
+    # most five distinct runs per kind per bot, even if a job has two chat links.
+    groups = {}
+    for row in source:
+        group = groups.setdefault((row["responsible"], row["kind"]), {})
+        key = (row["at"], row["store"], row["job_id"])
+        if key in group or (len(group) == ORG_PER_KIND and key < min(group)):
+            continue
+        group[key] = row
+        if len(group) > ORG_PER_KIND:
+            del group[min(group)]
+    return sorted((row for group in groups.values() for row in group.values()),
+                  key=lambda r: (r["at"], r["session_id"]), reverse=True)
+
+
+def handle(handler, *, watch=False, org=False):
     from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
 
     email = str(request_owner_email(handler) or "").strip().lower()
@@ -154,12 +223,26 @@ def handle(handler, *, watch=False):
         return allowed[profile]
 
     try:
-        rows = nlargest(30 if watch else HOME_LIMIT, (_watch_results if watch else _personal_results)(email, allowed_profile),
-                        key=lambda row: (row["at"], row["session_id"]))
+        if org:
+            from api.cron_scope import caller_sees_cron_profile
+            from api.governance.enforce import _request_identity, identity_has_permission
+
+            can_read_tasks = identity_has_permission(_request_identity(handler), "cron:read")
+
+            def can_read_job(profile, job):
+                return can_read_tasks and caller_sees_cron_profile(handler, profile, job["id"], job=job)
+
+            rows = _org_recent(_notification_results(email, allowed_profile, org=True, can_read_job=can_read_job))
+        else:
+            results = _notification_results if watch else _personal_results
+            rows = nlargest(30 if watch else HOME_LIMIT, results(email, allowed_profile),
+                            key=lambda row: (row["at"], row["session_id"]))
         redact = bool(load_settings().get("api_redact_enabled", True))
         labels = {}
         for row in rows:
-            profile = row["profile"]
+            profile = row.get("responsible", row["profile"])
+            if org:
+                row["job_name"] = _redact_text(row["job_name"], _enabled=redact)
             if profile not in labels:
                 labels[profile] = _redact_text(cron_bots.bot_label(profile), _enabled=redact)
             row["bot"] = labels[profile]

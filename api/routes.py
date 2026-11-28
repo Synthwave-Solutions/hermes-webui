@@ -13814,7 +13814,8 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/me/findings":
         from api.personal_findings import handle
-        return handle(handler, watch=parse_qs(parsed.query).get("surface") == ["watch"])
+        surface = parse_qs(parsed.query).get("surface")
+        return handle(handler, watch=surface == ["watch"], org=surface == ["org"])
 
     if parsed.path == "/api/me/sidebar-organization":
         from api.sidebar_organization import handle

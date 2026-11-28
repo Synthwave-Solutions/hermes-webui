@@ -49,3 +49,9 @@ Choose **Volg deze opdracht** during a run to receive either its result or an at
 **Meer → Wijzerplaat** provides the optional Wear OS app and account pairing. Install the signed APK on the watch, open this page in the watch browser and choose **Koppel → Open Watch-app**. Confirm the server on the watch and assign **SynthPulse / Wacht op jou** to a short-text slot in the watch-face editor. Tap the count to open the first pending item. Wear OS schedules count updates (requested every five minutes). A dash means unavailable. Pairing is limited to the count, expires with the browser login or after 30 days, and can be revoked here.
 
 Build from `wear/` with Java 17, Android SDK 35 and Gradle 8.9 using `gradle assembleRelease`. Sign the resulting APK with the installation’s Android release key and place it at `STATE_DIR/watch-push/SynthPulse-Watch.apk` for authenticated download. Removing the APK hides the download option. The web functions also work independently of the native app.
+
+### Bot updates in the org chart
+
+In **Bots → Org chart** or **Studio → Organisation → Org chart**, the **Bot updates** cards show reports delivered to your accessible chats. Select a bot or use the bell beside its name. The count covers recent notifications, including up to five scout reports and five scheduled-task results per responsible bot. Both the task's and your personal pop-up preferences apply. **Read update** opens the full report. **Discuss in chat** opens its original conversation with that specific result attached for a follow-up. For an eligible completion without a delivered chat report, **View task** opens its scheduled-task details.
+
+Scheduled updates in a conversation have their own cards. Long reports can be expanded, and failure or script details sit behind a disclosure. On the watch, the same results appear as short, readable messages.

@@ -1,4 +1,5 @@
 """Create synthetic delivered bot updates only inside the isolated browser fixture."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -15,6 +16,25 @@ def main():
                       HERMES_WEBUI_DEFAULT_WORKSPACE=str(qa / "workspace"))
     from api.cron_bots import ensure_job_chat
     from api.cron_webui_delivery import build_update_text, deliver_update_to_session
+
+    if sys.argv[1:] == ["--org-task"]:
+        job = {"id":"qa-org-task", "name":"Supplier check", "assigned_bot":"qa-research",
+               "owner_email":"admin@example.test", "enabled":False, "last_status":"ok",
+               "last_run_at":"2026-11-13T08:00:00Z"}
+        store = qa / "home" / "cron" / "jobs.json"
+        store.parent.mkdir(parents=True, exist_ok=True)
+        data = json.loads(store.read_text()) if store.exists() else {"jobs":[]}
+        jobs = data if isinstance(data, list) else data["jobs"]
+        external = {**job, "id":"qa-org-external", "name":"Daily bulletin", "assigned_bot":"default",
+                    "deliver":"email", "schedule":{"kind":"cron", "expr":"0 8 * * *"}, "prompt":"Check the bulletin"}
+        jobs[:] = [item for item in jobs if item.get("id") not in {job["id"], external["id"]}] + [job, external]
+        store.write_text(json.dumps(data))
+        sid, _ = ensure_job_chat(job, "default", job["owner_email"])
+        output = '# Cron Job: Supplier check\n\n**Job ID:** qa-org-task\n**Run Time:** now\n**Mode:** no_agent (script)\n\n---\n\n{"summary":"Two suppliers have confirmed stock.","records":2}'
+        text = build_update_text(job, body=output, run_ok=True, run_error=None)
+        ok, error = deliver_update_to_session(sid, text, job, profile="default")
+        assert ok, error
+        return
 
     if len(sys.argv) == 2:
         viewer = sys.argv[1]

@@ -12,6 +12,8 @@
 (function(){
   'use strict';
   const NL = {
+    view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
+    job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
     recent_chats:'Recente gesprekken', recent_runs:'Laatst uitgevoerde taken', no_chats:'Nog geen recente gesprekken.', no_runs:'Nog geen uitgevoerde taken in deze weergave.',
@@ -33,6 +35,8 @@
     p_discover: 'Ontdekken', p_design: 'Inrichten', p_playbook: 'Bouwplan', p_build: 'Bouwen', p_measure: 'Meten'
   };
   const EN = {
+    view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
+    job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
     recent_chats:'Recent conversations', recent_runs:'Recently run tasks', no_chats:'No recent conversations yet.', no_runs:'No task runs in this view yet.',
@@ -398,17 +402,46 @@
   }
 
   function findingAuthor(row, reader = false) {
-    const avatar = window.SynPulseFriendlyTools.bots.avatarHtml(row.profile, row.bot, 'wp-finding-avatar');
+    const avatar = window.SynPulseFriendlyTools.bots.avatarHtml(row.responsible || row.profile, row.bot, 'wp-finding-avatar');
     const name = reader ? `<h2 id="wpFindingReaderTitle" tabindex="-1">${H(row.bot)}</h2>` : `<strong>${H(row.bot)}</strong>`;
     return `<div class="wp-finding-author">${avatar}<div>${name}<time datetime="${H(row.run_at)}">${H(findingDate(row))}</time></div></div>`;
   }
 
+  function reportLabel(row) {
+    const kind = w(row.kind === 'scout' ? 'job_scout' : 'job_task');
+    return row.failed ? kind + ' · ' + w('job_failed') : kind;
+  }
+  function reportHeading(row) {
+    return `<div class="sp-report-heading"><small>${H(reportLabel(row))}</small>${row.job_name ? `<strong>${H(row.job_name)}</strong>` : ''}</div>`;
+  }
+  function reportDetails(text, intro = false) {
+    return text ? `<details class="sp-report-details"><summary>${H(w(intro ? 'job_context' : 'job_details'))}</summary><pre>${H(text)}</pre></details>` : '';
+  }
+  function chatReportHtml(report) {
+    const section = document.createElement('div');
+    section.className = 'wp-finding-body sp-chat-report-body';
+    section.append(findingDocument(report.body));
+    const long = report.body.length > 320 || report.body.split('\n').length > 5;
+    const body = long ? `<p class="wp-finding-preview">${H(findingPreview(report.body))}</p><details><summary>${H(w('findings_read'))}</summary>${section.outerHTML}</details>` : section.outerHTML;
+    return `<article class="wp-finding sp-chat-report"><header class="sp-report-heading">${report.intro ? '' : `<small>${H(reportLabel(report))}</small>`}<strong>${H(report.title)}</strong></header>${body}${reportDetails(report.details, report.intro)}</article>`;
+  }
+  function openReportDetails(inner, sid) {
+    const opened = new Map();
+    for (const detail of inner.querySelectorAll('.sp-chat-report details[open]')) {
+      const segment = detail.closest('.assistant-segment');
+      if (!segment || segment.closest('[data-session-id]')?.dataset.sessionId !== sid) continue;
+      const key = segment.dataset.sessionMsgIdx;
+      if (!opened.has(key)) opened.set(key, []);
+      opened.get(key).push(detail.className);
+    }
+    return opened;
+  }
   function findingCard(row, index) {
-    return `<article class="wp-finding" data-finding-index="${index}"${index >= 3 && !showEarlier ? ' hidden' : ''}>
-      <header>${findingAuthor(row)}</header>
+    return `<article class="wp-finding" data-finding-index="${index}"${!row.responsible && index >= 3 && !showEarlier ? ' hidden' : ''}>
+      <header>${findingAuthor(row)}</header>${row.responsible ? reportHeading(row) : ''}
       <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>
       <div class="wp-finding-actions"><button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
-      <button type="button" class="sm-btn" data-finding-chat>${H(w('findings_chat'))}</button></div></article>`;
+      <button type="button" class="sm-btn" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
   }
 
   function readFinding(row, button) {
@@ -417,8 +450,11 @@
     dialog.setAttribute('aria-labelledby', 'wpFindingReaderTitle');
     dialog.innerHTML = `<header>${findingAuthor(row, true)}
       <button type="button" class="sm-btn" data-reader-close>${H(w('findings_close'))}</button></header>
-      <div class="wp-finding-body"></div><footer><button type="button" class="sm-btn" data-reader-chat>${H(w('findings_chat'))}</button></footer>`;
-    dialog.querySelector('.wp-finding-body').append(findingDocument(row.body));
+      <div class="wp-finding-body"></div><footer><button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>`;
+    const body = dialog.querySelector('.wp-finding-body');
+    if (row.responsible) body.innerHTML = reportHeading(row);
+    body.append(findingDocument(row.body));
+    if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
     document.body.append(dialog);
     const dismiss = () => dialog.close();
     dialog.querySelector('[data-reader-close]').onclick = dismiss;
@@ -469,10 +505,20 @@
   async function discussFinding(row, button) {
     button.disabled = true;
     try {
+      if (row.responsible && !row.session_id) {
+        await openCronFromBot(row.job_id, row.store, row.responsible);
+        return;
+      }
+      if (row.responsible && _currentPanel !== 'chat') await switchPanel('chat');
       await _openSidebarSession(row, {explicitProfile:true});
       if (_currentPanel === 'chat' && S.session?.session_id === row.session_id && _profileMatchesActiveProfile(row.profile,S.activeProfile||'default')) {
-        _addNamedContextBlock(row.body, row.bot + ' · ' + findingDate(row));
-        document.getElementById('msg')?.focus();
+        if (row.responsible) {
+          const match = [...document.querySelectorAll('[data-report-run]')].find(el =>
+            el.dataset.reportRun === row.run_at && el.dataset.reportJob === row.job_id);
+          match?.scrollIntoView({block:'center'});
+        }
+        _addNamedContextBlock(row.details || row.body, row.bot + ' · ' + findingDate(row));
+        document.getElementById('msg')?.focus({preventScroll:true});
       }
     } catch (_e) { showToast(w('failed')); }
     finally { button.disabled = false; }
@@ -657,5 +703,6 @@
     const setup = Wp.body?.querySelector('[data-wp-setup]');
     if (setup) setup.innerHTML = html;
   }
+  window.SPReportView = {card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
   window.SPWorkplace = { render, updateSetup, refreshRecent, title: () => w('title'), invalidate: () => { Wp.at = 0; ctxAt = 0; } };
 })();
