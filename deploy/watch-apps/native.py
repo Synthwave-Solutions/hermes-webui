@@ -1,5 +1,6 @@
 """Install the round-screen controls in native, administrator-selected frontend files."""
 import argparse
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path
 import re
@@ -69,6 +70,14 @@ def install(row):
         raise ValueError('Invalid app kind')
     container=row.get('container')
     path=Path(row['file']).expanduser()
+    if "*" in path.name:
+        if row.get("mode") != "css" or not container or "*" in str(path.parent):
+            raise ValueError("Asset patterns are only supported for a single compiled stylesheet")
+        listing=docker(container,["ls","-1",str(path.parent)]).stdout.decode().splitlines()
+        names=[name for name in listing if fnmatchcase(name,path.name)]
+        if len(names)!=1:
+            raise ValueError("Expected one compiled stylesheet for this app")
+        path=path.parent/names[0]
     raw=read(path,container).decode()
     css=(HERE/'watch.css').read_text()
     js=(HERE/'watch.js').read_text()
