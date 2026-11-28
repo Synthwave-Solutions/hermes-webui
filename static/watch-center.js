@@ -94,7 +94,11 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
         if (count>marks[id]) changed.push({id,from:marks[id],title:chat.title || 'Gesprek'});
       }
       store('reads',marks);store('ready',true);
-      el('briefOpen').textContent=waiting.length ? 'Wacht op jou · '+waiting.length : changed.length ? changed.length+' bijgewerkt ›' : 'Overzicht ›';
+      const overview = el('briefOpen');
+      const overviewLabel = waiting.length ? 'Wacht op jou · '+waiting.length : changed.length ? changed.length+' bijgewerkt' : 'Overzicht';
+      overview.textContent = overviewLabel + ' ›';
+      overview.setAttribute('aria-label', 'Open mijn overzicht. ' + overviewLabel);
+      overview.dataset.waiting = String(waiting.length > 0);
       el('attentionOpen').textContent='Wacht op jou · '+waiting.length;
       if(resumed && page==='home' && (changed.length || waiting.length)){openBrief();return;}
       if(page==='brief')await planUpdates(changed,history,marks,ticket);
@@ -207,7 +211,10 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
     if(!Number.isInteger(n)||n<1||n>10000000){feedback('Vul een bedrag in hele euro’s in.');return;}
     saveRule(rule,{ceiling:n});
   };
-  el('rulePush').onclick=()=>library.inbox();
+  el('rulePush').onclick=()=>{
+    library.inbox();
+    el('inboxPreferences').open = true;
+  };
   el('ruleBack').onclick=ruleBack;
   el('followNotices').onclick=async()=>{
     show('followUpdates');const list=el('noticeList');list.textContent='Ophalen…';
