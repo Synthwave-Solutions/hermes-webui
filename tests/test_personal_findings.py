@@ -218,3 +218,18 @@ def test_org_task_without_chat_requires_task_access_and_obeys_quiet_runs(registr
     monkeypatch.setattr(enforce, "identity_has_permission", lambda *_: False)
     job["last_status"] = "error"
     assert feed.handle(None, org=True)[1]["findings"] == []
+
+
+def test_quiet_scout_is_readable_in_org_without_creating_a_notification(registry, monkeypatch):
+    jobs = {"sales":{"id":"daily", "owner_email":ME, "assigned_bot":"editor", "notify":{"in_app":"off"}},
+            "secret":{"id":"daily", "owner_email":ME, "assigned_bot":"revoked"}}
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [(p,p) for p in jobs])
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda home: [jobs[home]])
+    registry("sales")
+    registry("secret")
+    registry("other", owner="other@example.test")
+    payload = feed.handle(None, org=True)[1]
+    assert payload["findings"] == []
+    report, = payload["scout_findings"]
+    assert (report["kind"], report["responsible"], report["profile"], report["body"]) == ("scout", "editor", "sales", "sales")
+    assert all(r["profile"] != "sales" for r in feed.handle(None, watch=True)[1]["findings"])
