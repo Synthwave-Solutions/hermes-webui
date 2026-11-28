@@ -34,6 +34,7 @@ const SHELL_ASSETS = [
   './static/workspace-navigation.css' + VQ,
   './static/chat-workspace.css' + VQ,
   './static/voice-workspace.css' + VQ,
+  './static/voice-wave.css' + VQ,
   './static/work-steps.css' + VQ,
   './static/work-steps.js' + VQ,
   './static/pwa-startup.js' + VQ,
