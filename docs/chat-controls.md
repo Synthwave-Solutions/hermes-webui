@@ -67,3 +67,12 @@ For local transcription on a host with a separate Python runtime, install
 faster-whisper in the dedicated speech environment and cache the small multilingual
 model there. Point the WebUI service's supported HERMES_LOCAL_STT_COMMAND at that
 interpreter and scripts/watch_local_transcribe.py with {input_path} and {output_dir}.
+
+On Linux the optional user unit `deploy/synthpulse-watch-stt.service` preloads
+the same local model once and serves recordings over a private Unix socket.
+Dutch watch recordings skip automatic language detection. Other recordings
+keep automatic detection.
+The command adapter still runs standalone when the service is absent. With
+the paths shown above, install the unit under `~/.config/systemd/user/` and
+run `systemctl --user enable --now synthpulse-watch-stt.service`. The warm
+service keeps the model resident. To release its memory, disable and stop it.

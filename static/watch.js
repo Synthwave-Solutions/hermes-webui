@@ -185,7 +185,7 @@
         };
         sr.onerror=e=>{if(e.error!=='no-speech')recognitionFailed=true;fail('Spraakinvoer lukte niet. Dicteer via je toetsenbord.');};
         sr.onend=()=>heard(result);
-        setMic('Even geduld','opening');sr.start();recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
+        setMic('Openen…','opening');sr.start();recordingTimer=setTimeout(()=>capture?.finish(),45000);return;
       }catch {recognitionFailed=true;fail('Gebruik de microfoon op je toetsenbord.');return;}
     }
     if(serverStt===false || !window.MediaRecorder || !navigator.mediaDevices?.getUserMedia){
@@ -193,9 +193,9 @@
     }
     let stream, recorder;
     const release=()=>stream?.getTracks().forEach(track=>track.stop());
-    capture={finish:()=>cancelCapture(),abort:release};setMic('Even geduld','opening');
+    capture={finish:()=>cancelCapture(),abort:release};setMic('Openen…','opening');
     try {
-      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false}});
       if(seq!==captureSeq){release();return;}
       const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(m=>MediaRecorder.isTypeSupported?.(m));
       recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
@@ -207,6 +207,7 @@
       recorder.onstop=async()=>{
         release();clearTimeout(recordingTimer);if(seq!==captureSeq)return;setMic('Spraak omzetten','processing');
         const form=new FormData(), type=recorder.mimeType||'audio/webm';
+        form.append('surface','watch');
         form.append('file',new Blob(chunks,{type}), 'opdracht.'+(type.includes('mp4')?'mp4':type.includes('ogg')?'ogg':'webm'));
         try {const data=await api('transcribe',{form});heard(data.transcript||'');}
         catch {preferBrowser=true;fail('Omzetten lukte niet. Typ of dicteer je opdracht.');}
@@ -316,7 +317,21 @@
   function idle(){show('home');setMic(run || busy ? 'Volg opdracht' : 'Spreek');}
   const liveAudio=$('liveAudio');
   let liveEpoch=0, openingMic=false, liveConnected=false, liveTimeout;
-  const liveVoice=typeof window.SynPulseVoice==='function' ? new window.SynPulseVoice({
+  let liveVoice = null, liveModule = null;
+  function loadLiveVoice() {
+    if (!liveModule) {
+      liveModule = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = new URL('static/realtime_voice.js?v=2', document.baseURI).href;
+        script.onload = resolve;
+        script.onerror = () => { script.remove(); reject(new Error('Live spraak laden mislukt')); };
+        document.head.append(script);
+      }).then(() => { liveVoice = new window.SynPulseVoice(liveOptions); })
+        .catch(() => { liveModule = null; });
+    }
+    return liveModule;
+  }
+  const liveOptions={
     current:()=>sid,
     media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
     peer:()=>new RTCPeerConnection(),
@@ -353,7 +368,7 @@
         list.append(link);
       }
     }
-  }) : null;
+  };
   function endLive(message=''){
     liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
   }
@@ -366,7 +381,7 @@
     if(isRecording())return;
     const epoch=++liveEpoch;stopAudio();liveConnected=false;$('live').dataset.state='connecting';show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
     try{
-      const capability=await api('voice/realtime/capability');
+      const [capability]=await Promise.all([api('voice/realtime/capability'),loadLiveVoice()]);
       if(epoch!==liveEpoch)return;
       if(!capability.available || !liveVoice || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){
         await localFallback();

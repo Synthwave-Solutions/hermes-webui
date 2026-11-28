@@ -106,9 +106,47 @@ def test_transcript_redaction_applies_to_dashboard(registry):
     assert "Sample" in body and synthetic_key not in body
 
 
-def test_watch_inbox_includes_owned_task_and_scout_reports(registry):
+def test_watch_inbox_includes_owned_task_and_scout_reports(registry, monkeypatch):
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [(p,p) for p in ("sales","daily","other")])
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda _: [{"id":"daily","owner_email":ME}])
     registry("sales")
     registry("daily", cron_job={"job_id":"daily","profile":"daily"})
     registry("other", owner="other@example.test")
     rows = feed.handle(None, watch=True)[1]["findings"]
     assert {(row["kind"], row["profile"]) for row in rows} == {("scout", "sales"), ("task", "daily")}
+
+def test_watch_uses_current_job_and_personal_popup_levels(registry, monkeypatch):
+    from api import cron_notifications
+    scopes = {"all":"all", "off":"off", "quiet":"quiet", "failed":"failures", "muted":"all"}
+    monkeypatch.setattr(cron_notifications, "_admin_override_enabled", lambda: False)
+    monkeypatch.setattr(cron_notifications, "viewer_notify_level",
+                        lambda viewer, jid: "quiet" if jid == "muted" else None)
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [(p,p) for p in scopes])
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda p: [
+        {"id":p, "owner_email":ME, "notify":{"in_app":scopes[p], "delivery":"all"}}])
+    for p in [*scopes, "deleted"]:
+        registry(p, job=p, messages=[report(1,"Success",job=p,profile=p),
+                                     report(2,"Problem","error",job=p,profile=p)])
+    assert {(r["profile"],r["body"]) for r in feed.handle(None, watch=True)[1]["findings"]} == {
+        ("all","Success"), ("all","Problem"), ("failed","Problem")}
+
+def test_watch_origin_chat_uses_per_run_status_and_hides_old_empty_ticks(registry, monkeypatch):
+    from api import cron_notifications
+    profile = "sales"
+    origin = registry(profile, cron_job=None)
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [(profile, profile)])
+    job = {"id":"origin", "owner_email":ME, "origin":{"platform":"webui","chat_id":origin.session_id},
+           "notify":{"in_app":"all","delivery":"all"}}
+    monkeypatch.setattr(cron_bots, "read_store_jobs", lambda p: [job])
+    monkeypatch.setattr(cron_notifications, "viewer_notify_level", lambda *_: None)
+    silent = ("# Cron Job: Check\n\n**Job ID:** origin\n**Run Time:** now\n"
+              "**Mode:** no_agent (script)\n**Status:** silent (empty output)")
+    success = report(3, "Real finding", job="origin")
+    failure = report(4, "Delivery problem", job="origin")
+    failure["cron_delivery"]["delivery_failed"] = True
+    origin.messages = [success, report(2, silent, job="origin"), failure, report(5,"Different job")]
+    assert [r["body"] for r in feed.handle(None, watch=True)[1]["findings"]] == ["Delivery problem","Real finding"]
+    job["notify"]["in_app"] = "failures"
+    assert [r["body"] for r in feed.handle(None, watch=True)[1]["findings"]] == ["Delivery problem"]
+    job["owner_email"] = "other@example.test"
+    assert feed.handle(None, watch=True)[1]["findings"] == []

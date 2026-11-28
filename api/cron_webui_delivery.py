@@ -327,6 +327,14 @@ def _is_silent_response(text: str) -> bool:
 _MONITOR_NO_CHANGE_RE = re.compile(r"^\*\*Status:\*\*\s*no_change\b", re.MULTILINE)
 
 
+def _silent_script_record(text: str) -> bool:
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    return (len(lines) == 5 and lines[0].startswith("# Cron Job: ")
+            and lines[1].startswith("**Job ID:** ") and lines[2].startswith("**Run Time:** ")
+            and lines[3] == "**Mode:** no_agent (script)"
+            and lines[4] in {"**Status:** silent (empty output)", "**Status:** silent (wakeAgent=false)"})
+
+
 def _has_response_heading(text: str) -> bool:
     return any(
         line.startswith("## Response") or line.startswith("# Response")
@@ -341,7 +349,9 @@ def output_is_silent(text: str) -> bool:
         return False
     if _is_silent_response(_extract_response_body(text)):
         return True
-    return not _has_response_heading(text) and bool(_MONITOR_NO_CHANGE_RE.search(text))
+    return not _has_response_heading(text) and (
+        bool(_MONITOR_NO_CHANGE_RE.search(text)) or _silent_script_record(text)
+    )
 
 
 def _extract_response_body(text: str) -> str:
@@ -551,6 +561,7 @@ def deliver_update_to_session(
                     "run_at": job.get("last_run_at"),
                     "profile": profile,
                     "status": str(job.get("last_status") or "ok"),
+                    **({"delivery_failed": True} if job.get("last_delivery_error") else {}),
                 },
             }
         )

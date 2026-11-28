@@ -12,6 +12,34 @@ from api.ownership import request_owner_email
 from api.project_collaboration import session_access_checker
 
 
+def conversations(rows, *, redact=True):
+    """Project authorized sidebar rows onto the small, interactive watch list."""
+    from api import cron_bots
+    from api.agent_sessions import MESSAGING_SOURCES
+    from api.models import is_cron_session
+
+    # Older indexed rows can lack cron_job even though the job chat is registered.
+    registry = cron_bots._load_chats(strict=True)["chats"]
+    job_chats = {entry.get("session_id") for entry in registry.values() if isinstance(entry, dict)}
+    interactive = MESSAGING_SOURCES | {"webui", "cli", "tui", "acp", "fork", "messaging",
+                                      "external_agent", "claude_code", "codex"}
+    automated = {"cron", "webhook", "subagent", "tool", "api_server", "api", "scout"}
+    result = []
+    for row in rows:
+        sid = row.get("session_id")
+        if not sid or row.get("cron_job") or sid in job_chats or is_cron_session(sid) or row.get("archived"):
+            continue
+        sources = {str(row[k]).strip().lower().replace("-", "_") for k in
+                   ("raw_source", "source_tag", "source", "session_source") if row.get(k)}
+        if sources & automated or (sources and not sources & interactive):
+            continue
+        item = {k: row[k] for k in ("session_id", "message_count", "created_at", "updated_at") if k in row}
+        if isinstance(row.get("title"), str):
+            item["title"] = _redact_text(row["title"], _enabled=redact)
+        result.append(item)
+    return result
+
+
 def _hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
