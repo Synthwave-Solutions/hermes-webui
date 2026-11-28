@@ -1,0 +1,8 @@
+[Unit]
+Description=Apply watch layouts to the configured application frontends
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/synthpulse-watch-apps
+ExecStart=/usr/bin/python3 %h/.local/share/synthpulse-watch-apps/native.py %h/.local/share/synthpulse-watch-apps/native.json

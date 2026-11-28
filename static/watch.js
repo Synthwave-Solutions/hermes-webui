@@ -9,14 +9,16 @@
   let run = sid && get('watch-run:'+sid) || '', readyText = '';
   let view = 'home', busy = false, capture = null, captureSeq = 0, audioSeq = 0;
   let audio = null, utter = null, audioUrl = '', timer = null, recordingTimer = null, generation = 0;
+  let selectedApp=null;
   let polling = false, serverStt = null, preferBrowser = false, recognitionFailed = false;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const isRecording = () => !!capture;
   $('autoRead').checked = get('watch-auto-read') !== 'off';
   function show(name) {
     view=name;
-    for(const id of ['home','compose','work','settings','live']) $(id).hidden=id!==name;
+    for(const id of ['home','compose','work','settings','live','apps','appActions']) $(id).hidden=id!==name;
     $('feedback').textContent=''; $('face').scrollTop=0;
+    if(selectedApp&&['home','compose'].includes(name))$('feedback').textContent=selectedApp.name;
   }
   function work(title,note='',answer='') {
     if(view!=='settings') show('work');
@@ -33,9 +35,9 @@
     const u=new URL('session/'+encodeURIComponent(id),document.baseURI);u.searchParams.set('watch','1');
     history.replaceState(null,'',u);
   }
-  async function api(path,{body,form,blob=false}={}) {
+  async function api(path,{body,form,blob=false,keepalive=false}={}) {
     const headers={'Accept':blob?'audio/*':'application/json'};
-    const init={credentials:'same-origin',cache:'no-store',headers};
+    const init={credentials:'same-origin',cache:'no-store',headers,keepalive};
     if(body || form) {
       init.method='POST'; headers['X-CSRF-Token']=window.watchCsrf;
       if(form) init.body=form;
@@ -194,13 +196,14 @@
     }
   }
   async function submit() {
-    const text=$('draft').value.trim();if(!text || busy || run)return;
+    const draft=$('draft').value.trim();if(!draft || busy || run)return;
+    const text=selectedApp ? ('Werk in '+selectedApp.name+' met de beschikbare koppelingen van deze chat.\n\n'+draft) : draft;
     busy=true;readyText='';stopAudio();show('work');work('Versturen…');
     try{
       await ensureSession();
       const res=await api('chat/start',{body:{session_id:sid,message:text,surface:'watch'}});
       if(!res.stream_id)throw new Error('Onbevestigd');
-      rememberRun(res.stream_id);save('watch-result:'+sid,'');$('draft').value='';busy=false;
+      selectedApp=null;rememberRun(res.stream_id);save('watch-result:'+sid,'');$('draft').value='';busy=false;
       work('Aan het werk','Je kunt je pols laten zakken.');later(250);
     } catch(e) {
       busy=false;show('compose');$('feedback').textContent=e.status===409?'Deze chat is bezig. Open de volledige chat of probeer later opnieuw.':'Versturen is niet bevestigd. Controleer je chat voordat je opnieuw verstuurt.';
@@ -215,7 +218,7 @@
     peer:()=>new RTCPeerConnection(),
     connect:(session_id,sdp)=>api('voice/realtime/call',{body:{session_id,sdp,surface:'watch'}}),
     snapshot:id=>api('voice/realtime/status?voice_id='+encodeURIComponent(id)),
-    end:voice_id=>api('voice/realtime/end',{body:{voice_id}}),
+    end:voice_id=>api('voice/realtime/end',{body:{voice_id},keepalive:true}),
     audio:stream=>{liveAudio.srcObject=stream;liveAudio.muted=!$('autoRead').checked;liveAudio.play().catch(()=>{});},
     silence:()=>{},release:()=>{liveAudio.pause();liveAudio.srcObject=null;},
     status:(state,muted)=>{
@@ -274,10 +277,35 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='live')endLive();});
   $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>compose();$('send').onclick=submit;
   $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
-  function settings(){stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
+  function settings(){selectedApp=null;stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
+  $('appsBack').onclick=settings;
+  $('appBack').onclick=()=>{selectedApp=null;show('apps');};
+  $('appSpeak').onclick=record;
+  $('appType').onclick=()=>compose();
+
+  $('showApps').onclick=async()=>{
+    show('apps');const list=$('appList');list.textContent='Apps ophalen…';
+    try{
+      const {apps}=await api('apps');list.replaceChildren();
+      for(const app of apps||[]){
+        if(!app.url||app.available===false||app.enabled===false)continue;
+        const u=new URL(app.url,document.baseURI);
+        if(!['https:','http:'].includes(u.protocol))continue;
+        const name=typeof app.name==='string'?app.name:app.name?.nl||app.name?.en||app.id;
+        const button=document.createElement('button');button.type='button';button.textContent=name;
+        button.onclick=()=>{
+          selectedApp={name};show('appActions');
+          $('appName').textContent=name;$('appOpen').href=u.href;
+          $('appSpeak').disabled=$('appType').disabled=!!run||busy;
+        };
+        list.append(button);
+      }
+      if(!list.childElementCount)list.textContent='Er zijn geen apps ingesteld voor je account.';
+    }catch{list.textContent='De apps konden niet worden opgehaald.';}
+  };
   $('options').onclick=$('workOptions').onclick=settings;
   $('autoRead').onchange=()=>{save('watch-auto-read',$('autoRead').checked?'on':'off');if(!$('autoRead').checked)stopAudio();};
-  for(const b of document.querySelectorAll('.back'))b.onclick=()=>{if(run || readyText || busy){show('work');if(run)later(0);}else idle();};
+  for(const b of document.querySelectorAll('.back'))b.onclick=()=>{if(run || readyText || busy){show('work');if(run)later(0);}else if(selectedApp)show('appActions');else idle();};
   $('newChat').onclick=()=>{if(busy||run)return;generation++;sid='';readyText='';$('draft').value='';save('hermes-webui-session','');const u=new URL('./',document.baseURI);u.searchParams.set('watch','1');history.replaceState(null,'',u);idle();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCapture();stopAudio();clearTimeout(timer);}else later(0);});
   addEventListener('pagehide',()=>{cancelCapture();stopAudio();clearTimeout(timer);});

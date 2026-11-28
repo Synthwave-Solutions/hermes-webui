@@ -14,3 +14,5 @@ textarea{width:100%;resize:vertical;border:1px solid #48617a;background:#122537;
 .accent{background:#82deff;color:#082130}#answer{width:100%;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(16px,6.3vw,22px);line-height:1.42;padding:5px 0}
 #settings>*{max-width:100%}.check{min-height:42px;display:flex;align-items:center;gap:5px}.check input{width:18px;height:18px;accent-color:#80e0ff}
 @media(min-width:500px){main{--inset:26px;padding-top:30px}}
+
+#appList{width:100%;display:grid;gap:5px}#appList .action{min-width:0;overflow-wrap:anywhere}

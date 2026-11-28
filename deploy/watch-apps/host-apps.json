@@ -1,0 +1,421 @@
+[
+  {
+    "name": "Pareltje landing",
+    "file": "~/marktplaats-bot/mpbot/ui_assets/landing.js",
+    "kind": "pareltje",
+    "mode": "js"
+  },
+  {
+    "name": "Pareltje premium",
+    "file": "~/marktplaats-bot/mpbot/ui_assets/premium.js",
+    "kind": "pareltje",
+    "mode": "js"
+  },
+  {
+    "name": "Pareltje login stylesheet",
+    "file": "~/marktplaats-bot/mpbot/ui_assets/login.css",
+    "kind": "pareltje",
+    "mode": "css"
+  },
+  {
+    "name": "Pareltje landing stylesheet",
+    "file": "~/marktplaats-bot/mpbot/ui_assets/landing.css",
+    "kind": "pareltje",
+    "mode": "css"
+  },
+  {
+    "name": "Pareltje premium stylesheet",
+    "file": "~/marktplaats-bot/mpbot/ui_assets/premium.css",
+    "kind": "pareltje",
+    "mode": "css"
+  },
+  {
+    "name": "Craft craft-launcher",
+    "file": "~/apps/craft-studio/site/craft-launcher/index.html",
+    "kind": "craft",
+    "url": "/craft-launcher/synthwave-watch.js"
+  },
+  {
+    "name": "Craft photocraft",
+    "file": "~/apps/craft-studio/site/photocraft/index.html",
+    "kind": "craft",
+    "url": "/photocraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft filmcraft",
+    "file": "~/apps/craft-studio/site/filmcraft/index.html",
+    "kind": "craft",
+    "url": "/filmcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft effectcraft",
+    "file": "~/apps/craft-studio/site/effectcraft/index.html",
+    "kind": "craft",
+    "url": "/effectcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft vectorcraft",
+    "file": "~/apps/craft-studio/site/vectorcraft/index.html",
+    "kind": "craft",
+    "url": "/vectorcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft lightcraft",
+    "file": "~/apps/craft-studio/site/lightcraft/index.html",
+    "kind": "craft",
+    "url": "/lightcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft designcraft",
+    "file": "~/apps/craft-studio/site/designcraft/index.html",
+    "kind": "craft",
+    "url": "/designcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft pdfcraft",
+    "file": "~/apps/craft-studio/site/pdfcraft/index.html",
+    "kind": "craft",
+    "url": "/pdfcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft soundcraft",
+    "file": "~/apps/craft-studio/site/soundcraft/index.html",
+    "kind": "craft",
+    "url": "/soundcraft/synthwave-watch.js"
+  },
+  {
+    "name": "Craft Studio",
+    "file": "~/apps/craft-studio/site/index.html",
+    "kind": "craft",
+    "url": "/synthwave-watch.js"
+  },
+  {
+    "name": "OpenDesign",
+    "file": "~/synthpulse-services/open-design/apps/web/out/index.html",
+    "kind": "opendesign",
+    "url": "/synthwave-watch.js"
+  },
+  {
+    "name": "OpenDesign project studio",
+    "file": "~/opendesign-app/shell.html",
+    "kind": "studio",
+    "mode": "inline"
+  },
+  {
+    "name": "HyperFrames",
+    "file": "~/apps/hyperframes/node_modules/hyperframes/dist/studio/index.html",
+    "kind": "studio",
+    "url": "/assets/synthwave-watch.js",
+    "assets": "~/apps/hyperframes/node_modules/hyperframes/dist/studio/assets"
+  },
+  {
+    "name": "Buyback",
+    "file": "~/clients/synthwave-internal/buyback-os/app/static/app.js",
+    "kind": "studio",
+    "mode": "js"
+  },
+  {
+    "name": "Strategie",
+    "file": "~/clients/synthwave-internal/strategie-roadmap/app/static/index.html",
+    "kind": "studio",
+    "mode": "inline"
+  },
+  {
+    "name": "Strategy Gantt",
+    "file": "~/work/synthpulse/outputs/strategy-gantt/app/static/index.html",
+    "kind": "studio",
+    "mode": "inline"
+  },
+  {
+    "name": "Mnemosyne",
+    "file": "~/.local/lib/mnemosyne-dashboard/app/static/index.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "NodeTerm",
+    "file": "~/services/nodeterm/src/out/renderer/index.html",
+    "kind": "editor",
+    "url": "./synthwave-watch.js"
+  },
+  {
+    "name": "Trading accuracy",
+    "file": "~/apps/synthwave-trading-agents/static/accuracy.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading backtests",
+    "file": "~/apps/synthwave-trading-agents/static/backtests.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading compare",
+    "file": "~/apps/synthwave-trading-agents/static/compare.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading fund",
+    "file": "~/apps/synthwave-trading-agents/static/fund.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading history",
+    "file": "~/apps/synthwave-trading-agents/static/history.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading index",
+    "file": "~/apps/synthwave-trading-agents/static/index.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading login",
+    "file": "~/apps/synthwave-trading-agents/static/login.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading logs",
+    "file": "~/apps/synthwave-trading-agents/static/logs.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading portfolio",
+    "file": "~/apps/synthwave-trading-agents/static/portfolio.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading reports",
+    "file": "~/apps/synthwave-trading-agents/static/reports.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading scans",
+    "file": "~/apps/synthwave-trading-agents/static/scans.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading settings",
+    "file": "~/apps/synthwave-trading-agents/static/settings.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading sources",
+    "file": "~/apps/synthwave-trading-agents/static/sources.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading start",
+    "file": "~/apps/synthwave-trading-agents/static/start.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading system",
+    "file": "~/apps/synthwave-trading-agents/static/system.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading terminal",
+    "file": "~/apps/synthwave-trading-agents/static/terminal.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Trading watchlist",
+    "file": "~/apps/synthwave-trading-agents/static/watchlist.html",
+    "kind": "studio",
+    "url": "/static/synthwave-watch.js"
+  },
+  {
+    "name": "Pixel Office",
+    "file": "~/.hermes/plugins/pixel-office/web/index.html",
+    "kind": "studio",
+    "mode": "inline"
+  },
+  {
+    "name": "Twenty CRM",
+    "file": "/app/packages/twenty-server/dist/front/index.html",
+    "kind": "crm",
+    "url": "/synthwave-watch.js",
+    "container": "twenty-server-1"
+  },
+  {
+    "name": "PlainBoard",
+    "file": "/app/static/index.html",
+    "kind": "studio",
+    "url": "/synthwave-watch.js",
+    "container": "plainboard-app-1"
+  },
+  {
+    "name": "Nango",
+    "file": "/app/nango/packages/webapp/dist/index.html",
+    "kind": "admin",
+    "url": "/synthwave-watch.js",
+    "container": "nango-server"
+  },
+  {
+    "name": "Open WebUI",
+    "file": "/app/build/index.html",
+    "kind": "studio",
+    "url": "/synthwave-watch.js",
+    "container": "synthpulse-openwebui"
+  },
+  {
+    "name": "n8n running",
+    "file": "/home/node/.cache/n8n/public/index.html",
+    "kind": "workflow",
+    "url": "/static/synthwave-watch.js",
+    "container": "n8n-oss",
+    "assets": "/home/node/.cache/n8n/public/static"
+  },
+  {
+    "name": "n8n distribution",
+    "file": "/usr/local/lib/node_modules/n8n/node_modules/n8n-editor-ui/dist/index.html",
+    "kind": "workflow",
+    "url": "/static/synthwave-watch.js",
+    "container": "n8n-oss",
+    "assets": "/usr/local/lib/node_modules/n8n/node_modules/n8n-editor-ui/dist/static"
+  },
+  {
+    "name": "DocuSeal application",
+    "file": "/app/app/views/layouts/application.html.erb",
+    "kind": "documents",
+    "url": "/synthwave-watch.js",
+    "assets": "/app/public",
+    "container": "docuseal"
+  },
+  {
+    "name": "DocuSeal form",
+    "file": "/app/app/views/layouts/form.html.erb",
+    "kind": "documents",
+    "url": "/synthwave-watch.js",
+    "assets": "/app/public",
+    "container": "docuseal"
+  },
+  {
+    "name": "DocuSeal plain",
+    "file": "/app/app/views/layouts/plain.html.erb",
+    "kind": "documents",
+    "url": "/synthwave-watch.js",
+    "assets": "/app/public",
+    "container": "docuseal"
+  },
+  {
+    "name": "OmniRoute webroot/sw-brand js",
+    "file": "~/.hermes/external/omniroute/rebrand/webroot/sw-brand/sw-rebrand.js",
+    "kind": "admin",
+    "mode": "js"
+  },
+  {
+    "name": "OmniRoute webroot/sw-brand css",
+    "file": "~/.hermes/external/omniroute/rebrand/webroot/sw-brand/sw-rebrand.css",
+    "kind": "admin",
+    "mode": "css"
+  },
+  {
+    "name": "OmniRoute overlay js",
+    "file": "~/.hermes/external/omniroute/rebrand/overlay/sw-rebrand.js",
+    "kind": "admin",
+    "mode": "js"
+  },
+  {
+    "name": "OmniRoute overlay css",
+    "file": "~/.hermes/external/omniroute/rebrand/overlay/sw-rebrand.css",
+    "kind": "admin",
+    "mode": "css"
+  },
+  {
+    "name": "Office office.js",
+    "file": "~/.local/share/hermesoffice-vps/runtime/office.js",
+    "kind": "documents",
+    "mode": "js"
+  },
+  {
+    "name": "Office login.js",
+    "file": "~/.local/share/hermesoffice-vps/runtime/login.js",
+    "kind": "documents",
+    "mode": "js"
+  },
+  {
+    "name": "Office shared.js",
+    "file": "~/.local/share/hermesoffice-vps/runtime/shared.js",
+    "kind": "documents",
+    "mode": "js"
+  },
+  {
+    "name": "Office session.js",
+    "file": "~/.local/share/hermesoffice-vps/runtime/session.js",
+    "kind": "documents",
+    "mode": "js"
+  },
+  {
+    "name": "Office office.css",
+    "file": "~/.local/share/hermesoffice-vps/runtime/office.css",
+    "kind": "documents",
+    "mode": "css"
+  },
+  {
+    "name": "Office docs",
+    "file": "~/.local/share/hermesoffice-vps/runtime/native/docs/index.html",
+    "kind": "documents",
+    "mode": "html",
+    "assets": "~/.local/share/hermesoffice-vps/runtime/native/docs/assets",
+    "url": "assets/synthwave-watch.js"
+  },
+  {
+    "name": "Office markdown",
+    "file": "~/.local/share/hermesoffice-vps/runtime/native/markdown/index.html",
+    "kind": "documents",
+    "mode": "html",
+    "assets": "~/.local/share/hermesoffice-vps/runtime/native/markdown/assets",
+    "url": "assets/synthwave-watch.js"
+  },
+  {
+    "name": "OpenSEO",
+    "file": "/app/dist/client/assets/app-*.css",
+    "kind": "studio",
+    "mode": "css",
+    "container": "openseo"
+  },
+  {
+    "name": "Blender desktop",
+    "file": "/usr/share/selkies/web/index.html",
+    "kind": "editor",
+    "mode": "html",
+    "url": "./synthwave-watch.js",
+    "container": "blender-hq"
+  },
+  {
+    "name": "Vision Studio",
+    "file": "~/synthwave-github-projects/MichaelRamirez043/synthwave-vision-studio/dist/index.html",
+    "kind": "studio",
+    "mode": "html",
+    "url": "/synthwave-watch.js"
+  },
+  {
+    "name": "Artifacts shared css",
+    "file": "~/.local/lib/synthpulse-artifacts/app/viewer/viewer.css",
+    "kind": "documents",
+    "mode": "css"
+  },
+  {
+    "name": "Artifacts shared js",
+    "file": "~/.local/lib/synthpulse-artifacts/app/viewer/viewer.js",
+    "kind": "documents",
+    "mode": "js"
+  }
+]
