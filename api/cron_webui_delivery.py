@@ -558,6 +558,11 @@ def deliver_update_to_session(
     except Exception as exc:
         return False, f"failed to persist update into session {session_id}: {exc}"
 
+    try:
+        from api.watch_push import enqueue
+        enqueue(session, job, profile)
+    except Exception:
+        logger.debug("watch notification could not be queued")
     # Live view: an open tab re-syncs incrementally on the session-updated
     # frame (same frame the per-session SSE self-heal path uses). Closed tabs
     # pick the message up from the sidecar on next load.
@@ -1050,6 +1055,11 @@ def _bridge_loop() -> None:
             process_jobs_once()
         except Exception:
             logger.debug("cron delivery bridge tick failed", exc_info=True)
+        try:
+            from api.watch_push import flush
+            flush()
+        except Exception:
+            logger.debug("watch notification delivery deferred")
         _BRIDGE_STOP.wait(POLL_INTERVAL)
     logger.info("cron WebUI delivery bridge thread stopped")
 

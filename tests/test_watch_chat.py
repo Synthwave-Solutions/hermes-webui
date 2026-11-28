@@ -46,3 +46,13 @@ def test_watch_startup_without_client_redirect():
     assert watch_base("/watch") == "./"
     assert watch_base("/watch/") == "../"
     assert watch_base("/session/s1/") == "../../"
+
+
+def test_watch_tasks_prefer_redacted_plan_and_hide_tool_arguments():
+    from api.watch_voice import task_rows
+    calls = [{"name": "web_search", "preview": "private argument", "done": False},
+             {"name": "subagent_progress", "args": {"task": "Inspect schedule", "status": "running"}}]
+    assert task_rows([], calls) == [{"label":"web_search","state":"running"},
+                                    {"label":"Inspect schedule","state":"running"}]
+    assert task_rows([{"content":"Check timing","status":"completed"}], calls) == [
+        {"label":"Check timing","state":"completed"}]
