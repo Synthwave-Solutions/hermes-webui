@@ -355,13 +355,14 @@ def _cron_output_dir() -> Path | None:
     return Path(home) / "cron" / "output" if home else None
 
 
-def _latest_run_output_is_silent(job: dict) -> bool:
+def _latest_run_output_is_silent(job: dict, *, output_dir: Path | None = None) -> bool:
     """Whether the job's latest run wrote a silent output ([SILENT], or a
     monitor tick with no change). Cached per store, job and run once the
     run's output file exists."""
     job_id = str((job or {}).get("id") or "")
     run_at = (job or {}).get("last_run_at")
-    output_dir = _cron_output_dir()
+    if output_dir is None:
+        output_dir = _cron_output_dir()
     if not job_id or not run_at or output_dir is None:
         return False
     key = (str(output_dir), job_id, str(run_at))

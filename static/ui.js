@@ -17163,6 +17163,7 @@ function renderMessages(options){
     S.session && typeof S.session.compression_anchor_summary==='string'
   ) ? S.session.compression_anchor_summary.trim() : '';
   const worklogDetailDisclosureState=_captureWorklogDetailDisclosureState(inner);
+  const openReportDetails=window.SPReportView?.openDetails(inner, sid);
   // Arm the #4346 node-recycle machinery for ANY same-session re-render (new
   // message, tool completion, mid-stream refresh), not just the virtual-scroll
   // path that owns _msgNodeRecycleEnabled around this call. Same-session only:
@@ -17502,12 +17503,15 @@ function renderMessages(options){
     }
     // Process notices have their own escaped plain-text renderer below.
     // Avoid parsing/caching potentially huge logs as Markdown just to discard it.
-    let bodyHtml = isProcessWakeup ? '' : _getCachedRender(displayContent, isUser);
+    const jobReport = !m._live && (m.cron_delivery || m.cron_context) && window.SPReportView
+      ? window.SPJobReports?.message(m, S.session) : null;
+    let bodyHtml = jobReport ? window.SPReportView.chatHtml(jobReport)
+      : isProcessWakeup ? '' : _getCachedRender(displayContent, isUser);
     if(!isUser&&m.provider_details){
       const summary=m.provider_details_label||'Provider details';
       bodyHtml += `<details class="provider-error-details"><summary>${esc(String(summary))}</summary><pre><code>${esc(String(m.provider_details))}</code></pre></details>`;
     }
-    if(!isUser&&typeof _friendlyErrorCardHtml==='function'){
+    if(!jobReport&&!isUser&&typeof _friendlyErrorCardHtml==='function'){
       const _errCard=_friendlyErrorCardHtml(displayContent, bodyHtml);
       if(_errCard) bodyHtml=_errCard;
     }
@@ -17668,6 +17672,7 @@ function renderMessages(options){
       continue;
     }
 
+    if(jobReport || renderVisWithIdx[vi-1]?.m?.cron_delivery || renderVisWithIdx[vi-1]?.m?.cron_context) currentAssistantTurn=null;
     if(!currentAssistantTurn){
       // typeof guard: this chunk is eval'd standalone by the #4793 harness,
       // which stubs _msgNodeRecycleEnabled but not the same-session arm.
@@ -17721,7 +17726,7 @@ function renderMessages(options){
     }
     _setLatestAssistantTurnLandmark(currentAssistantTurn, !m._live&&rawIdx===latestRenderedAssistantRawIdx);
     const seg=document.createElement('div');
-    if(Array.isArray(orderedTransparentParts)&&orderedTransparentParts.length){
+    if(!jobReport&&Array.isArray(orderedTransparentParts)&&orderedTransparentParts.length){
       const blocks=_assistantTurnBlocks(currentAssistantTurn);
       const sessionMsgIdx=_messageSessionIndexForRawIdx(rawIdx);
       const messageAnchorKey=_messageViewportAnchorKeyForMessage(m);
@@ -17786,7 +17791,11 @@ function renderMessages(options){
     seg.dataset.rawText=String(content).trim();
     if(m._activityBurstId!==undefined&&m._activityBurstId!==null) seg.setAttribute('data-activity-burst-id',String(m._activityBurstId));
     if(Number.isFinite(Number(m._liveSegmentSeq))) seg.setAttribute('data-live-segment-seq',String(Number(m._liveSegmentSeq)));
-    const messageBelongsInWorklog=!S.busy&&isCompactWorklogMode()&&_assistantMessageBelongsInWorklog(m, rawIdx, toolCallAssistantIdxs, displayContent, {isTurnFinalAssistant});
+    if(jobReport && m.cron_delivery){
+      seg.dataset.reportRun=m.cron_delivery.run_at || '';
+      seg.dataset.reportJob=m.cron_delivery.job_id;
+    }
+    const messageBelongsInWorklog=!jobReport&&!S.busy&&isCompactWorklogMode()&&_assistantMessageBelongsInWorklog(m, rawIdx, toolCallAssistantIdxs, displayContent, {isTurnFinalAssistant});
     if(messageBelongsInWorklog){
       seg.classList.add('assistant-segment-worklog-source');
       seg.setAttribute('aria-hidden','true');
@@ -17836,6 +17845,10 @@ function renderMessages(options){
       seg.insertAdjacentHTML('beforeend', `${filesHtml}<div class="msg-body">${bodyHtml}</div>${footHtml}`);
     }else if(!(thinkingText&&window._showThinking!==false&&!isSimplifiedToolCalling())){
       seg.classList.add('assistant-segment-anchor');
+    }
+    if(jobReport && openReportDetails?.has(seg.dataset.sessionMsgIdx)){
+      const opened=openReportDetails.get(seg.dataset.sessionMsgIdx);
+      for(const detail of seg.querySelectorAll('.sp-chat-report details')) detail.open=opened.includes(detail.className);
     }
     _assistantTurnBlocks(currentAssistantTurn).appendChild(seg);
     assistantSegments.set(rawIdx, seg);

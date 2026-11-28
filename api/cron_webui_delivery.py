@@ -558,6 +558,7 @@ def deliver_update_to_session(
                 "cron_delivery": {
                     "job_id": job.get("id"),
                     "job_name": job.get("name"),
+                    **({"kind": "scout"} if job.get("managed_by") == "scout" else {}),
                     "run_at": job.get("last_run_at"),
                     "profile": profile,
                     "status": str(job.get("last_status") or "ok"),

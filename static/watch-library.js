@@ -56,14 +56,21 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
     if (typeof parts !== 'string') return null;
     return parts.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think>|$)/gi,'').trim();
   }
-  function bubble(msg, content) {
+  function appendDetails(parent, report) {
+    if (!report?.details) return;
+    const details = document.createElement('details'), summary = document.createElement('summary');
+    summary.textContent = report.intro ? 'Taakinformatie' : 'Technische details';
+    details.append(summary, document.createTextNode(report.details)); parent.append(details);
+  }
+  function bubble(msg, content, session) {
+    const report = window.SPJobReports?.message(msg, session);
     const item = document.createElement('article');
     item.className = 'bubble' + (msg.role === 'user' ? ' mine' : '');
     const name = document.createElement('small');
-    name.textContent = msg.role === 'user' ? 'Jij' : 'Agent';
+    name.textContent = report?.title || (msg.role === 'user' ? 'Jij' : 'Agent');
     const body = document.createElement('span');
-    body.textContent = content;
-    item.append(name, body);
+    body.textContent = report?.body || content;
+    item.append(name, body); appendDetails(item, report);
     return item;
   }
   const timeline = el('timeline'), messages = el('messages');
@@ -130,7 +137,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
       const fragment = document.createDocumentFragment();
       rows.forEach((msg, i) => {
         if (!visible[i]) return;
-        const item = bubble(msg, visible[i]);
+        const item = bubble(msg, visible[i], session);
         item.dataset.index = String(start+i);
         fragment.append(item);
       });
@@ -298,14 +305,16 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
         if (!validId(f.session_id)) continue;
         const type = f.kind === 'task' ? 'Taak' : 'Scout';
         const source = [type, f.bot, date(f.at)].filter(Boolean).join(' · ');
-        const item = row(f.body || 'Nieuwe update', source);
+        const report = window.SPJobReports?.result(f.body, f);
+        const body = report?.body || f.body;
+        const item = row(body || 'Nieuwe update', source);
         item.dataset.delivery = f.session_id + '/' + f.at;
         if (previous && !previous.has(item.dataset.delivery)) item.classList.add('new-finding');
         item.onclick = () => {
           show('finding');finding(f);
           el('findingBot').textContent = f.bot || type;
           el('findingAt').textContent = [type, date(f.at)].filter(Boolean).join(' · ');
-          el('findingBody').textContent = f.body;
+          el('findingBody').textContent = body; appendDetails(el('findingBody'), report);
           el('findingChat').href = threadUrl(f.session_id);
         };
         list.append(item);
