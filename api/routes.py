@@ -23469,7 +23469,7 @@ def _handle_chat_sync(handler, body):
         # binding here scopes the whole turn correctly.
         from api.personal_credentials import scope as personal_credentials_scope
         from api.ownership import _request_identity
-        with personal_credentials_scope(_request_identity(handler), s.session_id), governed_agent_turn(
+        with personal_credentials_scope(_request_identity(handler), s.session_id, getattr(s, "profile", None)), governed_agent_turn(
             _governed_identity,
             active_profile=str(getattr(s, "profile", None) or "default"),
             session_id=s.session_id,

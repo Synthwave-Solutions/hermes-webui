@@ -23,7 +23,10 @@ def disabled(identity, sid):
 
 
 def set_enabled(identity, sid, source, key, enabled):
-    if source not in _SOURCES or not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,160}", key) or type(enabled) is not bool:
+    native = source in chat_connection_inventory.SOURCES
+    valid_key = isinstance(key, str) and (0 < len(key) <= 256 and key.isprintable() if native
+                                          else re.fullmatch(r"[a-zA-Z0-9_.-]{1,160}", key))
+    if (not native and source not in _SOURCES) or not valid_key or type(enabled) is not bool:
         raise ValueError("Invalid connector selection")
     root = personal_context.ensure_home(identity)
     db = personal_context._safe(root / "chat-connectors.sqlite3")
@@ -47,7 +50,7 @@ def source_rows(identity, source):
                 continue
             accounts[row["connector"]].append({"id": row["connectionId"], "label": row["label"] or row["alias"],
                                                "active": str(row["status"]).lower() == "active"})
-        catalog = [(row["slug"], row["name"], ["api"]) for row in hosted_connectors.catalog_for(identity)]
+        catalog = [(row["slug"], row["name"], ["api"], row.get("logo_url")) for row in hosted_connectors.catalog_for(identity)]
     else:
         email = personal_context.actor_email(identity)
         result = integrations.get_catalog(email, is_admin=identity_is_admin(identity))
@@ -67,10 +70,10 @@ def source_rows(identity, source):
             kinds = ["mcp"] if row.get("auth_mode") == "MCP_OAUTH2" else ["api"]
             if row.get("cli_env"):
                 kinds.append("cli")
-            catalog.append((row["unique_key"], row["display_name"], kinds))
+            catalog.append((row["unique_key"], row["display_name"], kinds, row.get("logo")))
     return [{"key": key, "name": name, "connected": key in shared or any(a["active"] for a in accounts[key]),
              "organization": key in shared,
-             "accounts": accounts[key], "kinds": kinds} for key, name, kinds in catalog]
+             "accounts": accounts[key], "kinds": kinds, "logo": logo} for key, name, kinds, logo in catalog]
 
 
 def available_in_chat(handler, session, source):
@@ -98,17 +101,18 @@ def handle(handler, data, *, write=False):
     try:
         personal_context.actor_email(identity)
         session = personal_context.session_for(identity, sid)
-        if source in chat_connection_inventory.SOURCES:
-            if write:
-                return j(handler, {"error": "This connection is managed by the profile"}, status=400)
-            rows = chat_connection_inventory.rows_for(handler, identity, session, source)
-            return j(handler, {"connectors": rows})
+        native = source in chat_connection_inventory.SOURCES
+        rows = chat_connection_inventory.rows_for(handler, identity, session, source) if native else None
         if write:
-            set_enabled(identity, sid, source, data.get("key"), data.get("enabled"))
+            key = data.get("key")
+            if native and not any(row["key"] == key for row in rows):
+                raise ValueError("Unknown profile connector")
+            set_enabled(identity, sid, source, key, data.get("enabled"))
             return j(handler, {"ok": True})
-        can_use = available_in_chat(handler, session, source)
+        can_use = None if native else available_in_chat(handler, session, source)
+        if not native:
+            rows = source_rows(identity, source)
         hidden = disabled(identity, sid)
-        rows = source_rows(identity, source)
         for row in rows:
             row["selected"] = source + ":" + row["key"] not in hidden
         return j(handler, {"connectors": rows, "chat_available": can_use})
