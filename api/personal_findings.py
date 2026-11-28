@@ -1,5 +1,6 @@
 """Personal results for Studio, projected from delivered messages in job chats."""
 from heapq import nlargest
+from itertools import chain
 from pathlib import Path
 
 from api import cron_bots, cron_notifications, cron_webui_delivery as delivery
@@ -60,11 +61,13 @@ def _results(session, link, popup=None, *, org_fields=None):
         if org_fields is not None:
             row.update(org_fields, profile=cron_bots.normalize_profile(session.profile),
                        job_name=str(run.get("job_name") or org_fields["job_name"]),
-                       status="ok" if success else "error")
+                       status="ok" if not notifications or success else "error")
         yield row
 
 
-def _personal_results(email, allowed_profile):
+def _personal_results(email, allowed_profile, *, org=False):
+    scout_jobs = {}
+    homes = dict(cron_bots.store_homes()) if org else {}
     project_access = session_access_checker(email)
 
     def eligible(session, key, sid):
@@ -89,10 +92,27 @@ def _personal_results(email, allowed_profile):
         except KeyError:
             continue
         if eligible(metadata, key, sid):
-            session = get_session_for_scan(sid)
+            try:
+                session = get_session_for_scan(sid)
+            except KeyError:
+                continue
             link = eligible(session, key, sid)
-            if link:
-                yield from _results(session, link)
+            if not link:
+                continue
+            fields = None
+            if org:
+                if profile not in scout_jobs:
+                    jobs = cron_bots.read_store_jobs(homes[profile]) if profile in homes else []
+                    scout_jobs[profile] = {job.get("id"):job for job in jobs}
+                job = scout_jobs[profile].get(link["job_id"]) or {}
+                if job and cron_bots.job_person_email(job) != email:
+                    job = {}
+                bot = cron_bots.job_bot(job, profile)
+                if not allowed_profile(bot):
+                    continue
+                fields = {"responsible":bot, "store":profile, "job_id":link["job_id"],
+                          "job_name":str(job.get("name") or ""), "kind":"scout"}
+            yield from _results(session, link, org_fields=fields)
 
 
 def _task_notice(job, home, fields, popup, ledger):
@@ -211,8 +231,9 @@ def handle(handler, *, watch=False, org=False):
     from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
 
     email = str(request_owner_email(handler) or "").strip().lower()
+    payload = {"findings": [], **({"scout_findings": []} if org else {})}
     if not email:
-        return j(handler, {"findings": []}, extra_headers={"Cache-Control": "private, no-store"})
+        return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})
     allowed = {}
     isolated = _is_isolated_profile_mode()
 
@@ -233,13 +254,15 @@ def handle(handler, *, watch=False, org=False):
                 return can_read_tasks and caller_sees_cron_profile(handler, profile, job["id"], job=job)
 
             rows = _org_recent(_notification_results(email, allowed_profile, org=True, can_read_job=can_read_job))
+            payload["scout_findings"] = _org_recent(_personal_results(email, allowed_profile, org=True))
         else:
             results = _notification_results if watch else _personal_results
             rows = nlargest(30 if watch else HOME_LIMIT, results(email, allowed_profile),
                             key=lambda row: (row["at"], row["session_id"]))
         redact = bool(load_settings().get("api_redact_enabled", True))
         labels = {}
-        for row in rows:
+        payload["findings"] = rows
+        for row in chain.from_iterable(payload.values()):
             profile = row.get("responsible", row["profile"])
             if org:
                 row["job_name"] = _redact_text(row["job_name"], _enabled=redact)
@@ -247,6 +270,6 @@ def handle(handler, *, watch=False, org=False):
                 labels[profile] = _redact_text(cron_bots.bot_label(profile), _enabled=redact)
             row["bot"] = labels[profile]
             row["body"] = delivery._truncate_body(_redact_text(row["body"], _enabled=redact))
-        return j(handler, {"findings": rows}, extra_headers={"Cache-Control": "private, no-store"})
+        return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})
     except (OSError, ValueError):
         return bad(handler, "Personal findings could not be loaded", 503)
