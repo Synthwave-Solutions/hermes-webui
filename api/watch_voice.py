@@ -88,3 +88,28 @@ def related_run(session_id, origin):
                 return {"run_id": current, "state": "pending"}
             current = step["next_run"]
     return {"run_id": current, "state": "unknown"}
+
+
+def task_rows(todos, calls):
+    """Project a redacted plan, or the live operations of this stream, for a small screen."""
+    rows = []
+    states = {"pending": "queued", "in_progress": "running", "completed": "completed",
+              "cancelled": "cancelled", "queued": "queued", "running": "running", "failed": "failed"}
+    for item in (todos or [])[:80]:
+        if isinstance(item, dict) and isinstance(item.get("content"), str) and item.get("status") in states:
+            rows.append({"label": item["content"][:120], "state": states[item["status"]]})
+    if rows:
+        return rows
+    for call in list(calls or [])[-8:]:
+        name = call.get("name")
+        if name == "subagent_progress":
+            args = call.get("args") or {}
+            label = str(args.get("task") or "Deeltaak")[:120]
+            state = states.get(args.get("status"), "queued")
+        elif re.fullmatch(r"[a-zA-Z0-9_.:-]{1,96}", str(name or "")):
+            label = name
+            state = "failed" if call.get("is_error") else "completed" if call.get("done") else "running"
+        else:
+            continue
+        rows.append({"label": label, "state": state})
+    return rows

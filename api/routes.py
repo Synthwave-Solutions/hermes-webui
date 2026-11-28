@@ -13603,14 +13603,24 @@ def handle_get(handler, parsed) -> bool:
             return bad(handler, "Missing session_id")
         try:
             from api.session_ops import session_status
-            _clear_stale_stream_state(get_session(sid, metadata_only=True))
+            meta = get_session(sid, metadata_only=True)
+            if not _session_visible_to_request(meta, handler):
+                return bad(handler, "Session not found", 404)
+            _clear_stale_stream_state(meta)
             snapshot = session_status(sid)
             watch_run = parse_qs(parsed.query).get("watch_run", [""])[0]
             if watch_run:
                 if not is_safe_session_id(watch_run):
                     return bad(handler, "Invalid run ID", 400)
-                from api.watch_voice import related_run
-                snapshot["watch_run"] = related_run(sid, watch_run)
+                from api.watch_voice import related_run, task_rows
+                from api import config as watch_config
+                chain = related_run(sid, watch_run)
+                snapshot["watch_run"] = chain
+                live = snapshot.get("active_stream_id")
+                if live and live == chain["run_id"]:
+                    with watch_config.STREAMS_LOCK:
+                        snapshot["watch_tasks"] = task_rows(
+                            getattr(watch_config.STREAMS.get(live), "watch_todos", []), watch_config.STREAM_LIVE_TOOL_CALLS.get(live))
             return j(handler, snapshot)
         except KeyError:
             return bad(handler, "Session not found", 404)
@@ -13698,6 +13708,9 @@ def handle_get(handler, parsed) -> bool:
             from api.ownership import request_owner_scope
 
             owner_scope = request_owner_scope(handler)
+            if _query_flag(parsed, "personal") and owner_scope == "all":
+                from api.ownership import request_owner_email as personal_owner
+                owner_scope = personal_owner(handler) or owner_scope
             # /api/sessions is the default sidebar contract, so keep the route-owned
             # visible-row filter in the shared cache builder for both cache hits and misses.
             key = _session_list_cache_key(
@@ -13766,9 +13779,13 @@ def handle_get(handler, parsed) -> bool:
         from api.user_avatars import handle_people_avatar
         return handle_people_avatar(handler, parse_qs(parsed.query))
 
+    if parsed.path == "/api/me/watch-push":
+        from api import watch_push
+        return watch_push.handle(handler)
+
     if parsed.path == "/api/me/findings":
         from api.personal_findings import handle
-        return handle(handler)
+        return handle(handler, watch=parse_qs(parsed.query).get("surface") == ["watch"])
 
     if parsed.path == "/api/me/sidebar-organization":
         from api.sidebar_organization import handle
@@ -16306,6 +16323,10 @@ def handle_post(handler, parsed) -> bool:
         _cron_policy = _cron_request_policy_path()
         with _cron_policy_file_pin(_cron_policy):
             return _handle_cron_assign(handler, body)
+
+    if parsed.path == "/api/me/watch-push":
+        from api import watch_push
+        return watch_push.handle(handler, body)
 
     # Set or clear the viewer's own mute for one job (plan 3.1).
     if parsed.path == "/api/crons/notifications":

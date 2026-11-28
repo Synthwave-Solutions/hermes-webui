@@ -7411,6 +7411,9 @@ def _run_agent_streaming(
             return
         if event in ('done', 'cancel', 'error', 'apperror'):
             _bot_turn_terminal[0] = event
+        if event == 'todo_state':
+            # This redacted snapshot lives exactly as long as its stream channel.
+            q.watch_todos = data.get('todos', [])
         event_id = None
         if run_journal is not None:
             try:

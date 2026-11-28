@@ -11,13 +11,13 @@ from api.project_collaboration import session_access_checker
 HOME_LIMIT = 12
 
 
-def _results(session, link):
+def _results(session, link, watch=False):
     seen = set()
     for message in reversed(session.messages):
         if not isinstance(message, dict) or message.get("role") != "assistant":
             continue
         run = message.get("cron_delivery")
-        if not isinstance(run, dict) or run.get("job_id") != link["job_id"] or run.get("status") != "ok":
+        if not isinstance(run, dict) or run.get("job_id") != link["job_id"] or (not watch and run.get("status") != "ok"):
             continue
         if run.get("profile") and cron_bots.normalize_profile(run["profile"]) != link["profile"]:
             continue
@@ -31,23 +31,28 @@ def _results(session, link):
             continue
         header, separator, body = text.replace("\r\n", "\n").partition("\n\n")
         if not separator or not header.startswith(delivery.RESULT_HEADING):
-            continue
+            if not watch:
+                continue
+            body = text
         body = delivery.scout_report_body(body)
         if not body or delivery._is_silent_response(body):
             continue
         seen.add(at)
-        yield {"session_id": session.session_id, "profile": link["profile"],
+        row = {"session_id": session.session_id, "profile": link["profile"],
                "run_at": run["run_at"], "at": at.timestamp(), "body": body}
+        if watch:
+            row["kind"] = link.get("kind") or "task"
+        yield row
 
 
-def _personal_results(email, allowed_profile):
+def _personal_results(email, allowed_profile, watch=False):
     project_access = session_access_checker(email)
 
     def eligible(session, key, sid):
         if session is None or session.session_id != sid or str(session.owner_email or "").strip().lower() != email or session.archived:
             return None
         link = cron_bots.normalize_job_link(session.cron_job)
-        if not link or link.get("kind") != "scout" or link["profile"] != cron_bots.normalize_profile(session.profile):
+        if not link or (not watch and link.get("kind") != "scout") or link["profile"] != cron_bots.normalize_profile(session.profile):
             return None
         if cron_bots._chat_key(link["job_id"], link["profile"]) != key or project_access(session) is False:
             return None
@@ -68,10 +73,10 @@ def _personal_results(email, allowed_profile):
             session = get_session_for_scan(sid)
             link = eligible(session, key, sid)
             if link:
-                yield from _results(session, link)
+                yield from _results(session, link, watch)
 
 
-def handle(handler):
+def handle(handler, *, watch=False):
     from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
 
     email = str(request_owner_email(handler) or "").strip().lower()
@@ -87,7 +92,7 @@ def handle(handler):
         return allowed[profile]
 
     try:
-        rows = nlargest(HOME_LIMIT, _personal_results(email, allowed_profile),
+        rows = nlargest(30 if watch else HOME_LIMIT, _personal_results(email, allowed_profile, watch),
                         key=lambda row: (row["at"], row["session_id"]))
         redact = bool(load_settings().get("api_redact_enabled", True))
         labels = {}
