@@ -8206,7 +8206,7 @@ function _botOrgTree(list){
 // collapsed strip of their own; bots without a place are listed apart.
 function _botOrgChip(p, depth, inherited){
   const chip=document.createElement('button');chip.type='button';chip.className='bot-org-chip';
-  chip.dataset.name=p.name;chip.dataset.depth=String(depth||0);
+  chip.dataset.name=p.name;chip.dataset.reportBot=p.is_default?'default':p.name;chip.dataset.depth=String(depth||0);
   if(_currentProfileDetail&&_currentProfileDetail.name===p.name)chip.classList.add('active');
   const meta=[(p.bot&&p.bot.role)||'',(p.bot&&p.bot.category)||''].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' \u00b7 ');
   // Below a column head the shared category is noise: only a different one shows.
@@ -8282,6 +8282,7 @@ async function openBotOrgChart(){
   _currentProfileDetail=null;
   _setProfileHeaderButtons('help');
   _closeMobileSidebarAfterPanelSelection();
+  window.SPOrgUpdates?.mount(scroll.parentElement, scroll);
   back.focus({preventScroll:true});
 }
 async function saveBotAppearance(){

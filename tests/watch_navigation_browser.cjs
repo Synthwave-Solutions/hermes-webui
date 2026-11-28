@@ -17,6 +17,8 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     {role:'user',content:'Eerdere vraag'}, {role:'assistant',content:'Eerder antwoord'},
     ...Array.from({length:6},(_,i)=>({role:i%2?'assistant':'user',content:'Regel '+i})),
     {role:'user',content:'Wat staat er op de planning?'}, {role:'assistant',content:'Het weekoverzicht staat klaar.'}];
+  history[3] = {role:'assistant', content:'🗓️ Voorraad is mislukt bij de run: Traceback example',
+    cron_delivery:{job_id:'inventory', job_name:'Voorraad', status:'error'}};
   const reader = 'a'.repeat(64);
   let pending = null, answer = '', follow = 'off', ceiling = null, liveModuleLoads = 0;
   let active = '', partial = '', sent = 0, revision = 1, historyOnly = false;
@@ -156,6 +158,11 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     assert.equal(await page.locator('#chatList a').count(),1);
     await page.locator('#chatList a').first().click();
     await page.getByText('Het weekoverzicht staat klaar.').waitFor();
+    const failedReport = page.locator('#messages .bubble').filter({hasText:'De taak kon niet worden afgerond.'});
+    await failedReport.waitFor();
+    assert.ok(!(await failedReport.innerText()).includes('Traceback'));
+    await failedReport.locator('summary').click();
+    assert.ok((await failedReport.innerText()).includes('Traceback'));
     await page.click('#older');
     await page.getByText('Eerdere vraag').waitFor();
     assert.equal(await page.locator('#messages .bubble').first().locator('small').innerText(), 'Jij');
