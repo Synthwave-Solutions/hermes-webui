@@ -78,7 +78,8 @@ def install(row):
     elif mode in ('js','inline'):
         script=js.replace('const app = script.dataset.app;', 'const app = '+json.dumps(kind)+';')
         start=script.index('  const style = ')
-        end=script.index('\n  function install()',start)
+        marker='document.head.append(style);'
+        end=script.index(marker,start)+len(marker)
         script=script[:start]+"""  const style=document.createElement('style');
   style.textContent="""+json.dumps(css)+""";document.head.append(style);
 """+script[end:]

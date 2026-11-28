@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore watch layouts after application updates
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target

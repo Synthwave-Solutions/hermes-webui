@@ -45,3 +45,12 @@ html[data-sw-watch] #sw-watch-trigger{left:var(--sw-center,50%);top:var(--sw-doc
 html[data-sw-watch="pareltje"],html[data-sw-watch="pareltje"] body{width:100%;max-width:100vw;overflow-x:clip}
 html[data-sw-watch="pareltje"] .landing-page :is(.container,.hero-copy,.start-copy,.closing-points,.header-actions,.start-card,.start-form,.start-copy p,.start-copy h2,.hero-actions,.action-row){min-width:0!important;max-width:100%;flex-wrap:wrap}
 html[data-sw-watch="pareltje"] .landing-page .header-inner{min-height:0;padding-block:8px}
+html[data-sw-watch="studio"] body:has(#projects):has(.center){display:block;height:auto;overflow:auto}
+html[data-sw-watch="studio"] body:has(#projects) header{flex-wrap:wrap;justify-content:center;padding:12px 12vw}
+html[data-sw-watch="studio"] main:has(>aside):has(.center){display:flex;flex-direction:column;align-items:stretch;padding:0 10vw 48px;width:100%;overflow:visible}
+html[data-sw-watch="studio"] main:has(#projects)>aside,html[data-sw-watch="studio"] main:has(#projects)>.center,html[data-sw-watch="studio"] main:has(#projects)>.chat{position:static;width:100%;min-width:0;max-width:100%;flex:auto;overflow:visible}
+html[data-sw-watch="studio"] #projects{max-height:58dvh;overflow:auto}
+html[data-sw-watch="studio"] main:has(#projects) :is(.bar,.right,.chat-head){flex-wrap:wrap;white-space:normal}
+html[data-sw-watch="studio"] main:has(#projects) iframe{width:100%;height:65dvh}
+html[data-sw-watch="documents"] body{max-width:100vw;overflow-x:clip}
+html[data-sw-watch="documents"] :is(.navbar,.navbar-start,.navbar-end){min-width:0;max-width:100%;flex-wrap:wrap}
