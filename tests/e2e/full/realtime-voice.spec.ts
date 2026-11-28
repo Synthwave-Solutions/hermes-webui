@@ -243,6 +243,8 @@ test.describe('voice lifecycle controls',()=>{
   await expect(page.locator('#realtimeVoiceTranscript')).toContainText('blijven typen');
   await page.evaluate(()=>setLocale('nl'));
   await expect(page.locator('#realtimeVoiceStatus')).toHaveText('Luisteren');
+  const wave = page.locator('.realtime-voice-orb .voice-wave i').first();
+  await expect(wave).toHaveCSS('animation-name','voice-listen');
   await expect(page.locator('#realtimeVoiceMic')).toHaveText('Microfoon uit');
   for(const width of [1440,900,390]){
     await page.setViewportSize({width,height:width===390?844:1000});
@@ -255,7 +257,7 @@ test.describe('voice lifecycle controls',()=>{
   await page.evaluate(()=>document.documentElement.classList.remove('dark'));
   await page.screenshot({path:info.outputPath('voice-light.png')});
   await page.emulateMedia({reducedMotion:'reduce'});
-  expect(await page.locator('.realtime-voice-orb').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+  await expect(wave).toHaveCSS('animation-name','none');
   await page.setViewportSize({width:390,height:500});
   await expect(page.locator('#realtimeVoiceEnd')).toBeInViewport();
   await toggle.focus();await page.keyboard.press('Escape');
@@ -279,6 +281,7 @@ test.describe('voice lifecycle controls',()=>{
   await page.mouse.up();expect(await enabled()).toBe(false);
   await events(page,callId,[{type:'response.created',response:{id:'buffered'}},{type:'output_audio_buffer.started',response_id:'buffered'},{type:'response.done',response:{id:'buffered',status:'completed',output:[]}}]);
   await expect(page.locator('#realtimeVoiceStatus')).toHaveText('Speaking');
+  await expect(page.locator('.realtime-voice-orb .voice-wave i').first()).toHaveCSS('animation-name','voice-speak');
   await page.locator('#realtimeVoiceInterrupt').click();await expect(page.locator('#realtimeVoiceStatus')).toHaveText('Microphone muted');
   expect((await provider(page,callId)).client_events.slice(-2).map((e:any)=>e.type)).toEqual(['response.cancel','output_audio_buffer.clear']);
   // An empty conversation is intentionally reused by New chat. Persist one

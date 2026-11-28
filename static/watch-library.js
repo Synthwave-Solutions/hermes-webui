@@ -111,14 +111,17 @@ function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
       if (request !== inboxRequest || currentView() !== 'inbox') return;
       const signature = JSON.stringify(findings);
       if (signature === inboxSignature) return;
-      inboxSignature = signature;
       const list = el('inboxList');
+      const previous = inboxSignature === null ? null : new Set(Array.from(list.children, item => item.dataset.delivery));
+      inboxSignature = signature;
       list.replaceChildren();
       for (const f of findings || []) {
         if (!validId(f.session_id)) continue;
         const type = f.kind === 'task' ? 'Taak' : 'Scout';
         const source = [type, f.bot, date(f.at)].filter(Boolean).join(' · ');
         const item = row(f.body || 'Nieuwe update', source);
+        item.dataset.delivery = f.session_id + '/' + f.at;
+        if (previous && !previous.has(item.dataset.delivery)) item.classList.add('new-finding');
         item.onclick = () => {
           show('finding');
           el('findingBot').textContent = f.bot || type;
@@ -141,7 +144,7 @@ function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
   }
   function pushLabel(value) {
     enabled = value;
-    el('pushToggle').textContent = value ? 'Polsmeldingen uitzetten' : 'Polsmeldingen aanzetten';
+    el('pushToggle').textContent = 'Polsmeldingen';
     el('pushToggle').setAttribute('aria-pressed', String(value));
   }
   async function pushStatus() {
@@ -158,7 +161,7 @@ function bindWatchLibrary({api, show, currentView, sid, reply, home}) {
       if (request !== pushRequest) return;
       pushLabel(!!sub && data.enabled);
       button.hidden = false;
-      hint.textContent = enabled ? 'Polsmeldingen staan aan.' : '';
+      hint.textContent = '';
     } catch { if (request === pushRequest) hint.textContent = 'Polsmeldingen zijn nu niet beschikbaar.'; }
   }
   el('pushToggle').onclick = async () => {
