@@ -27,3 +27,11 @@ completion poller with an isolated API stub. It exercises task isolation,
 keyboard use, save errors, pending writes, late responses, read-only tasks,
 muted pop-ups, and retained unread markers at desktop and mobile widths.
 It does not send real task notifications or run scheduled jobs.
+
+### SynthPulse on a watch
+
+Open the watch view and tap **Meldingen** to read recent reports delivered to your personal scout and scheduled-task chats. Tap a report to read it, then **Open gesprek** to continue in its chat. **Chats** lets you search conversation titles and load earlier messages. **Reageer** opens the voice and typing controls for the selected conversation.
+
+During a watch run, **Aan het werk** shows the agent’s live plan or recent tool operations. Active tasks pulse, finished tasks have a check mark, and reduced-motion devices show static indicators. You can return to the start screen and tap **Volg opdracht** to resume the progress view.
+
+Tap **Polsmeldingen aanzetten** on a device that supports Web Push and allow browser notifications. The watch receives a generic wakeup after an eligible result is saved. The job and viewer popup settings also apply to the watch. Silent runs do not wake it. The inbox remains available in browsers without background notifications. The server keeps device subscriptions and the installation’s private VAPID key under its private state directory. Operators can provide a contact URI in `HERMES_WEBUI_VAPID_SUBJECT`.

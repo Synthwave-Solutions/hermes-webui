@@ -104,3 +104,11 @@ def test_transcript_redaction_applies_to_dashboard(registry):
     registry("sales", messages=[report(4, f"Sample token={synthetic_key}")])
     body = feed.handle(None)[1]["findings"][0]["body"]
     assert "Sample" in body and synthetic_key not in body
+
+
+def test_watch_inbox_includes_owned_task_and_scout_reports(registry):
+    registry("sales")
+    registry("daily", cron_job={"job_id":"daily","profile":"daily"})
+    registry("other", owner="other@example.test")
+    rows = feed.handle(None, watch=True)[1]["findings"]
+    assert {(row["kind"], row["profile"]) for row in rows} == {("scout", "sales"), ("task", "daily")}
