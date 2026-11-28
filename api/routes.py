@@ -12549,7 +12549,8 @@ def handle_get(handler, parsed) -> bool:
             from api.watch_voice import watch_base, watch_page
             if watch_page(parsed.path, parse_qs(parsed.query), handler.headers.get("User-Agent", "")):
                 watch = _INDEX_HTML_PATH.with_name("watch.html").read_text(encoding="utf-8")
-                watch = watch.replace("__WATCH_BASE__", watch_base(parsed.path))
+                from api.watch_center import reader_key
+                watch = watch.replace("__WATCH_READER__", reader_key(handler)).replace("__WATCH_BASE__", watch_base(parsed.path))
                 return t(handler, watch.replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token)),
                          content_type="text/html; charset=utf-8",
                          extra_headers={"Vary": "User-Agent", "X-SynthPulse-Surface": "watch"})
@@ -13782,6 +13783,18 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/people/avatar":
         from api.user_avatars import handle_people_avatar
         return handle_people_avatar(handler, parse_qs(parsed.query))
+
+    if parsed.path == "/api/me/watch-apk":
+        from api.watch_center import apk
+        return apk(handler)
+
+    if parsed.path == "/watch-count":
+        from api.watch_center import badge
+        return badge(handler)
+
+    if parsed.path == "/api/me/watch-center":
+        from api.watch_center import handle
+        return handle(handler, parse_qs(parsed.query))
 
     if parsed.path == "/api/me/watch-push":
         from api import watch_push
@@ -16328,6 +16341,10 @@ def handle_post(handler, parsed) -> bool:
         with _cron_policy_file_pin(_cron_policy):
             return _handle_cron_assign(handler, body)
 
+    if parsed.path == "/api/me/watch-center":
+        from api.watch_center import handle
+        return handle(handler, {}, body)
+
     if parsed.path == "/api/me/watch-push":
         from api import watch_push
         return watch_push.handle(handler, body)
@@ -16493,6 +16510,10 @@ def handle_post(handler, parsed) -> bool:
         return _handle_approval_respond(handler, body)
 
     # ── Clarify (POST) ──
+    if parsed.path == "/api/me/watch-answer":
+        from api.watch_center import answer
+        return answer(handler, body)
+
     if parsed.path == "/api/clarify/respond":
         return _handle_clarify_respond(handler, body)
 

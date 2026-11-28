@@ -157,6 +157,9 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     # Profile photos: anyone who can see the directory may load a photo; the
     # POST only ever targets the caller's own identity (api/user_avatars.py).
     RouteRule("/api/people/avatar",       "sessions:read", match="exact"),
+    RouteRule("/api/me/watch-apk", "sessions:read", match="exact"),
+    RouteRule("/api/me/watch-answer", "", "chat:use", match="exact"),
+    RouteRule("/api/me/watch-center", "sessions:read", "sessions:read", match="exact"),
     RouteRule("/api/me/watch-push", "sessions:read", "sessions:read", match="exact"),
     RouteRule("/api/me/findings", "sessions:read", match="exact"),
     RouteRule("/api/me/sidebar-organization", "sessions:read", "sessions:read", match="exact"),
