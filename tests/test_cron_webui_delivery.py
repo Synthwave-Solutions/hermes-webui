@@ -671,3 +671,12 @@ def test_recent_route_reports_a_muted_webui_run(bridge_env, monkeypatch):
     (completion,) = _payload(handler)["completions"]
     assert completion["delivery_status"] == "muted"
     assert completion["status"] == "ok"
+
+def test_silent_script_metadata_stays_out_of_delivery():
+    header = "# Cron Job: health\n\n**Job ID:** j\n**Run Time:** now\n**Mode:** no_agent (script)\n"
+    for reason in ("empty output", "wakeAgent=false"):
+        status = f"**Status:** silent ({reason})\n"
+        assert cwd.output_is_silent(header + status)
+        assert not cwd.output_is_silent(header + "\n---\n\n" + status)
+        assert not cwd.output_is_silent(header + status + "## Response\n\nIncident found")
+    assert not cwd.output_is_silent(header + "**Status:** script failed\n\nAn error")

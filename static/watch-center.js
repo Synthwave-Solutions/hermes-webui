@@ -74,7 +74,7 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
     if (!['home','brief','attention'].includes(page) || document.hidden) return;
     try {
       const [center, history] = await Promise.all([api('me/watch-center'),
-        page==='attention' ? Promise.resolve(null) : api('sessions?exclude_hidden=1&personal=1')]);
+        page==='attention' ? Promise.resolve(null) : api('sessions?exclude_hidden=1&personal=1&surface=watch')]);
       if (ticket!==refreshId || view()!==page || document.hidden) return;
       waiting=Array.isArray(center.waiting)?center.waiting:[];
       if (page==='attention') {

@@ -13715,9 +13715,13 @@ def handle_get(handler, parsed) -> bool:
             from api.ownership import request_owner_scope
 
             owner_scope = request_owner_scope(handler)
-            if _query_flag(parsed, "personal") and owner_scope == "all":
+            watch_surface = parse_qs(parsed.query).get("surface") == ["watch"]
+            if (watch_surface or _query_flag(parsed, "personal")) and owner_scope == "all":
                 from api.ownership import request_owner_email as personal_owner
-                owner_scope = personal_owner(handler) or owner_scope
+                owner = personal_owner(handler)
+                if watch_surface and not owner:
+                    return j(handler, {"sessions": []}, extra_headers={"Cache-Control": "private, no-store"})
+                owner_scope = owner or owner_scope
             # /api/sessions is the default sidebar contract, so keep the route-owned
             # visible-row filter in the shared cache builder for both cache hits and misses.
             key = _session_list_cache_key(
@@ -13775,6 +13779,14 @@ def handle_get(handler, parsed) -> bool:
                 if _project_rows_key in _safe_project_payload:
                     _safe_project_payload[_project_rows_key] = [row for row in _safe_project_payload[_project_rows_key]
                         if _cached_project_access(row) is not False]
+            if watch_surface:
+                from api.watch_center import conversations
+                try:
+                    rows = conversations(_safe_project_payload.get("sessions") or [],
+                                         redact=bool(settings.get("api_redact_enabled", True)))
+                except (OSError, ValueError):
+                    return bad(handler, "Watch conversations could not be loaded", 503)
+                return j(handler, {"sessions": rows}, pretty=False, extra_headers={"Cache-Control": "private, no-store"})
             return j(handler, _session_list_payload_to_response(_safe_project_payload), pretty=False)
         finally:
             diag.finish()

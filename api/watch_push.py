@@ -115,7 +115,7 @@ def enqueue(session, job, profile, text=""):
         success = str(job.get("last_status") or "ok") == "ok" and not job.get("last_delivery_error")
         flags = cron_notifications.in_app_flags_for(job, success=success, silent=False, viewer=owner)
         # A watch explicitly opted into wrist alerts follows the viewer's popup level.
-        # "All" includes successful scout findings, "quiet" only updates the inbox.
+        # "All" includes successful scout findings, "quiet" produces no wrist alert.
         price = db.execute("SELECT ceiling FROM prices WHERE owner=? AND sid=?", (owner,session.session_id)).fetchone()
         if price:
             from api.watch_center import below_price
