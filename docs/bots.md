@@ -183,6 +183,21 @@ edits use revisions and ask the losing editor to retry rather than overwrite
 another tab's changes. There is no fixed nesting-depth limit; total stored
 sections and assignments are bounded to protect service resources.
 
+## SynthPulse as Chief of Staff
+
+Every signed-in account uses the built-in SynthPulse bot as its Chief of Staff in a
+SynthPulse chat. Specialist selection uses the current sender’s access and the
+bot directory. People can still open a specialist directly. SynthPulse clarifies
+requests, splits work and reports results. Its chat agent has only the named
+delegation tool when that capability is enabled. Independent assignments run
+in private specialist conversations after the coordinating turn finishes.
+SynthPulse receives the available reports together, including any unfinished
+assignments, and can then assign dependent work.
+
+The Teamwork panel under the chat shows the assigning and receiving bots, the
+task, its status and a link to the specialist conversation. It also shows nested
+assignments in child conversations the current viewer can access.
+
 ## Background specialists and group requests
 
 Every authenticated bot turn can discover the user's accessible bots through
@@ -212,8 +227,7 @@ lists specialists and handoff jobs of the conversation (`GET
 is done.
 
 Both source and target access are rechecked before dispatch and return. Target
-restrictions and the originating permission ceiling remain enforced. One task can
-be queued per turn and chains are bounded to four handoffs. Cancellation of the
+restrictions and the originating permission ceiling remain enforced. SynthPulse can queue up to four independent specialists per turn. Each other bot can queue one, and chains are bounded to four handoffs. Cancellation of the
 originating turn cancels its pending task. An explicit busy response is retried;
 ambiguous starts and work interrupted by restart are reported, never silently
 replayed. Nested specialists must finish before an outer result is returned.

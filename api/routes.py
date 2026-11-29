@@ -13658,8 +13658,13 @@ def handle_get(handler, parsed) -> bool:
             except Exception:
                 logger.debug("subagent thread restore failed for %s", sid, exc_info=True)
                 workers = []
-        from api.bot_specialists import snapshot as specialist_snapshot
-        workers = workers + specialist_snapshot(sid)
+        from api.bot_specialists import team_snapshot
+        def visible_child(child_id):
+            try:
+                return _session_visible_to_request(get_session(child_id, metadata_only=True), handler)
+            except KeyError:
+                return False
+        workers = workers + team_snapshot(sid, visible_child)
         active = any(w.get("status") in {"queued", "running"} and not w.get("restored") for w in workers)
         return j(handler, {"session_id": sid, "subagents": workers, "active": active, "server_time": time.time()})
 

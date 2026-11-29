@@ -81,17 +81,21 @@ def related_run(session_id, origin):
     with _db() as db:
         while current not in seen and len(seen) < 16:
             seen.add(current)
-            step = db.execute(
+            steps = db.execute(
                 "SELECT state, target_stream AS next_run, 'completed' AS finished FROM jobs WHERE session_id=? AND origin_stream=? "
                 "UNION ALL SELECT state, result_stream AS next_run, 'delivered' AS finished FROM specialists WHERE session_id=? AND origin_stream=?",
-                (session_id, current, session_id, current)).fetchone()
-            if step is None:
+                (session_id, current, session_id, current)).fetchall()
+            if not steps:
                 return {"run_id": current, "state": "settled"}
-            if step["state"] in {"failed", "interrupted", "cancelled", "report_failed"}:
-                return {"run_id": current, "state": "failed"}
-            if step["state"] != step["finished"] or not step["next_run"]:
+            failures = {"failed", "notified", "interrupted", "cancelled", "report_failed"}
+            successful = [step for step in steps if step["state"] == step["finished"] and step["next_run"]]
+            if any(step["state"] not in failures and step["state"] != step["finished"] for step in steps):
                 return {"run_id": current, "state": "pending"}
-            current = step["next_run"]
+            if not successful and any(step["state"] in failures for step in steps):
+                return {"run_id": current, "state": "failed"}
+            if not successful:
+                return {"run_id": current, "state": "pending"}
+            current = successful[0]["next_run"]
     return {"run_id": current, "state": "unknown"}
 
 

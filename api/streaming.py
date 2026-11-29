@@ -8525,6 +8525,12 @@ def _run_agent_streaming(
             if _AIAgent is None:
                 raise ImportError(_aiagent_import_error_detail())
 
+            from api.profiles import _is_root_profile
+            _coordinator = _bot_delegation_token is not None and _is_root_profile(
+                execution_profile or getattr(s, 'profile', None) or 'default')
+            if _coordinator:
+                _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
+
             # Initialize SessionDB so session_search works in WebUI sessions
             _state_db_path = (Path(_profile_home) / "state.db") if _profile_home else None
             _session_db = None  # Open only after resolving cached-agent ownership.
@@ -8614,7 +8620,10 @@ def _run_agent_streaming(
                     # (Opus pre-release advisor finding for v0.50.257.)
                     _override = getattr(_session_meta, 'enabled_toolsets', None) if _session_meta else None
                     if _override:
-                        _toolsets = _override
+                        if getattr(_session_meta, 'source_tag', None) == 'subagent':
+                            _toolsets = [ts for ts in _toolsets if ts in _override]
+                        else:
+                            _toolsets = _override
             except Exception as _ts_err:
                 print(f"[webui] WARNING: failed to read per-session toolsets for {session_id}: {_ts_err}", flush=True)
 
@@ -8623,7 +8632,12 @@ def _run_agent_streaming(
             # intersection, so a mode can only ever remove toolsets from this
             # turn, never add one the user was not already entitled to, and it
             # can never re-widen a session that pinned a narrow custom list.
-            _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
+            # The chief has only the routing tool in either chat mode. Its
+            # specialists inherit the original chat mode for their actual work.
+            if _coordinator:
+                _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
+            else:
+                _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
 
             # Fallback model chain from profile config (e.g. for rate-limit or
             # provider recovery). Match Hermes CLI/gateway semantics:
@@ -8834,7 +8848,7 @@ def _run_agent_streaming(
                 _credential_pool = _rt.get('credential_pool')
                 from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
-                    sorted(disabled_chat_toolsets()),
+                    _coordinator, sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',
@@ -9114,7 +9128,7 @@ def _run_agent_streaming(
                     _cron_job_context = ''
                 if _cron_job_context:
                     agent.ephemeral_system_prompt += '\n\n' + _cron_job_context
-            if watch_mode:
+            if watch_mode or _coordinator:
                 _watch_turn_prompt = agent.ephemeral_system_prompt
             _pending_started_at = getattr(s, 'pending_started_at', None)
             # Normal chat-start sets pending_started_at before spawning this thread;
@@ -9637,7 +9651,7 @@ def _run_agent_streaming(
                             if 'credential_pool' in _agent_params:
                                 _agent_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                             agent = _AIAgent(**_agent_kwargs)
-                            if watch_mode and _watch_turn_prompt:
+                            if _watch_turn_prompt:
                                 agent.ephemeral_system_prompt = _watch_turn_prompt
                             from api.personal_mnemosyne import attach as _attach_personal_memory
                             agent = _attach_personal_memory(agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
@@ -10757,7 +10771,7 @@ def _run_agent_streaming(
                     if 'credential_pool' in _agent_params:
                         _heal_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                     _heal_agent = _AIAgent(**_heal_kwargs)
-                    if watch_mode and _watch_turn_prompt:
+                    if _watch_turn_prompt:
                         _heal_agent.ephemeral_system_prompt = _watch_turn_prompt
                     from api.personal_mnemosyne import attach as _attach_personal_memory
                     _heal_agent = _attach_personal_memory(_heal_agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')

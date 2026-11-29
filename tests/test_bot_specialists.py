@@ -60,7 +60,7 @@ def test_single_bot_discovery_default_background_and_no_membership_change(team):
     first = enqueue()
     assert first['mode'] == 'background'
     assert first['delegation_id'] == enqueue()['delegation_id']
-    assert 'error' in enqueue('research')
+    assert 'error' in enqueue('reviewer', 'A conflicting assignment')
     assert team.session.bot_participants == []
     assert job()['state'] == 'pending'
 
@@ -367,3 +367,102 @@ def test_snapshot_falls_back_to_specialists_when_handoff_store_fails(team, monke
     monkeypatch.setattr(bots, '_db', broken)
     rows = specialists.snapshot(sid)
     assert [row['kind'] for row in rows] == ['specialist']
+
+
+def test_chief_parallel_results_return_together(team, monkeypatch):
+    first = enqueue()
+    second = enqueue('research', 'Find two sources')
+    assert second['status'] == 'queued'
+    assert first['session_id'] != second['session_id']
+    assert enqueue('research', 'Find two sources')['delegation_id'] == second['delegation_id']
+    bots.finish_turn('origin', True)
+    team.session.active_stream_id = None
+    starts = []
+    def start(sid, prompt, **kw):
+        starts.append((sid, prompt, kw))
+        return {'stream_id': 'run-' + sid}
+    monkeypatch.setattr(routes, 'start_session_turn', start)
+    specialists.dispatch()
+    assert {s for s, _, _ in starts} == {first['session_id'], second['session_id']}
+    for child, answer in ((first, 'Reviewed the plan'), (second, 'Found both sources')):
+        sid = child['session_id']
+        team.sessions[sid].messages.append({'role': 'assistant', 'content': answer})
+        bots.finish_turn('run-' + sid, True)
+        specialists.dispatch()
+        if child == first:
+            assert len(starts) == 2
+    assert len(starts) == 3
+    sid, prompt, kw = starts[-1]
+    assert sid == team.session.session_id
+    assert 'Reviewed the plan' in prompt and 'Found both sources' in prompt
+    bots.finish_turn('run-' + sid, True, kw['continuation_ref'], team.session)
+    specialists.dispatch()
+    assert {row['status'] for row in specialists.snapshot(sid)} == {'completed'}
+    assert len(starts) == 3
+
+
+def test_parallel_partial_failure_and_restricted_nested_visibility(team, monkeypatch):
+    first = enqueue(); second = enqueue('research', 'Find sources')
+    assert specialists.pending_count(team.session.session_id) == 2
+    bots.finish_turn('origin', True)
+    team.session.active_stream_id = None
+    calls = []
+    def start(sid, prompt, **kw):
+        calls.append((sid, prompt))
+        return {'stream_id': 'run-' + sid}
+    monkeypatch.setattr(routes, 'start_session_turn', start)
+    specialists.dispatch()
+    child = team.sessions[second['session_id']]
+    _insert_handoff('nested', 'completed', time.time(), session_id=child.session_id)
+    assert len(specialists.team_snapshot(team.session.session_id, lambda sid: False)) == 2
+    assert len(specialists.team_snapshot(team.session.session_id, lambda sid: sid == child.session_id)) == 3
+    bots.finish_turn('run-' + first['session_id'], False)
+    child.messages.append({'role': 'assistant', 'content': 'Two sources found.'})
+    bots.finish_turn('run-' + child.session_id, True)
+    specialists.dispatch()
+    assert calls[-1][0] == team.session.session_id
+    assert 'Two sources found.' in calls[-1][1] and '1 assignment(s)' in calls[-1][1]
+    bots.finish_turn('run-' + team.session.session_id, True)
+    assert specialists.pending_count(team.session.session_id) == 0
+
+
+def test_chief_limits_and_cancellation_survive_legacy_schema(team):
+    from dataclasses import replace
+    with bots._db() as db:
+        db.execute(specialists._SCHEMA.replace('origin_stream TEXT NOT NULL', 'origin_stream TEXT UNIQUE NOT NULL')
+                   .replace(',\n    UNIQUE(origin_stream, target_bot)', ''))
+        old = tuple('old' if i not in (8,16,17) else 1 for i in range(18))
+        db.execute('INSERT INTO specialists VALUES ('+','.join(['?']*18)+')', old)
+    chief = bots._TURN.get()
+    for n in range(4):
+        specialists.enqueue(chief, 'bot'+str(n), 'Check one item', 'ceiling')
+    with pytest.raises(ValueError, match='at most 4'):
+        specialists.enqueue(chief, 'fifth', 'Check one item', 'ceiling')
+    bots.finish_turn(chief.stream_id, False)
+    with specialists._db() as db:
+        assert tuple(db.execute("SELECT * FROM specialists WHERE id='old'").fetchone()) == old
+        assert db.execute("SELECT count(*) FROM specialists WHERE state='cancelled'").fetchone()[0] == 4
+    leaf = replace(chief, stream_id='leaf', profile='reviewer')
+    specialists.enqueue(leaf, 'research', 'Review', 'ceiling')
+    with pytest.raises(ValueError, match='at most 1'):
+        specialists.enqueue(leaf, 'another', 'Review too', 'ceiling')
+
+
+def test_coordinator_schema_cannot_restore_execution_tools_or_bridge(monkeypatch):
+    import model_tools
+    def schema(name):
+        return {'type': 'function', 'function': {'name': name}}
+    def definitions(**kw):
+        assert kw['skip_tool_search_assembly'] and kw['enabled_toolsets'] == ['delegation']
+        return [schema('delegate_task'), schema('delegate_to_bot')]
+    monkeypatch.setattr(model_tools, 'get_tool_definitions', definitions)
+    agent = bots.coordinator_agent_class(object)()
+    agent.enabled_toolsets = ['delegation']
+    agent.tools = [schema('tool_call'), schema('terminal')]
+    assert agent.valid_tool_names == {'delegate_to_bot'}
+    agent.tools.append(schema('write_file'))
+    agent.valid_tool_names.update({'terminal'})
+    assert [t['function']['name'] for t in agent.tools] == ['delegate_to_bot']
+    agent.enabled_toolsets = []
+    agent.tools = [schema('delegate_to_bot'), schema('tool_call')]
+    assert not agent.valid_tool_names

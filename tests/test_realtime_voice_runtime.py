@@ -201,7 +201,7 @@ def test_bridge_derives_session_context_and_uses_normal_start(monkeypatch):
     assert result["session_id"] == "child"
     assert requests[0] == ("POST", "/api/session/new", parent)
     assert requests[1][1] == "/api/chat/start"
-    assert "delegate_task" in requests[1][2]["message"]
+    assert "named specialists" in requests[1][2]["message"]
     assert "dit gesprek is de werkchat" in requests[1][2]["message"]
     assert requests[1][2]["model"] == "approved-model"
     assert bridge.base == "http://127.0.0.1:9876"

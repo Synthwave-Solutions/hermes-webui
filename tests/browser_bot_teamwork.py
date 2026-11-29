@@ -280,6 +280,8 @@ def main() -> int:
 
 def _drive(page, art, webui_state, errors):
     page.goto("/", wait_until="domcontentloaded")
+    page.wait_for_function("() => typeof switchPanel === 'function'")
+    page.evaluate("() => switchPanel('chat')")
     page.wait_for_selector("#msg", state="visible", timeout=20000)
     page.wait_for_function("() => typeof S !== 'undefined' && S._bootReady !== false && (typeof _loadingSessionId === 'undefined' || !_loadingSessionId)", timeout=30000)
 

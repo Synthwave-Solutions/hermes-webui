@@ -205,7 +205,7 @@ class LoopbackBridge:
         inherit_disabled({"email": self.actor}, self.session_id, sid)
         prompt = request
         if mode == "subagents":
-            prompt = ("The user requested delegated parallel work. Use the available delegate_task tool for "
+            prompt = ("The user requested delegated parallel work. Ask the coordinating bot to assign named specialists to "
                       "independent subtasks when permitted. Do not claim a subagent started unless the tool "
                       "actually confirms it. If unavailable or denied, report that limitation.\n\n" + request)
         prompt += ("\n\nSynthPulse Live: dit gesprek is de werkchat voor deze opdracht. Lever het resultaat hier "
@@ -257,6 +257,9 @@ class LoopbackBridge:
         result = ""
         for message in reversed(session.get("messages") or []):
             if message.get("role") == "assistant" and message.get("content"):
+                if message.get('_error') or message.get('bot_delegation_failure'):
+                    return {"status": "error", "approval": None, "result": "",
+                            "error": "A delegated assignment did not finish; inspect the work chat"}
                 content = message["content"]
                 result = content if isinstance(content, str) else "\n".join(
                     str(part.get("text", "")) for part in content if isinstance(part, dict))

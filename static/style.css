@@ -8452,6 +8452,7 @@ span.sidebar-bot-scout{cursor:default;background:transparent;}
 .sp-subagent-dock-inner{border:1px solid var(--border);border-radius:var(--sp-radius-lg,14px);background:var(--sp-card-bg,var(--surface));box-shadow:var(--sp-shadow-xs,none);overflow:hidden;}
 .sp-subagent-dock-head{display:flex;align-items:center;gap:8px;width:100%;padding:10px 14px;background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;text-align:left;}
 .sp-subagent-dock-head:hover{background:var(--hover-bg);}
+.sp-subagent-lead{display:block;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere;}
 .sp-subagent-dock-title{flex:0 0 auto;}
 .sp-subagent-dock-chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;}
 .sp-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--surface-subtle,rgba(127,127,127,.08));color:var(--muted);border:1px solid var(--border);}
