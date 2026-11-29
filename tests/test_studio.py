@@ -337,3 +337,45 @@ def test_matrix_roadmap_all_options_and_reusable_independent_case(env):
     assert fork["id"] != src["id"] and fork["selected"] == "o1s2" and fork["team"] == src["team"]
     assert studio._load(src["id"])["selected"] == "o1s1"
     assert {r["id"] for r in portfolio.items_for(owner, matrix=True)} == {src["id"], fork["id"]}
+
+
+def test_roadmap_lenses_are_authorized_and_keep_the_same_schedule(env):
+    from api import studio_portfolio as portfolio
+    owner = _view(OWNER, env)
+    team = "finance/debiteuren"
+    shared = studio.update(owner, {"title": "Teamwerk", "scan_scope": "team", "team": team})
+    private = studio.update(owner, {"title": "Privé"})
+    peer = org.ViewScope(email="peer@example.com", scope=org.SCOPE_TEAMS, member_teams={team})
+    mine = portfolio.projection(peer, level="person")
+    assert mine["target"] == peer.email and mine["items"] == []
+    assert "org" not in mine["levels"]
+    assert [r["id"] for r in portfolio.projection(peer, level="team")["items"]] == [shared["id"]]
+    for level, target in [("org", ""), ("team", "other/team"), ("person", OWNER)]:
+        with pytest.raises(PermissionError):
+            portfolio.projection(peer, level=level, target=target)
+    orgwide = portfolio.projection(_view(ADMIN, env), level="org")
+    assert {r["id"] for r in orgwide["items"]} == {shared["id"], private["id"]}
+    assert {r["id"] for r in portfolio.projection(_view(ADMIN, env), level="person", target=OWNER)["items"]} == {shared["id"], private["id"]}
+
+
+def test_matrix_option_can_be_moved_without_moving_source_or_creating_case(env):
+    from api import studio_portfolio as portfolio
+    owner = _view(OWNER, env)
+    src = studio.update(owner, {"title": "Quickscan", "opportunities": [{"title": "Intake", "solutions": [
+        {"id": "o1s1", "title": "Controle", "impact": 5, "effort": 1},
+        {"id": "o1s2", "title": "Concept", "impact": 3, "effort": 2}]}]})
+    alt = next(r for r in portfolio.items_for(owner, matrix=True) if r.get("alternative"))
+    move = {"id": src["id"], "revision": src["updated_at"], "option_schedule": {"id": alt["id"], "start": "2027-02-10"}}
+    with pytest.raises(PermissionError):
+        studio.update(_view(OTHER, env), move)
+    changed = studio.update(owner, move)
+    rows = portfolio.items_for(owner, matrix=True)
+    assert len(studio.list_for(owner)) == 1 and next(r for r in rows if r["id"] == src["id"])["plan"]["auto"]
+    moved = next(r for r in rows if r.get("alternative"))
+    assert (moved["plan"]["start"], moved["plan"]["auto"]) == ("2027-02-08", False)
+    with pytest.raises(ValueError):
+        studio.update(owner, move)
+    fork = studio.fork_matrix(owner, {"from_matrix": src["id"], "solution_id": alt["solution_id"], "revision": changed["updated_at"]})
+    assert fork["roadmap_settings"]["start"] == "2027-02-08"
+    with pytest.raises(ValueError):
+        studio.update(owner, dict(move, revision=changed["updated_at"]))

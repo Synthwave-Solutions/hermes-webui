@@ -125,7 +125,7 @@
     const label = `${it.title}: ${w('s_' + it.status)}, ${w('from')} ${short(day(it.plan.start))} ${w('until')} ${short(new Date(end - DAY))} (${it.plan.weeks} ${w(it.plan.weeks === 1 ? 'week' : 'weeks')})${it.plan.auto ? ', ' + w('proposal').toLowerCase() : ''}`;
     const text = to - from >= 3 ? (it.uc_phase && it.status !== 'live' ? w('p_' + it.uc_phase) : w('s_' + it.status)) : '';
     return `<button type="button" class="rm-bar s-${H(it.status)}${it.plan.auto ? ' auto' : ''}${a < 0 ? ' clip-l' : ''}${b > ax.n ? ' clip-r' : ''}" style="grid-column:${from + 1} / span ${to - from}"
-      data-rm-edit="${H(it.id)}" aria-expanded="${expanded}" aria-label="${H(label)}" title="${H(label)}"><span>${H(text)}</span></button>`;
+      data-rm-edit="${H(it.id)}" ${ax.portfolio && it.editable ? 'data-ucp-move aria-describedby="ucp-move-hint"' : ''} aria-expanded="${expanded}" aria-label="${H(label)}" title="${H(label)}"><span>${H(text)}</span></button>`;
   }
   function editHtml(it){
     const people = new Set([it.made_by, it.owner].filter(Boolean));
@@ -233,9 +233,9 @@
     if (!S()) return;
     try { const sc = await S().load(); if (R.host === host) { R.sc = sc; paint(); } } catch (_e) {}
   }
-  function windowAxis(offset){
-    const now = monday(today()), first = addWeeks(now, offset), n = 12;
+  function windowAxis(offset, n = 12){
+    const now = monday(today()), first = addWeeks(now, offset);
     return {now, first, n, portfolio:true, weeks: Array.from({length:n}, (_, i) => addWeeks(first, i))};
   }
-  window.SPRoadmap = {render, headHtml, barHtml, windowAxis};
+  window.SPRoadmap = {render, headHtml, barHtml, windowAxis, day, iso, short, addWeeks, weeksBetween};
 })();
