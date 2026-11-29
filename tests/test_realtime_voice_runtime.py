@@ -63,6 +63,12 @@ def completed(output, status="completed"):
     return {"type": "response.done", "response": {"status": status, "output": [output]}}
 
 
+def test_voice_accepts_more_than_twenty_different_work_requests(controller):
+    for index in range(25):
+        controller.event(completed(tool(call_id=f"call{index}", request=f"Review proposal {index}", mode="background")))
+    assert len(controller.tasks) == len(controller.bridge.dispatched) == 25
+
+
 def test_completed_function_call_dispatches_once_and_correlates_output(controller):
     event = completed(tool())
     controller.event(event); controller.event(event)
@@ -201,7 +207,8 @@ def test_bridge_derives_session_context_and_uses_normal_start(monkeypatch):
     assert result["session_id"] == "child"
     assert requests[0] == ("POST", "/api/session/new", parent)
     assert requests[1][1] == "/api/chat/start"
-    assert "delegate_task" in requests[1][2]["message"]
+    assert "named specialists" in requests[1][2]["message"]
+    assert "dit gesprek is de werkchat" in requests[1][2]["message"]
     assert requests[1][2]["model"] == "approved-model"
     assert bridge.base == "http://127.0.0.1:9876"
     assert bridge.headers["Origin"] == "https://public.example"
@@ -227,7 +234,7 @@ def test_governance_voice_and_transcriber_models_must_both_be_allowed(monkeypatc
     monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email": "alice"})
     monkeypatch.setattr(enforce, "evaluate_request", lambda *a: SimpleNamespace(allow=True, mode="enforce"))
     monkeypatch.setattr(resource_scope, "access_for", lambda h: object())
-    monkeypatch.setattr(resource_scope, "model_allowed", lambda access, model, provider: model != "gpt-4o-mini-transcribe")
+    monkeypatch.setattr(resource_scope, "model_allowed", lambda access, model, provider: "transcribe" not in model)
     assert not runtime.voice_access(SimpleNamespace())
 
 
@@ -341,3 +348,20 @@ def test_task_completion_uses_durable_run_and_delegation_state(pending, progress
     assert result["status"] == expected
     assert bool(read_results) == (expected == "done")
     if expected != "done": assert result["result"] == ""
+
+
+def test_voice_reports_the_pending_question_in_its_work_chat():
+    bridge = make_bridge()
+    bridge.check = lambda: {}
+    replies = {
+        "/api/session/status": {"agent_running": True, "progress": {"status": "waiting", "reason": "clarify"}},
+        "/api/approval/pending": {"pending": None},
+        "/api/clarify/pending": {"pending": {"question": "Voor welk team?"}},
+    }
+    def lookup(method, path):
+        resource, query = path.split("?")
+        assert method == "GET" and query == "session_id=child"
+        return replies[resource]
+    bridge.request = lookup
+    status = bridge.task_status("child")
+    assert status == {"status": "waiting_input", "approval": None, "result": "Voor welk team?", "error": ""}

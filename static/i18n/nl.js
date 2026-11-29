@@ -76,6 +76,7 @@ window.__registerHermesLocale('nl', {
   "voice_workspace_task_count": "{1} van {0} klaar",
   "voice_workspace_task_starting": "Starten",
   "voice_workspace_task_running": "Bezig",
+  "voice_workspace_task_waiting_input": "Vraag beantwoorden",
   "voice_workspace_task_waiting_approval": "Toestemming nodig",
   "voice_workspace_task_done": "Klaar",
   "voice_workspace_task_error": "Mislukt",

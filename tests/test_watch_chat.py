@@ -29,8 +29,10 @@ def test_realtime_watch_language_and_prompt_are_per_call(monkeypatch):
     monkeypatch.setattr(voice, "_studio_tools", lambda *a: [])
     ordinary = voice.session_config()
     watch = voice.session_config(watch=True)
-    assert watch["audio"]["input"]["transcription"]["language"] == "nl"
-    assert "language" not in ordinary["audio"]["input"]["transcription"]
+    for config in (watch, ordinary):
+        assert config["audio"]["input"]["transcription"]["languages"] == ["nl"]
+        assert "Nederlands uit Nederland" in config["instructions"]
+    assert watch["audio"]["input"]["noise_reduction"] == {"type": "near_field"}
     assert "zelfstandig" in watch["instructions"] and "zelfstandig" not in ordinary["instructions"]
     assert watch["tools"] == ordinary["tools"]
 
@@ -83,3 +85,16 @@ def test_watch_lists_interactive_conversations_by_origin(monkeypatch):
         {"session_id":"child", "source_tag":"subagent", "session_source":"webui"},
     ]
     assert [r["session_id"] for r in watch_center.conversations(rows)] == ["manual","legacy","fork","terminal"]
+
+
+def test_watch_push_only_sends_visible_snapshots_and_ends(monkeypatch):
+    import queue
+    from api import config, watch_voice
+    monkeypatch.setitem(config.STREAM_SESSION_OWNERS, 'test-run', 'chat')
+    monkeypatch.setitem(config.STREAM_PARTIAL_TEXT, 'test-run', '<think>privé</think>Antwoord')
+    events = queue.Queue()
+    events.put(('tool_call', {'arguments': 'internal'}))
+    events.put(('stream_end', {}))
+    assert list(watch_voice.updates('chat', 'test-run', events)) == [
+        ('watch_text', {'text': 'Antwoord'}), ('watch_end', {})]
+    assert list(watch_voice.updates('other', 'test-run', events)) == [('watch_end', {})]

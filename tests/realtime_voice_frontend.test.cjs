@@ -122,3 +122,11 @@ test('a transient status failure warns without losing a healthy native conversat
   await v.start('parent');await tick();assert.equal(v.state,'muted');assert.equal(s.tracks[0].stopped,false);
   assert.equal(warnings.length,1);assert.ok(v.pollTimer);
 });
+test('a recovered Watch connection keeps the same call and releases the grace timer on stop',async()=>{
+  const {voice,state}=fixture();await voice.start('parent');
+  const peer=state.peers[0];peer.connectionState='disconnected';peer.onconnectionstatechange();
+  assert.equal(voice.pc,peer);peer.connectionState='connected';peer.onconnectionstatechange();
+  assert.equal(voice.reconnectTimer,null);
+  peer.connectionState='failed';peer.onconnectionstatechange();
+  assert.equal(voice.pc,null);assert.equal(state.errors.length,1);
+});

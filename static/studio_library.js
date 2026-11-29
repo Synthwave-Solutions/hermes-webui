@@ -64,7 +64,7 @@
   const BLOCK = { task: 'Geplande taak', skill: 'Skill', bot: 'Bot', human: 'Mens', connection: 'Koppeling', custom: 'Maatwerk' };
 
   const L = { cat: '', group: (() => { try { return localStorage.getItem('sp-pb-group') || 'category'; } catch (_e) { return 'category'; } })(),
-    runMode: null, body: null, tab: '', teams: [], items: [], team: '', status: '', pbs: [], q: '', pb: null, poll: null, rec: null, removedItem: null,
+    runMode: null, body: null, tab: '', teams: [], items: [], team: '', status: '', pbs: [], processes: [], departments: [], q: '', pb: null, poll: null, rec: null, removedItem: null,
     view: (() => { try { return localStorage.getItem('sp-bl-view') === 'plan' ? 'plan' : 'list'; } catch (_e) { return 'list'; } })() };
   const teamName = k => (L.teams.find(t => t.key === k) || {}).name || '';
   const mediaUrl = (pb, f) => '/api/studio/media?pb=' + encodeURIComponent(pb) + '&f=' + encodeURIComponent(f);
@@ -74,7 +74,11 @@
     bind(body.closest('#mainStudio'));
     if (tab === 'backlog') { await loadBacklog(); paintBacklog(); }
     else if (L.pb) paintPlaybook();
-    else { await loadPlaybooks(); if (L.pb) paintPlaybook(); else paintPlaybooks(); }
+    else { await loadPlaybooks();
+      const linked = window.SPProcesses?.takeBook();
+      if (linked && L.pbs.some(b => b.id === linked && b.status === 'published' && b.visibility === 'org')) await openPlaybook(linked);
+      else if (L.pb) paintPlaybook(); else paintPlaybooks();
+    }
   }
 
   // ── Backlog ────────────────────────────────────────────────────────────────
@@ -125,7 +129,12 @@
   async function saveOrder(ids){ try { await post('/api/studio/backlog/order', { ids }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); }
 
   // ── Playbooks list ─────────────────────────────────────────────────────────
-  async function loadPlaybooks(){ try { L.pbs = (await call('/api/studio/playbooks')).playbooks || []; } catch (e) { toast(errMsg(e)); L.pbs = []; } }
+  async function loadPlaybooks(){
+    try {
+      const shelf = await call('/api/studio/playbooks');
+      L.pbs = shelf.playbooks || []; L.processes = shelf.processes || []; L.departments = shelf.departments || [];
+    } catch (e) { toast(errMsg(e)); L.pbs = []; L.processes = []; L.departments = []; }
+  }
   function pbCard(p){
     return `<button type="button" class="pb-card" data-pb-open="${H(p.id)}">
           <span class="pb-cover">${p.cover ? `<img src="${H(mediaUrl(p.id, p.cover))}" alt="" loading="lazy">` : '<span class="pb-cover-icon" aria-hidden="true">📘</span>'}</span>
@@ -134,6 +143,10 @@
         </button>`;
   }
   function paintPlaybooks(){
+    if (window.SPProcesses?.active) {
+      L.body.innerHTML = SPProcesses.nav() + SPProcesses.render(L.processes, L.pbs, L.departments);
+      return;
+    }
     const q = L.q.toLowerCase();
     const rows = L.pbs.filter(p => (!L.team || p.team === L.team) && (!L.cat || (p.category || '') === L.cat) && (!q || (p.title + ' ' + (p.summary || '') + ' ' + (p.category || '')).toLowerCase().includes(q)));
     const cats = [...new Set(L.pbs.map(p => p.category).filter(Boolean))].sort();
@@ -144,7 +157,7 @@
     const ordered = [...groups.entries()].sort((a, b) => last(a[0]) - last(b[0]) || a[0].localeCompare(b[0]));
     let open = {}; try { open = JSON.parse(localStorage.getItem('sp-pb-open') || '{}') || {}; } catch (_e) {}
     const grid = list => `<div class="pb-grid">${list.map(pbCard).join('')}</div>`;
-    L.body.innerHTML = `<p class="om-intro">${H(w('pb_intro'))}</p>
+    L.body.innerHTML = (window.SPProcesses?.nav() || '') + `<p class="om-intro">${H(w('pb_intro'))}</p>
       <div class="bl-filters"><input class="om-select pb-search" type="search" data-pb-q value="${H(L.q)}" placeholder="${H(w('search'))}" aria-label="${H(w('search'))}">
         <select class="om-select" data-pb-team><option value="">${H(w('all_teams'))}</option>${L.teams.map(t => `<option value="${H(t.key)}" ${L.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select>
         ${cats.length ? `<select class="om-select" data-pb-cat><option value="">${H(w('all_categories'))}</option>${cats.map(c => `<option value="${H(c)}" ${L.cat === c ? 'selected' : ''}>${H(c)}</option>`).join('')}</select>` : ''}
@@ -158,9 +171,9 @@
 
   // ── One playbook ───────────────────────────────────────────────────────────
   async function openPlaybook(id){
-    try { L.pb = await call('/api/studio/playbook?id=' + encodeURIComponent(id)); } catch (e) { toast(errMsg(e)); return; }
-    if (window.SPStudio && L.tab !== 'playbooks') { window.SPStudio.setTab('playbooks'); return; }
-    paintPlaybook();
+    try { L.pb = await call('/api/studio/playbook?id=' + encodeURIComponent(id)); } catch (e) { toast(errMsg(e)); return false; }
+    if (window.SPStudio && L.tab !== 'playbooks') { window.SPStudio.setTab('playbooks'); return true; }
+    paintPlaybook(); return true;
   }
   function mediaHtml(m, i, j, editable){
     const url = mediaUrl(L.pb.id, m.file);
@@ -195,19 +208,21 @@
   function paintPlaybook(){
     if (L.runMode) { paintRun(); return; }
     const pb = L.pb; const ed = !!pb.editable;
+    const processNav = window.SPProcesses?.membership(L.processes, L.pbs, pb.id) || '';
+    const backLabel = window.SPProcesses?.active ? SPProcesses.backLabel(L.departments) : w('back');
     const links = pb.links || {};
     const linkHtml = ['bots', 'tasks', 'skills'].filter(k => (links[k] || []).length).map(k => `<span class="om-small"><strong>${H(w(k))}:</strong> ${H(links[k].join(', '))}</span>`).join(' · ');
     if (!ed) {
-      L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(w('back'))}</button>${statsLine(pb)}<button type="button" class="sm-btn primary" data-pb-run style="margin-left:auto">▶ ${H(w('run'))}</button></div>
-        <article class="pb-read"><h2>${H(pb.title)}</h2><p class="om-intro">${H(pb.summary || '')}</p>${pb.trigger ? `<p class="om-small"><strong>${H(w('trigger'))}</strong> ${H(pb.trigger)}</p>` : ''}${linkHtml ? `<p>${linkHtml}</p>` : ''}
+      L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(backLabel)}</button>${statsLine(pb)}<button type="button" class="sm-btn primary" data-pb-run style="margin-left:auto">▶ ${H(w('run'))}</button></div>
+        ${processNav}<article class="pb-read"><h2>${H(pb.title)}</h2><p class="om-intro">${H(pb.summary || '')}</p>${pb.trigger ? `<p class="om-small"><strong>${H(w('trigger'))}</strong> ${H(pb.trigger)}</p>` : ''}${linkHtml ? `<p>${linkHtml}</p>` : ''}
         <ol class="pb-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step"><div class="pb-step-head"><span class="st-num">${i + 1}</span><strong>${H(s.title)}</strong>${s.actor ? `<span class="om-badge">${H(s.actor)}</span>` : ''}</div><div class="pb-text">${H(s.text)}</div>${promptBox(s, i)}<div class="pb-media-row">${(s.media || []).map((m, j) => mediaHtml(m, i, j, false)).join('')}</div></li>`).join('')}</ol></article>`;
       return;
     }
-    L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(w('back'))}</button>
+    L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(backLabel)}</button>
         <span class="om-badge ${pb.status === 'published' ? 'ok' : ''}">${H(w(pb.status === 'published' ? 'published' : 'draft'))}</span>
         ${statsLine(pb)}<span style="margin-left:auto"></span><button type="button" class="sm-btn" data-pb-run>▶ ${H(w('run'))}</button>${pb.removable === false ? '' : `<button type="button" class="sm-btn danger" data-pb-delete>${H(w('delete_pb'))}</button>`}
         <button type="button" class="sm-btn" data-pb-publish>${H(w(pb.status === 'published' ? 'unpublish' : 'publish'))}</button><button type="button" class="sm-btn primary" data-pb-save>${H(w('save'))}</button></div>
-      <div class="om-value-form pb-meta">
+      ${processNav}<div class="om-value-form pb-meta">
         <label class="om-field wide">${H(w('title'))}<input data-pb-f="title" value="${H(pb.title)}"></label>
         <label class="om-field wide">${H(w('summary'))}<textarea data-pb-f="summary" rows="2">${H(pb.summary || '')}</textarea></label>
         <label class="om-field wide">${H(w('trigger'))}<input data-pb-f="trigger" value="${H(pb.trigger || '')}"></label>
@@ -296,6 +311,7 @@
     });
     root.addEventListener('change', async ev => {
       const el = ev.target;
+      if (el.hasAttribute('data-pf-department')) { SPProcesses.filter(el.value); paintPlaybooks(); return; }
       if (el.hasAttribute('data-bl-filter-team')) { L.team = el.value; paintBacklog(); return; }
       if (el.hasAttribute('data-bl-filter-status')) { L.status = el.value; paintBacklog(); return; }
       if (el.hasAttribute('data-pb-team')) { L.team = el.value; paintPlaybooks(); return; }
@@ -310,10 +326,17 @@
       let open = {}; try { open = JSON.parse(localStorage.getItem('sp-pb-open') || '{}') || {}; } catch (_e) {}
       open[d.dataset.pbGopen] = d.open; try { localStorage.setItem('sp-pb-open', JSON.stringify(open)); } catch (_e) {}
     }, true);
-    root.addEventListener('input', ev => { if (ev.target.hasAttribute('data-pb-q')) { L.q = ev.target.value; const pos = ev.target.selectionStart; paintPlaybooks(); const q = L.body.querySelector('[data-pb-q]'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } });
+    root.addEventListener('input', ev => { window.SPProcesses?.input(ev.target); if (ev.target.hasAttribute('data-pb-q')) { L.q = ev.target.value; const pos = ev.target.selectionStart; paintPlaybooks(); const q = L.body.querySelector('[data-pb-q]'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } });
     root.addEventListener('click', async ev => {
-      const b = ev.target.closest('button');
+      const b = ev.target.closest('button, a[data-flow]');
       if (!b || !L.body || !L.body.contains(b)) return;
+      if (b.hasAttribute('data-flow')) {
+        if (b.tagName === 'A') { if(ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); }
+        await SPProcesses.click(b, { maps: L.processes, books: L.pbs, body: L.body,
+          paint: () => { L.pb = null; paintPlaybooks(); }, open: openPlaybook, toast,
+          save: value => post('/api/studio/process', value), reload: loadPlaybooks });
+        return;
+      }
       const li = b.closest('[data-bl]');
       if (b.dataset.blView) { L.view = b.dataset.blView; try { localStorage.setItem('sp-bl-view', L.view); } catch (_e) {} paintBacklog(); const again = L.body.querySelector(`[data-bl-view="${L.view}"]`); if (again) again.focus(); return; }
       if (b.dataset.pbGroup) { L.group = b.dataset.pbGroup; try { localStorage.setItem('sp-pb-group', L.group); } catch (_e) {} paintPlaybooks(); return; }
@@ -341,7 +364,7 @@
       if (b.hasAttribute('data-bl-agent') && li) { b.disabled = true; try { await post('/api/studio/autopilot', { id: li.dataset.bl }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); return; }
       if (b.hasAttribute('data-pb-new')) { try { L.pb = await post('/api/studio/playbook', { title: w('new_pb'), team: L.team || '', steps: [{ title: '', actor: '', text: '', prompt: '', media: [] }] }); paintPlaybook(); } catch (e) { toast(errMsg(e)); } return; }
       if (b.dataset.pbOpen) { await openPlaybook(b.dataset.pbOpen); return; }
-      if (b.hasAttribute('data-pb-back')) { if (L.rec) await toggleRecord(); L.runMode = null; L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }
+      if (b.hasAttribute('data-pb-back')) { if(window.SPProcesses?.active) SPProcesses.writeRoute(); if (L.rec) await toggleRecord(); L.runMode = null; L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }
       if (b.hasAttribute('data-pb-save')) { await savePb(); return; }
       if (b.hasAttribute('data-pb-publish')) { await savePb({ status: L.pb.status === 'published' ? 'draft' : 'published' }); return; }
       if (b.hasAttribute('data-pb-delete')) { if (!confirm(w('confirm_delete_pb'))) return; try { await post('/api/studio/playbook/delete', { id: L.pb.id }); } catch (e) { toast(errMsg(e)); return; } L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }
@@ -369,5 +392,5 @@
     });
   }
 
-  window.SPLibrary = { reset: () => { L.pb = null; L.runMode = null; }, render, openPlaybook: async (id) => { L.pb = null; try { L.pb = await call('/api/studio/playbook?id=' + encodeURIComponent(id)); } catch (e) { toast(errMsg(e)); } if (window.SPStudio) window.SPStudio.setTab('playbooks'); } };
+  window.SPLibrary = { showProcessRoute: () => { L.pb=null; L.runMode=null; window.SPStudio.setTab('playbooks'); }, reset: () => { L.pb = null; L.runMode = null; window.SPProcesses?.reset(); }, render, openPlaybook: async (id) => { L.pb = null; try { L.pb = await call('/api/studio/playbook?id=' + encodeURIComponent(id)); } catch (e) { toast(errMsg(e)); } if (window.SPStudio) window.SPStudio.setTab('playbooks'); } };
 })();

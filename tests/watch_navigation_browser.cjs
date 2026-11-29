@@ -22,8 +22,10 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
   const reader = 'a'.repeat(64);
   let pending = null, answer = '', follow = 'off', ceiling = null, liveModuleLoads = 0;
   let active = '', partial = '', sent = 0, revision = 1, historyOnly = false;
-  function startTurn(text) { history.push({role:'user',content:text});active='run-'+(++revision);partial=''; }
-  function finishTurn(text) { history.push({role:'assistant',content:text});active='';partial='';revision++; }
+  const transcripts = new Map([['chat-0', history]]);
+  const submitted = [];
+  function startTurn(text, id='chat-0') { transcripts.get(id).push({role:'user',content:text});active='run-'+(++revision);partial=''; }
+  function finishTurn(text, id='chat-0') { transcripts.get(id).push({role:'assistant',content:text});active='';partial='';revision++; }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://localhost');
     const json = data => {res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
@@ -60,8 +62,15 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
       }
       case 'me/findings': return json({findings});
       case 'me/watch-push': return json({enabled:false,public_key:''});
+      case 'session/new': {
+        const id='fresh-'+transcripts.size;
+        transcripts.set(id,[]);
+        return json({session:{session_id:id}});
+      }
+      case 'transcribe': return json({ok:true,transcript:'Losse dicteertest'});
       case 'session': {
-        assert.equal(u.searchParams.get('session_id'), 'chat-0');
+        const history=transcripts.get(u.searchParams.get('session_id'));
+        assert.ok(history);
         const end = u.searchParams.has('msg_before')?Number(u.searchParams.get('msg_before')):history.length;
         const start = Math.max(0,end-Number(u.searchParams.get('msg_limit')||8));
         return json({session:{title:sessions[0].title, _messages_offset:start,_messages_truncated:start>0,
@@ -71,7 +80,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
         assert.equal(req.headers['x-csrf-token'],'test');
         let raw='';
         req.on('data',part=>raw+=part);
-        req.on('end',()=>{ sent++; startTurn(JSON.parse(raw).message); json({stream_id:active}); });
+        req.on('end',()=>{ const turn=JSON.parse(raw); submitted.push(turn); sent++; startTurn(turn.message,turn.session_id); json({stream_id:active}); });
         return;
       }
       case 'session/status': {
@@ -183,6 +192,7 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.locator('#thread').waitFor();
     await page.locator('#messages').getByText('Maak het overzicht morgen',{exact:true}).waitFor();
     assert.equal(sent,1);
+    assert.equal(submitted[0].session_id,'chat-0','Reageer stays in its chat');
     partial='Je donderdag begint om negen uur met het teamoverleg. Daarna heb je tijd voor de weekplanning.';
     await page.locator('#liveReply:not([hidden])').waitFor();
     await page.locator('#timeline').evaluate(n=>{n.scrollTop=0;});
@@ -250,14 +260,16 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.evaluate(()=>{testRecognition.onstart();testRecognition.onresult({results:[[{transcript:'Rond af'}]]});});
     await page.click('#mic');
     await page.locator('#work:not([hidden]) .task-running').waitFor();
-    finishTurn('Gereed');
+    const homeChat=submitted.at(-1).session_id;
+    assert.notEqual(homeChat,'chat-0','The home microphone starts an independent chat');
+    finishTurn('Gereed',homeChat);
     await page.waitForFunction(()=>window.finishCues===1);
     assert.ok(await page.isVisible('#doneMark'));
     await page.click('#workHome');
     assert.equal(await page.evaluate(()=>window.finishCues),1);
     historyOnly=true;
     await page.goto(base+'/session/chat-0?watch=1&view=chat');
-    await page.locator('#messages').getByText('Gereed',{exact:true}).waitFor();
+    await page.locator('#messages').getByText('Definitief antwoord',{exact:true}).waitFor();
     finishTurn('Nieuwe regel uit geïmporteerde chat');
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('#messages').getByText('Nieuwe regel uit geïmporteerde chat',{exact:true}).waitFor();
@@ -295,13 +307,66 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.goto(base+'/watch?view=inbox');await page.locator('#inboxList button').first().click();
     await page.click('#priceOpen');await page.fill('#priceInput','250');await page.click('#priceSave');assert.equal(ceiling,250);
     await page.click('#backInbox');await page.getByLabel('Meldingsopties',{exact:true}).click();await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
+    // The Home-key bridge can launch from a warm thread, including one with an active run.
+    async function nativeDraft(){
+      await page.evaluate(()=>{
+        const emit=d=>document.dispatchEvent(new CustomEvent('sp-watch-native',{detail:JSON.stringify(d)}));
+        emit({action:'start'});emit({action:'chunk',audio:btoa('1234')});emit({action:'end'});
+      });
+      await page.waitForFunction(()=>document.getElementById('draft').value==='Losse dicteertest');
+    }
+    await page.goto(base+'/session/chat-0?watch=1&view=chat');
+    await page.click('#reply');await page.fill('#draft','Nog niet verstuurd');
+    const beforeNative=transcripts.size;
+    await nativeDraft();
+    assert.equal(transcripts.size,beforeNative,'Recording into a draft does not allocate a chat');
+    await page.click('#send');await page.locator('#thread').waitFor();
+    const firstNative=submitted.at(-1).session_id;
+    assert.notEqual(firstNative,'chat-0');
+    await nativeDraft();await page.click('#send');await page.locator('#thread').waitFor();
+    const secondNative=submitted.at(-1).session_id;
+    assert.notEqual(secondNative,firstNative);
+    assert.equal(transcripts.size,beforeNative+2);
+    assert.ok(await page.evaluate(id=>localStorage.getItem('watch-run:'+id),firstNative),'Earlier run remains resumable');
+    assert.deepEqual(transcripts.get(firstNative).map(m=>m.content),['Losse dicteertest']);
+    finishTurn('Antwoord',secondNative);
+    await page.goto(base+'/session/chat-0?watch=1&view=chat');
+    await page.click('#reply');assert.equal(await page.inputValue('#draft'),'Nog niet verstuurd');
+    await page.route('**/api/voice/realtime/capability',route=>route.fulfill({json:{available:true}}));
+    await page.goto(base+'/watch');
+    await page.waitForFunction(()=>typeof window.SynPulseVoice==='function');
+    await page.evaluate(()=>{
+      window.liveChats=[];
+      SynPulseVoice.prototype.start=async function(id){window.liveChats.push(id);};
+    });
+    for(const n of [1,2]){
+      await page.click('#liveStart');await page.waitForFunction(n=>liveChats.length===n,n);
+      await page.click('#liveEnd');
+    }
+    const liveChats=await page.evaluate(()=>liveChats);
+    assert.equal(new Set([secondNative,...liveChats]).size,3,'Separate Live calls have separate contexts');
+    await page.evaluate(()=>{
+      document.dispatchEvent(new Event('sp-watch-live'));
+      document.dispatchEvent(new Event('sp-watch-live'));
+    });
+    await page.waitForFunction(()=>liveChats.length===3,null,{timeout:2500});
+    assert.equal(await page.locator('#face').getAttribute('data-view'),'live');
+    assert.equal(new Set(await page.evaluate(()=>liveChats)).size,3);
+    await page.evaluate(()=>document.dispatchEvent(new Event('sp-watch-live-end')));
+    await page.locator('#home').waitFor();
+    await page.unroute('**/api/voice/realtime/capability');
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
-    assert.equal(liveModuleLoads,0, 'Ordinary dictation and reading load no live call module');
+    assert.ok(liveModuleLoads>0,'The Live module warms up before a tap');
     await page.evaluate(() => localStorage.clear());
     await page.goto(base+'/watch');
+    await page.waitForFunction(()=>typeof window.SynPulseVoice==='function');
+    const warmed=liveModuleLoads;
+    await page.evaluate(()=>document.dispatchEvent(new Event('sp-watch-live')));
+    await page.waitForFunction(()=>document.querySelector('#feedback').textContent.includes('Live'),null,{timeout:2500});
+    assert.equal(await page.locator('#mic').getAttribute('data-phase'),'idle');
     await page.click('#liveStart');
     await page.locator('#mic[data-phase="opening"]').waitFor();
-    assert.equal(liveModuleLoads,1,'Live loaded on demand and fell back to local speech');
+    assert.equal(liveModuleLoads,warmed,'Live reuses the warm module and falls back to local speech');
     assert.deepEqual(errors,[]);
     console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');
   } finally {

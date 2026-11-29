@@ -24,9 +24,14 @@ class SynPulseVoice {
       const active=()=>this.active(epoch)&&this.pc===pc;
       pc.ontrack=e=>{if(active())this.d.audio(e.streams[0]);};
       pc.onconnectionstatechange=()=>{
-        if(active()&&['failed','closed','disconnected'].includes(pc.connectionState)){
-          const failed=pc.connectionState!=='closed';this.stop();
-          if(failed)this.d.error('Voice connection lost. Your background tasks continue in chat.');
+        if(!active())return;
+        const lost=()=>{if(active()){this.stop();this.d.error('Voice connection lost. Your background tasks continue in chat.');}};
+        if(pc.connectionState==='disconnected'){
+          this.reconnectTimer ??= setTimeout(lost,6000);
+        }else{
+          clearTimeout(this.reconnectTimer);this.reconnectTimer=null;
+          if(pc.connectionState==='failed')lost();
+          else if(pc.connectionState==='closed')this.stop();
         }
       };
       const dc=pc.createDataChannel('oai-events');this.dc=dc;
@@ -80,7 +85,7 @@ class SynPulseVoice {
   }
   applySnapshot(data) {
     for(const entry of Array.isArray(data.transcript)?data.transcript:[])this.transcript(entry.id,entry.role,entry.text);
-    this.tasks=Array.isArray(data.tasks)?data.tasks.slice(-20):[];this.d.tasks?.(this.tasks,this);
+    this.tasks=Array.isArray(data.tasks)?data.tasks:[];this.d.tasks?.(this.tasks,this);
   }
   transcript(id,role,text) {
     if(!id||!['user','assistant'].includes(role)||typeof text!=='string'||!text.trim())return;
@@ -133,6 +138,7 @@ class SynPulseVoice {
     finally {this.pendingApprovals.delete(key);if(this.active(epoch))this.d.tasks?.(this.tasks,this);}
   }
   stop({end=true}={}) {
+    clearTimeout(this.reconnectTimer);this.reconnectTimer=null;
     ++this.epoch;clearTimeout(this.expiry);clearTimeout(this.pollTimer);this.expiry=null;this.pollTimer=null;
     const voiceId=this.voiceId;this.voiceId=null;const pc=this.pc;this.pc=null;
     this.dc?.close();this.dc=null;this.media?.getTracks().forEach(t=>t.stop());this.media=null;
@@ -214,7 +220,7 @@ if(typeof document!=='undefined') (function(){
         const renderKey=JSON.stringify([task,index,controller.pendingApprovals.has(key),controller.resolvedApprovals.has(key)]);
         if(row.dataset.renderKey===renderKey)continue;
         row.dataset.renderKey=renderKey;
-        const state=['starting','running','waiting_approval','done','error'].includes(task.status)?task.status:'unknown';
+        const state=['starting','running','waiting_input','waiting_approval','done','error'].includes(task.status)?task.status:'unknown';
         row.dataset.state=state;title.replaceChildren();body.replaceChildren();
         const number=document.createElement('span');number.className='realtime-voice-step-number';number.textContent=String(index+1);number.setAttribute('aria-hidden','true');
         const name=document.createElement('span');name.className='realtime-voice-task-title';name.textContent=task.title||text('task');

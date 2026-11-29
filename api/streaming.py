@@ -5398,6 +5398,76 @@ def _normalize_fresh_chat_text(text):
     return text.strip(" \t\r\n.!?。！？,，~～")
 
 
+_DUTCH_GREETINGS = {"hallo", "hoi", "hai", "goedemorgen", "goedemiddag", "goedenavond"}
+_ENGLISH_GREETINGS = {"hello", "hello there", "hi", "hi there", "hey"}
+
+
+def _chief_conversation_reply(message, has_history):
+    """Handle literal conversational openers without inferring an assignment."""
+    if not isinstance(message, str):
+        return None
+    text = " ".join(message.casefold().split()).rstrip(".!?")
+    if text in _DUTCH_GREETINGS:
+        return "Hallo! Waar kan ik je mee helpen?"
+    if text in _ENGLISH_GREETINGS:
+        return "Hello! How can I help?"
+    if not has_history:
+        if text in {"ga verder", "doe dit", "doe dat", "pak dit op", "ga door", "doorgaan"}:
+            return "Welke taak wil je dat ik oppak?"
+        if text in {"continue", "go on", "carry on", "do this", "do that", "resume"}:
+            return "Which task would you like me to pick up?"
+    return None
+
+
+def _finish_chief_conversation_reply(session, stream_id, message, reply, sender, profile, lock, cancel, put):
+    """Commit a conversational turn under its normal stream ownership, before loading the agent."""
+    with lock:
+        if not _stream_writeback_is_current(session, stream_id):
+            return True
+        if cancel.is_set():
+            _finalize_cancelled_turn(session)
+            put('cancel', _cancel_event_payload('Cancelled before reply'))
+            return True
+        external = get_state_db_session_messages(session.session_id)
+        display = reconciled_state_db_messages_for_session(session, state_messages=external) or []
+        context = reconciled_state_db_messages_for_session(session, prefer_context=True, state_messages=external) or []
+        previous = _drop_checkpointed_current_user_from_context(context, message)
+        has_history = bool(previous or _drop_checkpointed_current_user_from_context(display, message))
+        if _chief_conversation_reply(message, has_history) is None:
+            return False
+        now = time.time()
+        user = {'role': 'user', 'content': message, 'timestamp': int(session.pending_started_at or now)}
+        assistant = {'role': 'assistant', 'content': reply, 'timestamp': int(now)}
+        # Keep the same display/context split and current user checkpoint rules as a model turn.
+        result = [*previous, user, assistant]
+        session.messages = _merge_display_messages_after_agent_result(display, previous, result, message,
+                                                                      source=session.pending_user_source or 'webui')
+        session.context_messages = result
+        _stamp_group_message_author(session, message, sender)
+        _stamp_group_bot_author(session, message, profile)
+        _advance_truncation_watermark_after_commit(session)
+        if session.title in (None, '', 'Untitled', 'New Chat'):
+            session.title = title_from(session.messages, session.title)
+        session.active_stream_id = None
+        session.pending_user_message = None
+        session.pending_user_source = None
+        session.pending_started_at = None
+        session.pending_attachments = []
+        session.save()
+        try:
+            append_turn_journal_event_for_stream(session.session_id, stream_id, {
+                'event': 'completed', 'created_at': now, 'assistant_message_index': len(session.messages) - 1,
+            })
+        except Exception:
+            logger.debug('Could not journal the saved conversation reply', exc_info=True)
+        done = _redacted_session_payload_with_full_messages(session, tool_calls=session.tool_calls)
+    put('token', {'text': reply})
+    put('done', {'session': done, 'usage': {'input_tokens': session.input_tokens or 0,
+                                            'output_tokens': session.output_tokens or 0}})
+    put('stream_end', {'session_id': session.session_id})
+    return True
+
+
 def _is_casual_fresh_chat_message(msg_text):
     """Return True for short opener messages that should not resume old tasks."""
     text = _normalize_fresh_chat_text(msg_text)
@@ -5421,7 +5491,7 @@ def _is_casual_fresh_chat_message(msg_text):
     )
     if any(term in text for term in continuation_terms):
         return False
-    return text in {
+    return text in _DUTCH_GREETINGS or text in {
         "hi",
         "hello",
         "hey",
@@ -7672,7 +7742,6 @@ def _run_agent_streaming(
         _bot_delegation_token = bot_delegation.bind_turn(
             s, str(execution_profile or getattr(s, 'profile', None) or 'default'),
             stream_id, continuation_ref)
-        bot_delegation.register_tool()
         # Conversation chat mode (Michael Ramirez, 28 Aug 2026), read once per
         # turn from the live session object rather than from the sidecar: a
         # brand-new conversation has no sidecar on disk yet (no write until the
@@ -7717,6 +7786,19 @@ def _run_agent_streaming(
                 _finalize_cancelled_turn(s, ephemeral=ephemeral, message='Task cancelled before start.')
             put('cancel', _cancel_event_payload('Cancelled before start'))
             return
+
+        # A literal greeting needs the authenticated chat binding and its journal only.
+        # Do not construct an agent, discover connectors or contact a provider for it.
+        from api.profiles import _is_root_profile
+        if (_bot_delegation_token is not None and not attachments and not continuation_ref
+                and not goal_related and not moa_config and not ephemeral
+                and (getattr(s, 'pending_user_source', None) or 'webui') in ('webui', 'watch')):
+            reply = _chief_conversation_reply(msg_text, has_history=False)
+            if reply and _is_root_profile(execution_profile or getattr(s, 'profile', None) or 'default'):
+                if _finish_chief_conversation_reply(s, stream_id, msg_text, reply, sender_email,
+                                                   execution_profile, _agent_lock, cancel_event, put):
+                    return
+        bot_delegation.register_tool()
 
         # Resolve profile home for this agent run — use the session's own profile
         # (stamped at new_session() time from the client's S.activeProfile) so that
@@ -8552,6 +8634,12 @@ def _run_agent_streaming(
             if _AIAgent is None:
                 raise ImportError(_aiagent_import_error_detail())
 
+            from api.profiles import _is_root_profile
+            _coordinator = _bot_delegation_token is not None and _is_root_profile(
+                execution_profile or getattr(s, 'profile', None) or 'default')
+            if _coordinator:
+                _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
+
             # Initialize SessionDB so session_search works in WebUI sessions
             _state_db_path = (Path(_profile_home) / "state.db") if _profile_home else None
             _session_db = None  # Open only after resolving cached-agent ownership.
@@ -8641,7 +8729,10 @@ def _run_agent_streaming(
                     # (Opus pre-release advisor finding for v0.50.257.)
                     _override = getattr(_session_meta, 'enabled_toolsets', None) if _session_meta else None
                     if _override:
-                        _toolsets = _override
+                        if getattr(_session_meta, 'source_tag', None) == 'subagent':
+                            _toolsets = [ts for ts in _toolsets if ts in _override]
+                        else:
+                            _toolsets = _override
             except Exception as _ts_err:
                 print(f"[webui] WARNING: failed to read per-session toolsets for {session_id}: {_ts_err}", flush=True)
 
@@ -8650,7 +8741,12 @@ def _run_agent_streaming(
             # intersection, so a mode can only ever remove toolsets from this
             # turn, never add one the user was not already entitled to, and it
             # can never re-widen a session that pinned a narrow custom list.
-            _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
+            # The chief has only the routing tool in either chat mode. Its
+            # specialists inherit the original chat mode for their actual work.
+            if _coordinator:
+                _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
+            else:
+                _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
 
             # The AI routes of a Cloud environment (api/ai_routes_tool.py): one
             # governed tool in its own toolset. It is the only name added here,
@@ -8659,12 +8755,14 @@ def _run_agent_streaming(
             # everybody else, and in normal mode, the toolset is taken out, so
             # a profile that names it grants nothing by itself. The tool checks
             # the same again on every call and asks approval for every change.
-            try:
-                from api import ai_routes_tool
-                _toolsets = ai_routes_tool.toolsets_for(
-                    _toolsets, sender_identity if _chat_mode != 'normal' and isinstance(sender_identity, dict) else None)
-            except Exception:
-                logger.debug("ai routes toolset skipped", exc_info=True)
+            # A coordinating chief keeps only its routing tool.
+            if not _coordinator:
+                try:
+                    from api import ai_routes_tool
+                    _toolsets = ai_routes_tool.toolsets_for(
+                        _toolsets, sender_identity if _chat_mode != 'normal' and isinstance(sender_identity, dict) else None)
+                except Exception:
+                    logger.debug("ai routes toolset skipped", exc_info=True)
 
             # Fallback model chain from profile config (e.g. for rate-limit or
             # provider recovery). Match Hermes CLI/gateway semantics:
@@ -8875,7 +8973,7 @@ def _run_agent_streaming(
                 _credential_pool = _rt.get('credential_pool')
                 from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
-                    sorted(disabled_chat_toolsets()),
+                    _coordinator, sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',
@@ -9160,7 +9258,7 @@ def _run_agent_streaming(
                     _cron_job_context = ''
                 if _cron_job_context:
                     agent.ephemeral_system_prompt += '\n\n' + _cron_job_context
-            if watch_mode:
+            if watch_mode or _coordinator:
                 _watch_turn_prompt = agent.ephemeral_system_prompt
             _pending_started_at = getattr(s, 'pending_started_at', None)
             # Normal chat-start sets pending_started_at before spawning this thread;
@@ -9683,7 +9781,7 @@ def _run_agent_streaming(
                             if 'credential_pool' in _agent_params:
                                 _agent_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                             agent = _AIAgent(**_agent_kwargs)
-                            if watch_mode and _watch_turn_prompt:
+                            if _watch_turn_prompt:
                                 agent.ephemeral_system_prompt = _watch_turn_prompt
                             from api.personal_mnemosyne import attach as _attach_personal_memory
                             agent = _attach_personal_memory(agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
@@ -10803,7 +10901,7 @@ def _run_agent_streaming(
                     if 'credential_pool' in _agent_params:
                         _heal_kwargs['credential_pool'] = _heal_rt.get('credential_pool')
                     _heal_agent = _AIAgent(**_heal_kwargs)
-                    if watch_mode and _watch_turn_prompt:
+                    if _watch_turn_prompt:
                         _heal_agent.ephemeral_system_prompt = _watch_turn_prompt
                     from api.personal_mnemosyne import attach as _attach_personal_memory
                     _heal_agent = _attach_personal_memory(_heal_agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')

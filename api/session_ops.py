@@ -569,7 +569,10 @@ def _delegation_pending_count(session) -> int | None:
         profiles = {getattr(session, 'profile', None) or 'default'}
         profiles.update(getattr(session, 'bot_participants', None) or [])
         homes = [get_hermes_home_for_profile(profile) for profile in profiles]
-        return pending_for_session(session.session_id, homes=homes)
+        from api.bot_specialists import pending_count
+        named = pending_count(session.session_id)
+        engine = pending_for_session(session.session_id, homes=homes)
+        return (named or None) if engine is None else named + engine
     except Exception:
         # Missing engine support or an unreadable ledger is unknown, not idle.
         logger.debug("Could not inspect delegated work for session %s", session.session_id, exc_info=True)
