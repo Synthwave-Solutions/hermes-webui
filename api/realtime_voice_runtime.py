@@ -208,6 +208,10 @@ class LoopbackBridge:
             prompt = ("The user requested delegated parallel work. Use the available delegate_task tool for "
                       "independent subtasks when permitted. Do not claim a subagent started unless the tool "
                       "actually confirms it. If unavailable or denied, report that limitation.\n\n" + request)
+        prompt += ("\n\nSynthPulse Live: dit gesprek is de werkchat voor deze opdracht. Lever het resultaat hier "
+                   "als antwoord op. Een concept of 'zet het in een werkchat' hoort in dit gesprek. "
+                   "Verstuur of publiceer elders uitsluitend als de gebruiker dat uitdrukkelijk heeft gevraagd "
+                   "en de bestemming heeft genoemd. Kies zelf geen kanaal, ontvanger of afzender.")
         try:
             turn = {"session_id": sid, "message": prompt, "model": parent.get("model"),
                     "model_provider": parent.get("model_provider")}
