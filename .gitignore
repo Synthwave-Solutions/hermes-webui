@@ -87,3 +87,5 @@ attachments/
 .screens/
 .i18n-work/
 .analysis/
+!docs/handbook/
+!docs/handbook/**
