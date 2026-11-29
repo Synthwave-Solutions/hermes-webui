@@ -16,9 +16,12 @@ backfilled; legacy bot banks are left untouched because their human ownership is
 unknown. Edits affect subsequent recall, not already generated chat transcripts.
 
 Banks live under the existing hashed authenticated actor's personal_context
-folder. Private chats share one bank across bots and projects. Each shared chat
-gets a separate bank per person: private memories are never recalled into a
-shared chat, nor can one shared chat recall another's bank. Administrators do not
+folder, one set of banks per bot (`api/memory_banks.py`, keys
+`bot-<bot>--private` and `bot-<bot>--<sha256(session id)>`). Private chats with
+the same bot share that bot's private bank across projects; one bot does not
+recall another bot's bank. Each shared chat gets a separate bank per person and
+bot: private memories are never recalled into a shared chat, nor can one shared
+chat recall another's bank. Administrators do not
 inherit another person's bank. The existing session membership and chat:use
 checks protect the API; a client cannot choose its actor or filesystem path.
 

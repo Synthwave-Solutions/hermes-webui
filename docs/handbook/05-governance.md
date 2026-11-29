@@ -7,8 +7,8 @@ engine-side tool and model gates that are activated per chat turn. Requests for 
 into an approvals queue that a human or an automatic reviewer decides.
 
 Related notes: `docs/governance-per-user.md` (access level, access mode, approval mode),
-`docs/governance-port-design.md` (original design of the port; some details such as the
-uncached loader have since changed), `docs/governance-notifications.md`,
+`docs/governance-port-design.md` (original design of the port; the loader has since gained
+an mtime cache, noted there), `docs/governance-notifications.md`,
 `docs/user-isolation-design.md`, `docs/role-navigation.md`, `docs/project-collaboration.md`,
 `docs/workspace-clarity.md`.
 

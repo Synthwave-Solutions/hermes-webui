@@ -8,10 +8,9 @@ Related notes: `docs/personal-context.md`, `docs/personal-mnemosyne.md`,
 `docs/personal-consolidation.md`, `docs/company-memory.md`, `docs/memory-graph.md`,
 `docs/bot-knowledge-files.md`, `docs/interaction-context.md`, `docs/interaction-preferences.md`.
 
-Known drift: `docs/personal-mnemosyne.md` still describes one private bank shared across bots.
-The code (`api/memory_banks.py`) and `docs/personal-consolidation.md` use one bank per bot.
-`docs/company-memory.md` mentions a 180 s extraction timeout while `api/memory_extraction.py`
-uses 90 s.
+The code (`api/memory_banks.py`), `docs/personal-mnemosyne.md` and
+`docs/personal-consolidation.md` use one bank per bot. Model extraction calls
+(`api/memory_extraction.py`, also used by `docs/company-memory.md`) time out after 90 s.
 
 ## 1. Layers
 

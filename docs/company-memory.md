@@ -17,7 +17,7 @@ last scan; active conversations can add further sources.
 
 The worker uses the configured custom provider and default model unless
 COMPANY_MEMORY_PROVIDER / COMPANY_MEMORY_MODEL explicitly override them. Model
-calls have no tools, a 180-second timeout and bounded output. Invalid, interrupted
+calls have no tools, a 90-second timeout and bounded output. Invalid, interrupted
 or failed responses do not checkpoint their sources and retry next pass. Each
 fact requires an exact supporting quote from the supplied input, an allowed
 business category, company scope and confidence of at least 0.9. The extraction

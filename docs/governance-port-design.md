@@ -59,10 +59,10 @@ Vendor the reference loader with exactly one function rewritten and two addition
   _policy_loader: Callable[[], GovernancePolicy] | None = None
   def set_policy_loader(fn) -> None: ...      # tests inject; None resets
   def get_policy() -> GovernancePolicy:        # hook + admin API entry point
-      return (_policy_loader or load_governance_policy)()
+      return (_policy_loader or _get_cached_policy)()
   ```
 
-  Fresh file read per request, mirroring the reference (no mtime cache in v1; the file is small and the Pi handles it).
+  Cached per file version (current code, `_get_cached_policy`): each request does one `stat` of the policy file and reparses only when path, inode, nanosecond mtime or size changed. `save_governance_policy` and `set_policy_loader` clear the cache, so edits still apply on the next request. (The v1 design read the file fresh on every request.)
 
 ### 1.4 `api/governance/resolver.py`
 Vendor verbatim. `resolve_effective_access(policy, subject) -> EffectiveAccess` with semantics preserved byte-for-byte: bootstrap admin gets wildcard grants + role `owner`; user roles/groups union with SSO claim groups (`sso_groups` matching); group roles expand; merge order = role grants (sorted) then group grants (sorted) then direct user grants; `grant_sources` (`bootstrap_admin`, `role:X`, `group:Y`, `user:email`) and `permission_sources` recorded.
@@ -406,7 +406,7 @@ Properties:
 - Runs AFTER `check_auth` (authn) and BEFORE any dispatch, including the extension sidecar proxy, the kanban bridge, the CSRF gate, plugin tab routing, and every SSE stream (headers not yet sent).
 - Never reads the body (`read_body` happens later inside routes.py handlers).
 - `do_OPTIONS` and unauthenticated public paths never reach the hook; non-`/api/` paths pass through inside `evaluate_request` (reason `non_api`).
-- Mode `off` (or missing policy file): `evaluate_request` returns `governance_off` and the hook is a cheap passthrough (one small YAML read per request; acceptable on the Pi, and the injectable loader allows adding an mtime cache later without touching server.py).
+- Mode `off` (or missing policy file): `evaluate_request` returns `governance_off` and the hook is a cheap passthrough (one `stat` of the policy file per request; the YAML is reparsed only when the file changed, via the mtime cache in `api/governance/loader.py`).
 - `report_only`: audit-only, zero behavior change (rollout default).
 - `enforce`: 403 JSON for API calls, friendly HTML for browser navigations, per section 1.8.
 
