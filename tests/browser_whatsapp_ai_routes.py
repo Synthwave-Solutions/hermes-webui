@@ -178,7 +178,7 @@ class FakeModel:
                         result = {}
                     result = result if isinstance(result, dict) else {}
                     if result.get("card"):
-                        reply = "Dit is de route van deze omgeving.\n\n" + result["card"] + "\n\nDe terugval loopt via jullie eigen sleutel."
+                        reply = "Dit is de route van SynthPulse.\n\n" + result["card"] + "\n\nDe terugval loopt via jullie eigen sleutel."
                     elif result.get("link"):
                         reply = "De verbinding is voorbereid. " + result["link"]
                     elif result.get("ok"):
@@ -451,7 +451,7 @@ def main() -> int:
             page.wait_for_function("() => /De terugval loopt via jullie eigen sleutel/.test(document.body.innerText)", timeout=90000)
             overview = json.loads(model.results[-1])
             assert overview["ok"] and overview["card"].startswith("```table") and overview["connections"][0]["label"] == "Eigen Mistral"
-            page.wait_for_function("() => /AI-routes van deze omgeving/.test(document.body.innerText)", timeout=20000)
+            page.wait_for_function("() => /AI-routes van SynthPulse/.test(document.body.innerText)", timeout=20000)
             assert plane.changes() == []
             page.screenshot(path=str(art / "03-ai-routes-card.png"))
             ok("the overview of the AI routes shows as a compact card")

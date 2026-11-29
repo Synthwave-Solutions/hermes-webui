@@ -19,7 +19,7 @@
     recent_chats:'Recente gesprekken', recent_runs:'Laatst uitgevoerde taken', no_chats:'Nog geen recente gesprekken.', no_runs:'Nog geen uitgevoerde taken in deze weergave.',
     projects:'Projecten', chart:'Botorganogram', agenda:'Taakagenda', navigate:'Alle onderdelen',
     title: 'Overzicht', morning: 'Goedemorgen', afternoon: 'Goedemiddag', evening: 'Goedenavond',
-    intro: 'Alles wat van jou is, van je team en van de organisatie op één plek.',
+    intro: 'Alles wat van jou is, van je team en van de organisatie op één plek.', os_line: 'SynthPulse, jullie Agentic OS: hier werk je samen met de Super Agent.',
     l_mine: 'Van mij', l_team: 'Mijn team', l_teams: 'Mijn teams', l_dept: 'Mijn afdeling', l_depts: 'Mijn afdelingen', l_org: 'Organisatie', l_all: 'Alles',
     lens: 'Toon', group: 'Groepeer', g_kind: 'Per soort', g_team: 'Per team', g_person: 'Per persoon',
     k_usecase: 'Use cases', k_task: 'Geplande taken', ks_task: 'Taken', k_bot: 'Bots', k_playbook: 'Playbooks', k_prompt: 'Prompts', k_backlog: 'Backlog',
@@ -35,12 +35,12 @@
     p_discover: 'Ontdekken', p_design: 'Inrichten', p_playbook: 'Bouwplan', p_build: 'Bouwen', p_measure: 'Meten',
     role_consultant: 'Agentic Consultant', role_developer: 'Agentic Developer', role_reader: 'leest mee',
     role_consultant_does: 'brengt de processen in kaart, kiest en prioriteert de use cases, traint en draagt over.', role_developer_does: 'bouwt en onderhoudt de automations in dit platform.',
-    partner_team: 'Team van Synthwave', partner_team_sub: 'Zij werken met jullie aan de use cases in deze omgeving.',
+    partner_team: 'Team van Synthwave', partner_team_sub: 'Zij werken met jullie aan de use cases in SynthPulse.',
     hrs_title: 'Uren deze maand', hrs_package: 'Pakket', hrs_allocated: 'Maanduren', hrs_used: 'Verbruikt', hrs_left: 'Resterend', hrs_unknown: 'Nog niet bekend',
     hrs_basis: 'Basis {a} uur, extra blokken {b} uur', hrs_from_card: 'Uit strippenkaart gebruikt: {h} uur', hrs_uncovered: '{h} uur valt buiten de maanduren en de strippenkaarten.',
     hrs_closed: 'Maand afgesloten', hrs_cards: 'Strippenkaarten', hrs_card: '{l}: {r} van {p} uur over', hrs_card_until: 'geldig tot {d}', hrs_card_expired: 'verlopen op {d}', hrs_card_used: 'opgebruikt', hrs_card_voided: 'vervallen',
     hrs_as_of: 'Bijgewerkt tot', hrs_team: 'Team van Synthwave', hrs_week: 'uur per week', hrs_role: 'Rol', hrs_h: 'uur',
-    hrs_off: 'De uren zijn in deze omgeving nog niet gekoppeld aan de Cloud.', hrs_down: 'De uren zijn nu niet op te halen. Probeer het later opnieuw.',
+    hrs_off: 'De uren zijn in SynthPulse nog niet gekoppeld aan de Cloud.', hrs_down: 'De uren zijn nu niet op te halen. Probeer het later opnieuw.',
     hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_of: '{u} van {a} uur gebruikt', hrs_of_unknown: 'Maanduren {a} uur, verbruik nog niet bekend', hrs_more: 'Details per persoon en team', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
@@ -51,7 +51,7 @@
     recent_chats:'Recent conversations', recent_runs:'Recently run tasks', no_chats:'No recent conversations yet.', no_runs:'No task runs in this view yet.',
     projects:'Projects', chart:'Bot org chart', agenda:'Task calendar', navigate:'All destinations',
     title: 'Overview', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening',
-    intro: 'Everything that is yours, your team\'s and the organisation\'s in one place.',
+    intro: 'Everything that is yours, your team\'s and the organisation\'s in one place.', os_line: 'SynthPulse, your Agentic OS: this is where you work with the Super Agent.',
     l_mine: 'Mine', l_team: 'My team', l_teams: 'My teams', l_dept: 'My department', l_depts: 'My departments', l_org: 'Organisation', l_all: 'Everything',
     lens: 'Show', group: 'Group', g_kind: 'By kind', g_team: 'By team', g_person: 'By person',
     k_usecase: 'Use cases', k_task: 'Scheduled tasks', ks_task: 'Tasks', k_bot: 'Bots', k_playbook: 'Playbooks', k_prompt: 'Prompts', k_backlog: 'Backlog',
@@ -67,12 +67,12 @@
     p_discover: 'Discover', p_design: 'Design', p_playbook: 'Build plan', p_build: 'Build', p_measure: 'Measure',
     role_consultant: 'Agentic Consultant', role_developer: 'Agentic Developer', role_reader: 'read only',
     role_consultant_does: 'maps the processes, chooses and prioritises the use cases, trains and hands over.', role_developer_does: 'builds and maintains the automations in this platform.',
-    partner_team: 'Synthwave team', partner_team_sub: 'They work with you on the use cases in this environment.',
+    partner_team: 'Synthwave team', partner_team_sub: 'They work with you on the use cases in SynthPulse.',
     hrs_title: 'Hours this month', hrs_package: 'Package', hrs_allocated: 'Monthly hours', hrs_used: 'Used', hrs_left: 'Remaining', hrs_unknown: 'Not known yet',
     hrs_basis: 'Base {a} hours, extra blocks {b} hours', hrs_from_card: 'Used from hour card: {h} hours', hrs_uncovered: '{h} hours fall outside the monthly hours and the hour cards.',
     hrs_closed: 'Month closed', hrs_cards: 'Hour cards', hrs_card: '{l}: {r} of {p} hours left', hrs_card_until: 'valid until {d}', hrs_card_expired: 'expired on {d}', hrs_card_used: 'used up', hrs_card_voided: 'withdrawn',
     hrs_as_of: 'Updated until', hrs_team: 'Synthwave team', hrs_week: 'hours per week', hrs_role: 'Role', hrs_h: 'hours',
-    hrs_off: 'The hours are not linked to the Cloud in this environment yet.', hrs_down: 'The hours cannot be fetched right now. Try again later.',
+    hrs_off: 'The hours are not linked to the Cloud in SynthPulse yet.', hrs_down: 'The hours cannot be fetched right now. Try again later.',
     hrs_none: 'No hours have been allocated for this month yet.', hrs_of: '{u} of {a} hours used', hrs_of_unknown: 'Monthly hours {a}, use not known yet', hrs_more: 'Details per person and team', hrs_until: 'runs until', hrs_change: 'Package change planned'
   };
   const lang = () => ((document.documentElement.lang || 'nl').toLowerCase().startsWith('en') ? 'en' : 'nl');
@@ -425,6 +425,7 @@
     const rs = roles(c);
     return `<section class="wp-hero">${faceHtml(c, c.email, 'wp-avatar')}
       <div class="wp-hero-main"><h2>${H(greeting())}, <span class="wp-hero-name">${H(first)}</span></h2>
+        <p class="wp-hero-os">${H(w('os_line'))}</p>
         <p>${H(job || w('intro'))}</p>
         <p data-today-sub hidden></p>
         ${rs.length ? `<div class="wp-badges">${rs.map(r => `<span class="om-badge wp-role ${r.cls}">${H(r.label)}</span>`).join('')}</div>` : ''}</div></section>`;

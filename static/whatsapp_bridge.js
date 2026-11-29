@@ -19,7 +19,7 @@
   'use strict';
   const BASE = '/_synthpulse/whatsapp';
   const NL = {
-    me_title: 'WhatsApp koppelen', me_intro: 'App met je AI-assistent via het zakelijke nummer van je afdeling. Je werkt daar met je eigen rechten.',
+    me_title: 'WhatsApp koppelen', me_intro: 'App met de Super Agent via het zakelijke nummer van je afdeling. Je werkt daar met je eigen rechten.',
     active: 'Actief', inactive: 'Nog niet actief', inactive_note: 'Het zakelijke nummer is nog niet gekoppeld of staat uit. Je beheerder zet dit aan.',
     business: 'Zakelijk nummer', department: 'Afdeling', your_number: 'Jouw gekoppelde nummer', since: 'gekoppeld op', none: 'Je hebt nog geen nummer gekoppeld.',
     request: 'Code aanvragen', request_new: 'Nieuwe code aanvragen', unlink: 'Ontkoppelen', unlink_confirm: 'Je nummer ontkoppelen? Berichten vanaf dat nummer krijgen daarna geen toegang meer.',
@@ -29,8 +29,8 @@
     failed: 'Dit is nu niet gelukt. Probeer het later opnieuw.',
     step1: 'Vraag een code aan', step1_hint: 'Je krijgt een korte code die tien minuten geldig is.',
     step2: 'Stuur de code vanaf je eigen WhatsApp', step2_hint: 'Stuur hem als bericht naar {n}.',
-    step3: 'Je nummer is gekoppeld', step3_done: 'Gekoppeld: je kunt nu appen met je assistent', other_phone: 'Ander nummer koppelen',
-    admin_title: 'WhatsApp van de afdeling', admin_intro: 'Het zakelijke nummer van de afdeling en wie ermee appt.',
+    step3: 'Je nummer is gekoppeld', step3_done: 'Gekoppeld: je kunt nu appen met de Super Agent', other_phone: 'Ander nummer koppelen',
+    admin_title: 'WhatsApp van de afdeling', admin_intro: 'Het zakelijke nummer van SynthPulse van deze afdeling, en wie ermee appt.',
     connection: 'Verbinding', enabled: 'Ingeschakeld', key: 'Sleutel', policy: 'Beleid', last_message: 'Laatste bericht', last_refused: 'Laatste weigering', webhook: 'Webhook geregistreerd',
     yes: 'ja', no: 'nee', key_set: 'ingesteld', key_missing: 'ontbreekt', never: 'nog niet', linked_people: 'Gekoppelde mensen',
     c_ready: 'Verbonden', c_authenticated: 'Aangemeld', c_qr: 'Wacht op scannen', c_booting: 'Start op', c_disconnected: 'Niet verbonden', c_unconfigured: 'Niet ingericht', c_error: 'Fout',
@@ -48,7 +48,7 @@
     e_refused_media: 'Bijlage of spraakbericht', e_refused_suppressed: 'Onbekend nummer, zonder antwoord', e_refused: 'Geweigerd'
   };
   const EN = {
-    me_title: 'Link WhatsApp', me_intro: 'Message your AI assistant through the business number of your department. You work there with your own rights.',
+    me_title: 'Link WhatsApp', me_intro: 'Message the Super Agent through the business number of your department. You work there with your own rights.',
     active: 'Active', inactive: 'Not active yet', inactive_note: 'The business number is not linked yet or is switched off. Your administrator switches this on.',
     business: 'Business number', department: 'Department', your_number: 'Your linked number', since: 'linked on', none: 'You have not linked a number yet.',
     request: 'Request a code', request_new: 'Request a new code', unlink: 'Unlink', unlink_confirm: 'Unlink your number? Messages from that number get no access afterwards.',
@@ -58,8 +58,8 @@
     failed: 'This did not work right now. Try again later.',
     step1: 'Request a code', step1_hint: 'You get a short code that is valid for ten minutes.',
     step2: 'Send the code from your own WhatsApp', step2_hint: 'Send it as a message to {n}.',
-    step3: 'Your number is linked', step3_done: 'Linked: you can now message your assistant', other_phone: 'Link another number',
-    admin_title: 'WhatsApp of the department', admin_intro: 'The business number of the department and who messages with it.',
+    step3: 'Your number is linked', step3_done: 'Linked: you can now message the Super Agent', other_phone: 'Link another number',
+    admin_title: 'WhatsApp of the department', admin_intro: 'The business number of SynthPulse for this department, and who messages with it.',
     connection: 'Connection', enabled: 'Switched on', key: 'Key', policy: 'Policy', last_message: 'Last message', last_refused: 'Last refusal', webhook: 'Webhook registered',
     yes: 'yes', no: 'no', key_set: 'set', key_missing: 'missing', never: 'not yet', linked_people: 'Linked people',
     c_ready: 'Connected', c_authenticated: 'Signed in', c_qr: 'Waiting for the scan', c_booting: 'Starting', c_disconnected: 'Not connected', c_unconfigured: 'Not set up', c_error: 'Error',

@@ -68,7 +68,7 @@ SECRET_REFUSED = ("Een sleutel hoort niet in de chat. Er is niets mee gedaan en 
                   "(prepare_connection): het antwoord bevat een link naar de beveiligde pagina waar de nieuwe sleutel wordt ingevuld.")
 NOT_ALLOWED = ("Alleen een eigenaar of beheerder van de organisatie beheert de AI-routes, aangemeld met het eigen Cloud-account. "
                "Vraag een eigenaar of beheerder van je organisatie.")
-NEEDS_PERSONAL = "Open de werkplek vanuit je persoonlijke Cloud-account om de AI-routes te beheren."
+NEEDS_PERSONAL = "Open SynthPulse vanuit je persoonlijke Cloud-account om de AI-routes te beheren."
 NOT_APPROVED = "De wijziging is niet goedgekeurd en is niet uitgevoerd."
 
 _REGISTERED = False
@@ -121,7 +121,7 @@ def caller(identity: dict | None = None) -> dict:
         raise Refused("forbidden", NOT_ALLOWED)
     try:
         if not control_plane_client.configured():
-            raise Refused("not_configured", "Deze omgeving is niet gekoppeld aan de Cloud. De AI-routes zijn hier niet te beheren.")
+            raise Refused("not_configured", "SynthPulse is hier niet gekoppeld aan de Cloud. De AI-routes zijn hier niet te beheren.")
         policy = loader.get_policy()
         subject = subject_from_identity(identity, policy)
         if org_structure.partner_for(email) is not None:
@@ -247,8 +247,8 @@ def describe(a: dict) -> tuple[str, str]:
                 "Gebruik op een eigen sleutel rekent de aanbieder af met de organisatie.")
     if action == "set_limits":
         limit = "geen maandlimiet" if a["monthly_limit_cents"] is None else "een maandlimiet van " + _euros(a["monthly_limit_cents"])
-        return ("AI-routes: maandlimiet van deze omgeving",
-                f"AI-gebruik van deze omgeving {'aan' if a['enabled'] else 'pauzeren'}, met {limit}. Reden: {a['note']}")
+        return ("AI-routes: maandlimiet van SynthPulse",
+                f"AI-gebruik van SynthPulse {'aan' if a['enabled'] else 'pauzeren'}, met {limit}. Reden: {a['note']}")
     what = {"test": "testen", "enable": "aanzetten", "disable": "uitzetten", "delete": "verwijderen",
             "place_in_route": "in de route plaatsen"}[action]
     name = f"\"{a['connection_label']}\" ({a['connection_id']})" if a.get("connection_label") else a["connection_id"]
@@ -257,7 +257,7 @@ def describe(a: dict) -> tuple[str, str]:
         detail = {"none": " (uit de route halen)", "primary": f" (als eerste, model {a.get('model')})",
                   "fallback": f" (als terugval, model {a.get('model')})"}[a["route"]]
     shown = f"\"{a['connection_label']}\"" if a.get("connection_label") else a["connection_id"]
-    return (f"AI-routes: verbinding {shown} {what}", f"De verbinding {name} van deze omgeving {what}{detail}.")
+    return (f"AI-routes: verbinding {shown} {what}", f"De verbinding {name} van SynthPulse {what}{detail}.")
 
 
 def request_approval(target: str, reason: str, operation_id: str) -> dict:
@@ -353,7 +353,7 @@ def overview_card(view: dict) -> str:
         parts.append(f"{waiting} wacht op een sleutel")
     if view["stale"]:
         parts.append("overzicht ouder dan tien minuten")
-    spec = {"title": "AI-routes van deze omgeving", "subtitle": ", ".join(parts), "lang": "nl",
+    spec = {"title": "AI-routes van SynthPulse", "subtitle": ", ".join(parts), "lang": "nl",
             "columns": ["Volgorde", "Model", "Aanbieder", "Betaald via", "Beschikbaar"], "rows": rows}
     return "```table\n" + json.dumps(spec, ensure_ascii=False) + "\n```"
 
@@ -365,7 +365,7 @@ def _error_text(status: int, data) -> str:
         detail = _t(raw, 300)
     if detail and not _looks_secret(detail):
         return detail
-    return {403: NOT_ALLOWED, 404: "Niet gevonden in deze omgeving.", 409: "Dit kan nu niet. Lees het overzicht opnieuw.",
+    return {403: NOT_ALLOWED, 404: "Niet gevonden in SynthPulse.", 409: "Dit kan nu niet. Lees het overzicht opnieuw.",
             422: "Controleer de gegevens. Een sleutel hoort niet in de chat."}.get(status, "De Cloud is nu niet bereikbaar. Probeer het later opnieuw.")
 
 
@@ -400,7 +400,7 @@ def run(args, identity: dict | None = None, approve=None) -> dict:
                 return {"ok": False, "error": "refused", "message": _error_text(status, data)}
             found = next((c for c in clean_overview(data)["connections"] if c["id"] == a["connection_id"]), None)
             if found is None:
-                return {"ok": False, "error": "not_found", "message": "Deze verbinding staat niet in het overzicht van deze omgeving."}
+                return {"ok": False, "error": "not_found", "message": "Deze verbinding staat niet in het overzicht van SynthPulse."}
             if not found["editable"]:
                 return {"ok": False, "error": "not_editable", "message": "Deze verbinding wordt beheerd door Synthwave en is hier niet te wijzigen."}
             a["connection_label"] = found["label"]

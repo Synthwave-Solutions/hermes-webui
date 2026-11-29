@@ -479,3 +479,4 @@ button.om-mini-stat:focus-visible,button.om-saved:focus-visible,button.om-strip-
   .sp-hours-table th:first-child{width:28%}
   .sp-hours-table th:first-child,.sp-hours-table td:first-child{padding-left:10px}.sp-hours-person td:first-child{padding-left:18px}
   .st-progress td:first-child{min-width:150px}}
+.wp-hero p.wp-hero-os,:root:root .wp-hero p.wp-hero-os{margin:6px 0 0;font-size:13.5px;color:var(--muted)}

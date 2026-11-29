@@ -17,7 +17,7 @@
   'use strict';
   const NL = {
     tab_plan: 'Roadmap', tab_systems: 'Systemen', tab_diagrams: 'Procesdiagrammen',
-    intro: 'De roadmap uit de quickscan, met per onderdeel wat er in deze omgeving echt draait.',
+    intro: 'De roadmap uit de quickscan, met per onderdeel wat er in SynthPulse echt draait.',
     empty_h: 'Nog geen roadmap', empty: 'Zodra de roadmap uit de quickscan is geladen, zie je hier de planning en wat er al draait.',
     empty_edit: 'Laad de roadmap uit de quickscan als JSON. Daarna koppel je per onderdeel de taken, bots en skills die het uitvoeren.',
     import: 'Roadmap laden', import_h: 'Roadmap laden uit JSON', import_p: 'Plak het JSON-document van de roadmap of kies een bestand. Een bestaande roadmap wordt vervangen.',
@@ -51,7 +51,7 @@
   };
   const EN = {
     tab_plan: 'Roadmap', tab_systems: 'Systems', tab_diagrams: 'Process diagrams',
-    intro: 'The roadmap from the quickscan, with what really runs in this environment per part.',
+    intro: 'The roadmap from the quickscan, with what really runs in SynthPulse per part.',
     empty_h: 'No roadmap yet', empty: 'Once the roadmap from the quickscan is loaded, the planning and what already runs show here.',
     empty_edit: 'Load the roadmap from the quickscan as JSON. Then link the tasks, bots and skills that carry out each part.',
     import: 'Load roadmap', import_h: 'Load roadmap from JSON', import_p: 'Paste the JSON document of the roadmap or choose a file. An existing roadmap is replaced.',
