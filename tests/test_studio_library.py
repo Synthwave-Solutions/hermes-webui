@@ -469,3 +469,34 @@ def test_atlas_uses_team_department_and_only_published_org_books(env):
     rows = {r['key']: r for r in lib.organisation_atlas(other,books,maps)}
     assert rows['finance']['processes'] == rows['sales']['processes'] == ['cross']
     assert rows['sales']['playbooks'] == ['b','c'] and rows['finance']['playbooks'] == ['a']
+
+
+def test_playbook_impact_prefers_measured_runs_and_is_listed(env):
+    tom, eve = V(OWNER, env), V(OTHER, env)
+    pb = lib.save_playbook(tom, {"title": "Aanmaningen", "status": "published", "steps": [{"title": "a"}, {"title": "b"}],
+                                 "value": {"minutes_before": 90, "minutes_now": 30, "per_month": 4, "source": "bogus"}})
+    assert pb["value"]["source"] == "manual"
+    im = lib.impact(pb)
+    assert im["known"] and im["saved_per_run"] == 60 and im["saved_hours_month"] == 4.0 and not im["now_measured"]
+    lib.record_run(tom, {"id": pb["id"], "minutes": 10, "done": [0, 1]})
+    im = lib.impact(lib._pb_load(pb["id"]))
+    assert im["now_measured"] and im["minutes_now"] == 10 and im["saved_per_run"] == 80
+    row = lib.playbooks_for(eve)[0]
+    assert row["impact"]["saved_hours_month"] == round(80 * 4 / 60, 1)
+    assert [f["title"] for f in row["flow"]] == ["a", "b"]
+    # Out-of-range and junk values are clamped, a playbook without "before" has no impact.
+    assert lib.clean_value({"minutes_before": "-5", "per_month": "x"})["minutes_before"] == 0
+    assert lib.impact({"value": {}})["known"] is False
+
+
+def test_ai_estimate_sets_an_estimated_value_for_editors_only(env, monkeypatch):
+    tom, eve = V(OWNER, env), V(OTHER, env)
+    pb = lib.save_playbook(tom, {"title": "Facturen", "status": "published", "steps": [{"title": "Maak", "actor": "Super Agent"}]})
+    monkeypatch.setattr(studio, "_ask_json", lambda system, user: {"minutes_before": 45, "minutes_now": 10, "per_month": 20, "note": "Elke week een paar keer."})
+    with pytest.raises(PermissionError):
+        lib.estimate_value(eve, pb["id"])
+    out = lib.estimate_value(tom, pb["id"])
+    assert out["value"]["source"] == "ai_estimate" and out["impact"]["saved_hours_month"] == round(35 * 20 / 60, 1)
+    # A later manual save of the same playbook keeps its steps and links.
+    again = lib.save_playbook(tom, {"id": pb["id"], "links": {"bots": ["finance-bot"], "skills": ["facturen"], "tasks": []}})
+    assert again["value"]["minutes_before"] == 45 and again["links"]["bots"] == ["finance-bot"]
