@@ -345,6 +345,15 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     }
     const liveChats=await page.evaluate(()=>liveChats);
     assert.equal(new Set([secondNative,...liveChats]).size,3,'Separate Live calls have separate contexts');
+    await page.evaluate(()=>{
+      document.dispatchEvent(new Event('sp-watch-live'));
+      document.dispatchEvent(new Event('sp-watch-live'));
+    });
+    await page.waitForFunction(()=>liveChats.length===3,null,{timeout:2500});
+    assert.equal(await page.locator('#face').getAttribute('data-view'),'live');
+    assert.equal(new Set(await page.evaluate(()=>liveChats)).size,3);
+    await page.evaluate(()=>document.dispatchEvent(new Event('sp-watch-live-end')));
+    await page.locator('#home').waitFor();
     await page.unroute('**/api/voice/realtime/capability');
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
     assert.ok(liveModuleLoads>0,'The Live module warms up before a tap');
@@ -352,6 +361,9 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.goto(base+'/watch');
     await page.waitForFunction(()=>typeof window.SynPulseVoice==='function');
     const warmed=liveModuleLoads;
+    await page.evaluate(()=>document.dispatchEvent(new Event('sp-watch-live')));
+    await page.waitForFunction(()=>document.querySelector('#feedback').textContent.includes('Live'),null,{timeout:2500});
+    assert.equal(await page.locator('#mic').getAttribute('data-phase'),'idle');
     await page.click('#liveStart');
     await page.locator('#mic[data-phase="opening"]').waitFor();
     assert.equal(liveModuleLoads,warmed,'Live reuses the warm module and falls back to local speech');

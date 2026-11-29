@@ -35,11 +35,14 @@ conversation model, select another provider or switch the API back on to continu
 The watch opens a Dutch, round-screen view automatically on wearable browsers and
 compact square touch screens. Add `?watch=1` to the WebUI or an existing conversation
 URL to open it explicitly. The dedicated /watch address loads the watch shell directly. **Meer → Volledige chat** opens the regular interface,
-including approvals. Opening a conversation link resumes that chat. **Spreek**, **Typ**, and the double
-press on the Watch Home button start a new chat when the message is sent, even
-while earlier work continues. For a follow-up, open **Chats → Reageer** and use
-**Dicteer** to add speech to that reply. A new **Live** call has its own chat and
-keeps the conversation together until you hang up.
+including approvals. Opening a conversation link resumes that chat. **Spreek**, **Typ**, and the separate **SynthPulse dicteren** launcher start a new
+chat when the message is sent, even while earlier work continues. For a follow-up,
+open **Chats → Reageer** and use **Dicteer** to add speech to that reply.
+
+With **SynthPulse Live** assigned to the Watch Home button, a double press opens a
+Dutch Live conversation. Speak when **Ik luister** appears. Double-pressing during
+the same call keeps it open. After **Ophangen**, the next double press starts a
+fresh conversation. If Live cannot connect, the Watch offers a manual retry.
 
 Tap **Spreek**, speak, then tap **Klaar** to submit. Browser speech recognition can
 also submit at the end of an utterance. **Typ** supports the watch keyboard's

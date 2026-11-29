@@ -377,7 +377,7 @@
   }
   function idle(){show('home');setMic(busy ? 'Versturen…' : 'Spreek');}
   const liveAudio=$('liveAudio');
-  let liveEpoch=0, openingMic=false, liveConnected=false, liveTimeout;
+  let liveEpoch=0, openingMic=false, liveConnected=false, liveFromKey=false, liveTimeout;
   let liveVoice = null, liveModule = null;
   function loadLiveVoice() {
     if (!liveModule) {
@@ -434,7 +434,7 @@
       liveValidUntil=0;
       if(view!=='live')return;
       if(liveConnected)endLive('Live is gestopt. Bekijk je chat voor lopend werk.');
-      else localFallback();
+      else liveUnavailable();
     },
     transcript:entries=>{$('liveCaption').textContent=entries.at(-1)?.text||'';},
     tasks:tasks=>{
@@ -455,27 +455,32 @@
   function endLive(message=''){
     liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
   }
-  async function localFallback(){
+  async function liveUnavailable(){
+    if(liveFromKey){endLive('Live niet beschikbaar. Tik op Live om opnieuw te verbinden.');return;}
     endLive();await record('liveFallback');
     if(view==='home')$('feedback').textContent='Live niet beschikbaar. Spreek je opdracht in.';
   }
-  $('liveStart').onclick=async()=>{
+  async function startLive(fromKey){
+    if(view==='live' || document.hidden)return;
     if(busy){show('work');return;}
     if(isRecording())return;
-    selectedApp=null;newChat();
+    liveFromKey=fromKey;selectedApp=null;newChat();
     const epoch=++liveEpoch;stopAudio();liveConnected=false;$('live').dataset.state='connecting';show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
     try{
       const [capability]=await Promise.all([liveCapability(),loadLiveVoice()]);
       if(epoch!==liveEpoch)return;
       if(!capability.available || !liveVoice || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){
-        await localFallback();
+        await liveUnavailable();
         return;
       }
       await ensureSession(()=>epoch===liveEpoch);if(epoch!==liveEpoch)return;
       openingMic=true;liveTimeout=setTimeout(()=>endLive('Verbinding te traag. Tik op Spreek.'),30000);
       await liveVoice.start(sid);
-    }catch{if(epoch===liveEpoch)await localFallback();}
-  };
+    }catch{if(epoch===liveEpoch)await liveUnavailable();}
+  }
+  $('liveStart').onclick=()=>startLive(false);
+  document.addEventListener('sp-watch-live',()=>startLive(true));
+  document.addEventListener('sp-watch-live-end',()=>{if(view==='live')endLive();});
   $('liveMic').onclick=()=>{liveAudio.play().catch(()=>{});liveVoice.mic(liveVoice.muted);};
   $('liveEnd').onclick=()=>endLive();
   addEventListener('pagehide',()=>{if(view==='live')endLive();});
