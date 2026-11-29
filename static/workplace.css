@@ -208,7 +208,7 @@
 .sp-bot-bubble button[data-close],.sp-bot-bubble nav button{display:grid;place-items:center;width:36px;background:transparent;border:0;border-radius:50%;color:var(--muted)}
 .sp-bot-bubble nav{justify-content:center;border-top:1px solid var(--border)}
 .sp-bot-bubble button:disabled{opacity:.35;cursor:default}
-.sp-bot-message{padding:12px 15px;border-radius:3px 16px 16px 16px;background:var(--accent-bg,var(--surface-subtle));overflow:auto;overscroll-behavior:contain;max-height:min(38dvh,18rem);overflow-wrap:anywhere;line-height:1.5}
+.sp-bot-message{padding:12px 15px;border-radius:3px 16px 16px 16px;background:var(--accent-bg,var(--surface-subtle));overflow:auto;overscroll-behavior:contain;max-height:min(26rem,max(6rem,calc(100dvh - 13rem)));overflow-wrap:anywhere;line-height:1.5}
 .sp-bot-message p{font-weight:600;margin:.2em 0}
 .sp-brief-points{font-size:14px;padding-inline-start:1.2em;margin:.6em 0 .2em}
 .sp-brief-points li+li{margin-top:.35em}
