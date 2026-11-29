@@ -444,3 +444,28 @@ def test_engine_bindings_follow_visible_steps_and_survive_legacy_edit(env):
     lib.save_playbook(owner, {'id': book, 'visibility': 'private'})
     assert lib.process_maps_for(owner, lib.playbooks_for(owner))[0]['bindings'] == {}
     assert not lib.process_maps_for(other, lib.playbooks_for(other))
+
+
+def test_process_sources_survive_old_editor_and_validate_destinations(env):
+    owner = V(OWNER, env)
+    book = lib.save_playbook(owner, {'title':'Sales call', 'status':'published','visibility':'org'})['id']
+    source = {'label':'Notion · Appointment setting', 'url':'https://www.notion.so/12345678'}
+    body = dict(id='pm_'+'c'*32, title='Sales', revision=0, nodes=[book], edges=[],sources=[source])
+    assert lib.save_process_map(owner, body)['sources'] == [source]
+    del body['sources']
+    assert lib.save_process_map(owner, dict(body,revision=1))['sources'] == [source]
+    for url in ['javascript:alert(1)', 'https://me:password@example.org/test', '/private']:
+        with pytest.raises(ValueError):
+            lib.save_process_map(owner,dict(body,revision=2,sources=[dict(source,url=url)]))
+    assert lib.save_process_map(owner,dict(body,revision=2,sources=[]))['sources'] == []
+
+
+def test_atlas_uses_team_department_and_only_published_org_books(env):
+    other = V(OTHER, env)
+    books = [dict(id=key, team=team, category='Editorial', status=status, visibility=audience)
+             for key, team, status, audience in [('a','finance/debiteuren','published','org'), ('b','sales/inside','published','org'),
+                 ('c','sales/inside','published','org'),('private','sales/inside','published','private'),('draft','sales/inside','draft','org')]]
+    maps = [dict(id='cross', nodes=['a','b','c']),dict(id='hidden',nodes=['private','draft'])]
+    rows = {r['key']: r for r in lib.organisation_atlas(other,books,maps)}
+    assert rows['finance']['processes'] == rows['sales']['processes'] == ['cross']
+    assert rows['sales']['playbooks'] == ['b','c'] and rows['finance']['playbooks'] == ['a']

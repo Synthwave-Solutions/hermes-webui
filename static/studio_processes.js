@@ -1,7 +1,7 @@
 /* Named process maps live alongside the playbook library. Nodes keep only a playbook ID. */
 (() => {
   'use strict';
-  const state = { active: false, id: '', draft: null, pending: false, list: false, dept: '' };
+  const state = { active: false, id: '', draft: null, pending: false, list: false, dept: '', atlas: false, branch: '', pendingBook: '' };
   const t = (nl, en) => String(document.documentElement.lang || 'nl').startsWith('en') ? en : nl;
   const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const btn = (action, label, value = '', cls = 'sm-btn') => '<button type="button" class="'+cls+'" data-flow="'+action+'" data-id="'+h(value)+'">'+h(label)+'</button>';
@@ -11,7 +11,7 @@
   const publicBooks = books => books.filter(b => b.status === 'published' && b.visibility === 'org');
   const area = b => b?.category || b?.team || t('Organisatie','Organisation');
   const colors = {Commercieel:'#1599c5',Delivery:'#7763db',Tech:'#547fde',Finance:'#169887',Marketing:'#c65d8b',Management:'#b17e38'};
-  function reset(){ Object.assign(state,{active:false,id:'',draft:null,list:false,dept:''}); }
+  function reset(){ Object.assign(state,{active:false,id:'',draft:null,list:false,dept:'',atlas:false,branch:'',pendingBook:''}); }
 
   // Ignore only DFS back edges for ranking. The diagram still draws those as return arrows.
   function layers(map){
@@ -83,8 +83,42 @@
   }
   customElements.define('sp-flow-diagram',FlowDiagram);
 
+  const atlasTitle = () => t('Organisatiekaart','Organisation map');
+  const deptName = row => row.key==='commercieel' ? 'Sales' : row.key==='_unassigned' ? t('Zonder afdeling','Unassigned') : row.name;
+  function routeHref(view, department='', book=''){
+    const params = new URLSearchParams({studio_process:view});
+    if(department) params.set('department',department);
+    if(book) params.set('playbook',book);
+    return '?'+params;
+  }
+  function currentRoute(book=''){
+    return routeHref(state.id || (state.atlas?'organization':state.active?'catalog':'library'),state.branch,book);
+  }
+  function writeRoute(book=''){
+    const href=currentRoute(book);
+    if(location.search!==href) history.pushState(null,'',href);
+  }
+  const navlink = (action,label,id,href,cls) => '<a class="'+cls+'" data-flow="'+action+'" data-id="'+h(id)+'" href="'+h(href)+'">'+h(label)+'</a>';
+  function atlasView(departments,maps,books){
+    const department=departments.find(row=>row.key===state.branch);
+    if(!department){
+      const depts=[...departments].sort((a,b)=>deptName(a).localeCompare(deptName(b)));
+      const total=new Set(depts.flatMap(d=>d.processes)).size;
+      return '<div class="pf-heading"><h2>'+atlasTitle()+'</h2></div><div class="pa-tree"><div class="pa-root"><strong>'+t('Organisatie','Organisation')+'</strong><small>'+depts.length+' '+t('afdelingen','departments')+' · '+total+' '+t('processen','processes')+'</small></div>'+
+        '<div class="pa-branches">'+depts.map(d=>'<a class="pa-branch" style="--pa-ink:'+(colors[d.name]||'var(--accent)')+'" href="'+h(routeHref('organization',d.key))+'" data-flow="department" data-id="'+h(d.key)+'"><strong>'+h(deptName(d))+'</strong><small>'+d.processes.length+' '+t('processen','processes')+' · '+d.playbooks.length+' playbooks</small><span aria-hidden="true">›</span></a>').join('')+'</div></div>';
+    }
+    const title=deptName(department), index=byId(books), assigned=new Set(department.processes);
+    const inventory=department.playbooks.map(id=>index.get(id)).filter(Boolean).sort((a,b)=>a.title.localeCompare(b.title));
+    return '<div class="pf-top">'+navlink('atlas','← '+atlasTitle(),'',routeHref('organization'),'sm-btn')+'</div><div class="pf-heading"><h2>'+h(title)+'</h2></div><section class="pa-section"><h3>'+t('Processen','Processes')+' <small>'+assigned.size+'</small></h3>'+
+      (assigned.size?'<div class="pf-catalog">'+maps.filter(m=>assigned.has(m.id)).map(m=>mapCard(m,index)).join('')+'</div>':'<p class="om-intro">'+t('Deze afdeling heeft nog geen gekoppeld proces.','No process linked to this department yet.')+'</p>')+'</section><details class="pa-books"'+(assigned.size?'':' open')+'><summary>'+t('Alle playbooks','All playbooks')+' <small>'+inventory.length+'</small></summary><div>'+inventory.map(b=>navlink('open',b.title,b.id,currentRoute(b.id),'pf-inline')).join('')+'</div></details>';
+  }
+  function mapCard(m,index){
+    const depts=[...new Set(m.nodes.map(id=>area(index.get(id))))];
+    return '<a class="pf-map-card" data-flow="map" data-id="'+h(m.id)+'" href="'+h(routeHref(m.id,state.branch))+'">'+miniature(m)+'<strong>'+h(m.title)+'</strong>'+
+      (m.result?'<span>'+h(m.result)+'</span>':'')+'<small>'+m.nodes.length+' playbooks · '+h(depts.join(' / '))+'</small></a>';
+  }
   function nav(){
-    return '<div class="om-seg pf-nav">'+btn('library',bookTitle(),'','pf-tab'+(!state.active?' selected':''))+btn('maps',mapTitle(),'','pf-tab'+(state.active?' selected':''))+'</div>';
+    return '<div class="om-seg pf-nav">'+btn('library',bookTitle(),'','pf-tab'+(!state.active?' selected':''))+navlink('atlas',atlasTitle(),'',routeHref('organization'),'pf-tab'+(state.active&&state.atlas?' selected':''))+btn('maps',mapTitle(),'','pf-tab'+(state.active&&!state.atlas?' selected':''))+'</div>';
   }
   function mapList(maps,books){
     const index=byId(books);
@@ -92,11 +126,7 @@
     const shown=maps.filter(m=>!state.dept||m.nodes.some(id=>area(index.get(id))===state.dept));
     const filter=departments.length?'<label class="pf-dept-filter">'+t('Afdeling','Department')+' <select class="om-select" data-pf-department><option value="">'+t('Alle afdelingen','All departments')+'</option>'+departments.map(d=>'<option '+(state.dept===d?'selected ':'')+'value="'+h(d)+'">'+h(d)+'</option>').join('')+'</select></label>':'';
     return '<div class="pf-heading"><h2>'+mapTitle()+'</h2>'+btn('new',t('+ Nieuwe proceskaart','+ New process map'),'','sm-btn primary')+'</div>'+
-      filter+(shown.length?'<div class="pf-catalog">'+shown.map(m=>{
-        const depts=[...new Set(m.nodes.map(id=>area(index.get(id))))];
-        return '<button type="button" class="pf-map-card" data-flow="map" data-id="'+h(m.id)+'">'+miniature(m)+'<strong>'+h(m.title)+'</strong>'+
-          (m.result?'<span>'+h(m.result)+'</span>':'')+'<small>'+m.nodes.length+' '+t('playbooks','playbooks')+' · '+h(depts.join(' / '))+'</small></button>';
-      }).join('')+'</div>':'<p class="om-intro">'+t('Maak een proceskaart en verbind de playbooks die samen één resultaat opleveren.','Create a map and connect the playbooks that deliver one outcome.')+'</p>');
+      filter+(shown.length?'<div class="pf-catalog">'+shown.map(m=>mapCard(m,index)).join('')+'</div>':'<p class="om-intro">'+t('Maak een proceskaart en verbind de playbooks die samen één resultaat opleveren.','Create a map and connect the playbooks that deliver one outcome.')+'</p>');
   }
   function nodeButton(id,index,rank,condition,codes){
     const b=index.get(id);
@@ -146,16 +176,19 @@
       (map.nodes.length>1?'<div class="pf-edit-row links"><label>'+t('Van','From')+'<select class="om-select" data-pf-from>'+selected+'</select></label><label>'+t('Naar','To')+'<select class="om-select" data-pf-to>'+selected+'</select></label><label>'+mark+'<input class="om-select" data-pf-condition maxlength="80"></label>'+btn('add-edge',t('Verbind','Connect'))+'</div>':'')+
       '<h3>'+t('Eindpunten','Outcomes')+'</h3><ul class="pf-edit-items">'+(map.outcomes||[]).map((o,i)=>'<li><span>'+h(index.get(o.from)?.title)+' → '+h(o.label)+'</span>'+btn('remove-outcome',t('Verwijder','Remove'),i)+'</li>').join('')+'</ul>'+
       (map.nodes.length?'<div class="pf-edit-row"><label>'+t('Na playbook','After playbook')+'<select data-pf-end-from class="om-select">'+selected+'</select></label><label>'+t('Eindresultaat','Outcome')+'<input data-pf-end-label class="om-select" maxlength="100"></label>'+btn('add-outcome',t('Eindpunt toevoegen','Add outcome'))+'</div>':'')+
+      '<details class="pf-bindings"><summary>'+t('Bronnen','Sources')+'</summary><ul class="pf-edit-items">'+(map.sources||[]).map((s,i)=>'<li><a href="'+h(s.url)+'" target="_blank" rel="noopener noreferrer">'+h(s.label)+'</a>'+btn('remove-source',t('Verwijder','Remove'),i)+'</li>').join('')+'</ul><div class="pf-edit-row"><label>'+t('Brontitel','Source title')+'<input data-pf-source-label maxlength="160" class="om-select"></label><label>URL<input data-pf-source-url type="url" maxlength="2048" class="om-select"></label>'+btn('add-source',t('Bron toevoegen','Add source'))+'</div></details>'+
       '<div class="pf-actions">'+btn('save',t('Kaart opslaan','Save map'),'','sm-btn primary')+btn('cancel',t('Annuleren','Cancel'))+
       (map.revision?btn('delete',t('Kaart verwijderen','Delete map'),'','sm-btn danger'):'')+'</div></div>';
   }
-  function render(maps,books){
+  function render(maps,books,departments){
     if(state.draft)return editor(state.draft,books);
     const m=maps.find(m=>m.id===state.id);
-    if(!m)return mapList(maps,books);
-    return '<div class="pf-top">'+btn('maps','← '+mapTitle())+'<a class="sm-btn pf-permalink" href="?studio_process='+h(m.id)+'">'+t('Directe link','Direct link')+'</a>'+(m.editable?btn('edit',t('Bewerken','Edit'),m.id):'')+'</div>'+
+    if(!m)return state.atlas ? atlasView(departments,maps,books) : mapList(maps,books);
+    const branch=departments.find(d=>d.key===state.branch);
+    const back=branch ? navlink('department','← '+deptName(branch),branch.key,routeHref('organization',branch.key),'sm-btn') : btn('maps','← '+mapTitle());
+    return '<div class="pf-top">'+back+'<a class="sm-btn pf-permalink" href="'+h(currentRoute())+'">'+t('Directe link','Direct link')+'</a>'+(m.editable?btn('edit',t('Bewerken','Edit'),m.id):'')+'</div>'+
       '<div class="pf-heading"><div><h2>'+h(m.title)+'</h2>'+(m.result?'<p>'+h(m.result)+'</p>':'')+'</div></div>'+
-      '<div class="pf-tools"><span>'+m.nodes.length+' playbooks · '+m.edges.length+' '+t('verbindingen','connections')+'</span>'+btn('view',state.list?t('Diagram','Diagram'):t('Stappenlijst','Step list'))+'</div>'+enginePanel(m)+diagram(m,books);
+      '<div class="pf-tools"><span>'+m.nodes.length+' playbooks · '+m.edges.length+' '+t('verbindingen','connections')+'</span>'+btn('view',state.list?t('Diagram','Diagram'):t('Stappenlijst','Step list'))+'</div>'+enginePanel(m)+diagram(m,books)+((m.sources||[]).length?'<section class="pa-sources"><h3>'+t('Bronnen','Sources')+'</h3>'+m.sources.map(s=>'<a href="'+h(s.url)+'" target="_blank" rel="noopener noreferrer">'+h(s.label)+'</a>').join('')+'</section>':'');
   }
   function membership(maps,books,id){
     const here=maps.filter(m=>m.nodes.includes(id));
@@ -179,9 +212,12 @@
     const {maps,books,body,paint,open,save,reload,toast}=ctx;
     const action=b.dataset.flow,id=b.dataset.id,m=maps.find(m=>m.id===id),d=state.draft;
     const field=sel=>body.querySelector(sel)?.value||'';
-    if(action==='open'){await open(id);return;}
-    if(action==='library'){reset();paint();return;}
-    if(action==='maps'){state.active=true;state.id='';state.draft=null;}
+    if(['atlas','department','map','maps'].includes(action)&&!new URLSearchParams(location.search).has('studio_process'))
+      history.replaceState(history.state,'',currentRoute());
+    if(action==='open'){if(await open(id))writeRoute(id);return;}
+    if(action==='library'){reset();writeRoute();paint();return;}
+    if(action==='atlas'||action==='department'){reset();state.active=true;state.atlas=true;state.branch=action==='department'?id:'';}
+    if(action==='maps'){state.atlas=false;state.branch='';state.active=true;state.id='';state.draft=null;}
     if(action==='map'){state.active=true;state.id=id;state.draft=null;state.list=false;}
     if(action==='view')state.list=!state.list;
     if(action==='edit'&&m?.editable)state.draft=structuredClone(m);
@@ -190,6 +226,12 @@
     if(action==='add-node'&&d){const add=field('[data-pf-add]');if(add&&!d.nodes.includes(add))d.nodes.push(add);}
     if(action==='remove-node'&&d){if(d.bindings)delete d.bindings[id];d.nodes=d.nodes.filter(n=>n!==id);d.edges=d.edges.filter(e=>e.from!==id&&e.to!==id);d.outcomes=(d.outcomes||[]).filter(o=>o.from!==id);}
     if(action==='remove-edge'&&d)d.edges.splice(Number(id),1);
+    if(action==='remove-source'&&d)d.sources.splice(Number(id),1);
+    if(action==='add-source'&&d){
+      const label=field('[data-pf-source-label]').trim(), url=field('[data-pf-source-url]').trim();
+      if(!label||!/^https:\/\//i.test(url)){toast(t('Vul een brontitel en HTTPS-link in.','Enter a source title and HTTPS link.'));return;}
+      d.sources ||= []; if(!d.sources.some(s=>s.url===url)) d.sources.push({label,url});
+    }
     if(action==='remove-outcome'&&d)d.outcomes.splice(Number(id),1);
     if(action==='add-outcome'&&d){
       const from=field('[data-pf-end-from]'),label=field('[data-pf-end-label]').trim();
@@ -211,22 +253,37 @@
       }catch(err){toast(err.message||String(err));if(String(err.message).includes('changed'))await reload();return;}
       finally{state.pending=false;b.disabled=false;}
     }
+    if(['atlas','department','maps','map','save','delete'].includes(action))writeRoute();
     paint();
+    if(action==='add-source'||action==='remove-source'){
+      const label=body.querySelector('[data-pf-source-label]');
+      if(label){label.closest('details').open=true;label.focus();}
+    }
     if(action==='new')body.querySelector('[data-pf-field="title"]')?.focus();
     if(action==='add-node'||action==='edit'){
       const to=body.querySelector('[data-pf-to]'),from=body.querySelector('[data-pf-from]');
       if(to&&from){to.selectedIndex=to.options.length-1;from.selectedIndex=Math.max(0,to.selectedIndex-1);}
     }
   }
-  const linked=new URLSearchParams(location.search).get('studio_process');
-  if(linked&&/^pm_[a-f0-9]{32}$/.test(linked)){
-    const openLink=async()=>{
-      state.active=true;state.id=linked;
-      await switchPanel('studio');
-      if(typeof _currentPanel!=='undefined'&&_currentPanel==='studio')window.SPStudio.setTab('playbooks');
-    };
-    if(typeof S!=='undefined'&&S._bootReady)queueMicrotask(openLink);
-    else window.addEventListener('synpulse:boot-ready',openLink,{once:true});
+  function readRoute(){
+    const query=new URLSearchParams(location.search), view=query.get('studio_process');
+    const map=/^pm_[a-f0-9]{32}$/.test(view||'');
+    if(!map&&!['organization','library','catalog'].includes(view))return false;
+    reset();state.branch=query.get('department')||'';state.id=map?view:'';
+    state.atlas=view==='organization'||(map&&!!state.branch);state.active=view!=='library';
+    const book=query.get('playbook');state.pendingBook=/^pb_[a-f0-9]{12}$/.test(book||'')?book:'';
+    return true;
   }
-  window.SPProcesses={filter:d=>{state.dept=d;},get active(){return state.active;},reset,nav,render,membership,click,input};
+  async function openRoute(){
+    if(!readRoute())return;
+    await switchPanel('studio');
+    if(typeof _currentPanel!=='undefined'&&_currentPanel==='studio')window.SPLibrary.showProcessRoute();
+  }
+  window.addEventListener('popstate',openRoute);
+  if(typeof S!=='undefined'&&S._bootReady)queueMicrotask(openRoute);
+  else window.addEventListener('synpulse:boot-ready',openRoute,{once:true});
+  window.SPProcesses={filter:d=>{state.dept=d;},get active(){return state.active;},
+    takeBook(){const id=state.pendingBook;state.pendingBook='';return id;},
+    backLabel(depts){const dept=depts.find(d=>d.key===state.branch);return !state.id&&dept?deptName(dept):t('Terug naar proceskaart','Back to process map');},
+    writeRoute,reset,nav,render,membership,click,input};
 })();
