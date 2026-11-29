@@ -427,3 +427,20 @@ def test_process_maps_link_live_playbooks_and_respect_publication(env):
     lib.save_process_map(owner, {"id": m["id"], "revision": 2, "delete": True})
     assert not lib.process_maps_for(owner, lib.playbooks_for(owner))
     assert {a, b, c} <= {p["id"] for p in lib.playbooks_for(owner)}
+
+
+def test_engine_bindings_follow_visible_steps_and_survive_legacy_edit(env):
+    owner, other = V(OWNER, env), V(OTHER, env)
+    book = lib.save_playbook(owner, {'title': 'Client sync', 'status': 'published', 'visibility': 'org'})['id']
+    body = dict(id='pm_'+'b'*32, title='Rhythm', revision=0, nodes=[book], edges=[], bindings={book: ['O17', '9']})
+    saved = lib.save_process_map(owner, body)
+    assert saved['bindings'] == body['bindings']
+    legacy = dict(body, revision=1)
+    del legacy['bindings']
+    assert lib.save_process_map(owner, legacy)['bindings'] == saved['bindings']
+    for bad in ({'other': ['O17']}, {book: ['O0']}, {book: 'O17'}):
+        with pytest.raises(ValueError):
+            lib.save_process_map(owner, dict(body, revision=2, bindings=bad))
+    lib.save_playbook(owner, {'id': book, 'visibility': 'private'})
+    assert lib.process_maps_for(owner, lib.playbooks_for(owner))[0]['bindings'] == {}
+    assert not lib.process_maps_for(other, lib.playbooks_for(other))

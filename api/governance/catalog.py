@@ -74,7 +74,7 @@ _SELF_ROUTES: frozenset[str] = frozenset({
     "/api/management/overview", "/api/management/job", "/api/management/pricing",
     "/api/value/job", "/api/value/chat", "/api/value/collect",
     "/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/api/studio/delete",
-    "/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbooks",
+    "/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbooks", "/api/studio/delivery-projects",
     "/api/studio/playbook", "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
     "/api/studio/prompts", "/api/studio/profile",
     "/api/org/modules",

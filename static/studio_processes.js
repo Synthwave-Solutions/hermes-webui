@@ -98,13 +98,14 @@
           (m.result?'<span>'+h(m.result)+'</span>':'')+'<small>'+m.nodes.length+' '+t('playbooks','playbooks')+' · '+h(depts.join(' / '))+'</small></button>';
       }).join('')+'</div>':'<p class="om-intro">'+t('Maak een proceskaart en verbind de playbooks die samen één resultaat opleveren.','Create a map and connect the playbooks that deliver one outcome.')+'</p>');
   }
-  function nodeButton(id,index,rank,condition){
+  function nodeButton(id,index,rank,condition,codes){
     const b=index.get(id);
     return '<button type="button" class="pf-node" data-flow="open" data-id="'+h(id)+'" data-node="'+h(id)+'" data-rank="'+rank+'" style="--pf-ink:'+(colors[area(b)]||'#318aa3')+'">'+
-      (condition?'<small class="pf-condition">'+h(condition)+'</small>':'')+'<small class="pf-dept">'+h(area(b))+'</small><strong>'+h(b?.title)+'</strong></button>';
+      (condition?'<small class="pf-condition">'+h(condition)+'</small>':'')+'<small class="pf-dept">'+h(area(b))+(codes?.length?' · '+h(codes.join(' / ')):'')+'</small><strong>'+h(b?.title)+'</strong></button>';
   }
   function diagram(map,books){
     const index=byId(books);
+    const bindings=map.bindings || {};
     map=withOutcomes(map);
     const rows=layers(map),hasLabels=map.edges.some(e=>e.label);
     const endTitle=t('Eindpunt','Outcome');
@@ -118,10 +119,15 @@
         if(map.ends.has(id))return '<div class="pf-node pf-end" data-node="'+h(id)+'" data-rank="'+i+'"><small>✓ '+endTitle+'</small><strong>'+h(map.ends.get(id).label)+'</strong></div>';
         const incoming=map.edges.filter(e=>e.to===id&&e.label);
         const labels=incoming.map(e=> (incoming.length>1?index.get(e.from)?.title+' · ':'')+e.label).join(' / ');
-        return nodeButton(id,index,i,hasLabels&&labels);
+        return nodeButton(id,index,i,hasLabels&&labels,bindings[id]);
       }).join('')+'</div>').join('')+'</sp-flow-diagram></div>';
     return '<div class="pf-visual'+(state.list?' pf-list-mode':'')+'">'+graph+list+'</div>';
   }
+  function enginePanel(map, id){
+    const codes = id ? map?.bindings?.[id] : [...new Set(Object.values(map?.bindings || {}).flat())];
+    return codes?.length ? '<sp-delivery-project data-codes="'+h(codes.join(','))+'"></sp-delivery-project>' : '';
+  }
+
   function editor(map,books){
     const index=byId(books);
     const opts=ids=>ids.map(id=>'<option value="'+h(id)+'">'+h(index.get(id)?.title)+'</option>').join('');
@@ -135,6 +141,7 @@
       '<label>'+t('Beoogd resultaat','Expected outcome')+'<input class="om-select" data-pf-field="result" maxlength="260" value="'+h(map.result)+'"></label>'+
       '<h3>'+bookTitle()+'</h3><ul class="pf-edit-items">'+map.nodes.map(id=>'<li><span>'+h(index.get(id)?.title)+'</span>'+btn('remove-node',t('Verwijder','Remove'),id)+'</li>').join('')+'</ul>'+
       (available.length?'<div class="pf-edit-row"><label>'+t('Playbook kiezen','Choose a playbook')+'<select class="om-select" data-pf-add>'+opts(available.map(b=>b.id))+'</select></label>'+btn('add-node',t('Toevoegen','Add'))+'</div>':'')+
+      (map.nodes.length?'<details class="pf-bindings"'+(Object.keys(map.bindings||{}).length?' open':'')+'><summary>Build Engine</summary><p>'+t('Koppel een stapcode aan elk relevant playbook. Gebruik komma’s voor meerdere codes, bijvoorbeeld O17, 9.','Enter step codes for the relevant playbooks. Separate multiple codes with commas, for example O17, 9.')+'</p>'+map.nodes.map(id=>'<label>'+h(index.get(id)?.title)+'<input class="om-select" data-pf-binding="'+h(id)+'" maxlength="250" value="'+h((map.bindings?.[id]||[]).join(', '))+'"></label>').join('')+'</details>':'')+
       '<h3>'+t('Verbindingen','Connections')+'</h3><ul class="pf-edit-items links">'+map.edges.map((e,i)=>'<li><div><strong>'+h(index.get(e.from)?.title)+' → '+h(index.get(e.to)?.title)+'</strong><input class="om-select" aria-label="'+mark+'" placeholder="'+mark+'" data-pf-label="'+i+'" maxlength="80" value="'+h(e.label)+'"></div>'+btn('remove-edge',t('Verwijder','Remove'),i)+'</li>').join('')+'</ul>'+
       (map.nodes.length>1?'<div class="pf-edit-row links"><label>'+t('Van','From')+'<select class="om-select" data-pf-from>'+selected+'</select></label><label>'+t('Naar','To')+'<select class="om-select" data-pf-to>'+selected+'</select></label><label>'+mark+'<input class="om-select" data-pf-condition maxlength="80"></label>'+btn('add-edge',t('Verbind','Connect'))+'</div>':'')+
       '<h3>'+t('Eindpunten','Outcomes')+'</h3><ul class="pf-edit-items">'+(map.outcomes||[]).map((o,i)=>'<li><span>'+h(index.get(o.from)?.title)+' → '+h(o.label)+'</span>'+btn('remove-outcome',t('Verwijder','Remove'),i)+'</li>').join('')+'</ul>'+
@@ -148,17 +155,22 @@
     if(!m)return mapList(maps,books);
     return '<div class="pf-top">'+btn('maps','← '+mapTitle())+'<a class="sm-btn pf-permalink" href="?studio_process='+h(m.id)+'">'+t('Directe link','Direct link')+'</a>'+(m.editable?btn('edit',t('Bewerken','Edit'),m.id):'')+'</div>'+
       '<div class="pf-heading"><div><h2>'+h(m.title)+'</h2>'+(m.result?'<p>'+h(m.result)+'</p>':'')+'</div></div>'+
-      '<div class="pf-tools"><span>'+m.nodes.length+' playbooks · '+m.edges.length+' '+t('verbindingen','connections')+'</span>'+btn('view',state.list?t('Diagram','Diagram'):t('Stappenlijst','Step list'))+'</div>'+diagram(m,books);
+      '<div class="pf-tools"><span>'+m.nodes.length+' playbooks · '+m.edges.length+' '+t('verbindingen','connections')+'</span>'+btn('view',state.list?t('Diagram','Diagram'):t('Stappenlijst','Step list'))+'</div>'+enginePanel(m)+diagram(m,books);
   }
   function membership(maps,books,id){
     const here=maps.filter(m=>m.nodes.includes(id));
     if(!here.length)return '';
     const m=here.find(m=>m.id===state.id),index=byId(books);
+    const related = m || {bindings: {[id]: [...new Set(here.flatMap(map=>map.bindings?.[id]||[]))]}};
     return '<aside class="pf-members"><div><strong>'+mapTitle()+'</strong>'+here.map(m=>btn('map',m.title,m.id,'pf-inline')).join('')+'</div>'+
-      (m?m.edges.filter(e=>e.from===id).map(e=>'<div><small>'+h(e.label||t('Volgende stap','Next step'))+' → </small>'+btn('open',index.get(e.to)?.title,e.to,'pf-inline')+'</div>').join(''):'')+'</aside>';
+      enginePanel(related,id)+(m?m.edges.filter(e=>e.from===id).map(e=>'<div><small>'+h(e.label||t('Volgende stap','Next step'))+' → </small>'+btn('open',index.get(e.to)?.title,e.to,'pf-inline')+'</div>').join(''):'')+'</aside>';
   }
   function input(el){
     if(!state.draft)return;
+    if(el.dataset.pfBinding){
+      state.draft.bindings ||= {};
+      state.draft.bindings[el.dataset.pfBinding]=el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
+    }
     if(el.dataset.pfField!==undefined)state.draft[el.dataset.pfField]=el.value;
     if(el.dataset.pfLabel!==undefined)state.draft.edges[Number(el.dataset.pfLabel)].label=el.value;
   }
@@ -176,7 +188,7 @@
     if(action==='new')state.draft={id:'pm_'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),title:'',result:'',nodes:[],edges:[],outcomes:[],revision:0};
     if(action==='cancel')state.draft=null;
     if(action==='add-node'&&d){const add=field('[data-pf-add]');if(add&&!d.nodes.includes(add))d.nodes.push(add);}
-    if(action==='remove-node'&&d){d.nodes=d.nodes.filter(n=>n!==id);d.edges=d.edges.filter(e=>e.from!==id&&e.to!==id);d.outcomes=(d.outcomes||[]).filter(o=>o.from!==id);}
+    if(action==='remove-node'&&d){if(d.bindings)delete d.bindings[id];d.nodes=d.nodes.filter(n=>n!==id);d.edges=d.edges.filter(e=>e.from!==id&&e.to!==id);d.outcomes=(d.outcomes||[]).filter(o=>o.from!==id);}
     if(action==='remove-edge'&&d)d.edges.splice(Number(id),1);
     if(action==='remove-outcome'&&d)d.outcomes.splice(Number(id),1);
     if(action==='add-outcome'&&d){

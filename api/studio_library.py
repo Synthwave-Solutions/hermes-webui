@@ -36,7 +36,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from api import org_structure, studio
+from api import org_structure, studio, studio_delivery
 from api.helpers import j
 
 logger = logging.getLogger(__name__)
@@ -413,7 +413,8 @@ def process_maps_for(view, books):
         if nodes or editable:
             edges = [e for e in row["edges"] if e["from"] in allowed and e["to"] in allowed]
             outcomes = [o for o in row.get("outcomes", []) if o["from"] in allowed]
-            result.append(dict(row, nodes=nodes, edges=edges, outcomes=outcomes, editable=editable,
+            bindings = {n: codes for n, codes in row.get("bindings", {}).items() if n in nodes}
+            result.append(dict(row, nodes=nodes, edges=edges, outcomes=outcomes, bindings=bindings, editable=editable,
                                unavailable=len(row["nodes"]) - len(nodes) if editable else 0))
     return sorted(result, key=lambda r: r["title"].casefold())
 
@@ -468,6 +469,8 @@ def save_process_map(view, body):
             final.append(entry)
         row = {"id": map_id, "revision": revision + 1, "owner": current["owner"] if current else view.email,
                "title": title, "result": _txt(body.get("result"), 260), "nodes": nodes, "edges": connections, "outcomes": final}
+        previous = {n: c for n, c in (current or {}).get("bindings", {}).items() if n in nodes}
+        row["bindings"] = studio_delivery.bindings_for(nodes, body.get("bindings", previous))
         maps[map_id] = row
         _write("process-maps.json", maps)
         return dict(row, editable=True, unavailable=0)
@@ -1208,6 +1211,18 @@ def handle_get(handler, parsed) -> bool:
         elif parsed.path == "/api/studio/playbooks":
             books = playbooks_for(view)
             j(handler, {"playbooks": books, "processes": process_maps_for(view, books)})
+        elif parsed.path == "/api/studio/delivery-projects":
+            try:
+                result = studio_delivery.project_data(view, (qs.get("project") or [""])[0], qs.get("code", []))
+            except ValueError:
+                j(handler, {"error": "Invalid project or step"}, status=400)
+            except KeyError:
+                j(handler, {"error": "Project not found"}, status=404)
+            except Exception:
+                logger.warning("Studio Build Engine read failed")
+                j(handler, {"error": "Build Engine unavailable"}, status=503)
+            else:
+                j(handler, result)
         elif parsed.path == "/api/studio/prompts":
             j(handler, prompts_for(view))
         elif parsed.path == "/api/studio/profile" and (qs.get("who") or [""])[0] == "me":
