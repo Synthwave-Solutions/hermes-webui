@@ -1495,6 +1495,19 @@ function _cronScriptCardHtml(job){
         <div class="detail-script">${esc(script)}</div>
         ${workdirRow}
         <div class="detail-hint cron-script-card-hint">${esc(t('cron_script_path_hint') || 'Resolved under the runtime scripts directory unless an absolute path. Edit the script file on the server to change behavior.')}</div>
+        ${window.cronScriptButtonHtml ? window.cronScriptButtonHtml(job) : ''}
+      </div>`;
+}
+
+// Agent jobs with a pre-run script or script paths in their prompt get the
+// same entry to the scripts editor (static/cron_scripts.js).
+function _cronAgentScriptsCardHtml(job){
+  if (!window.cronScriptButtonHtml || !window.cronJobHasScripts || !window.cronJobHasScripts(job)) return '';
+  const script = String(job && job.script || '').trim();
+  return `<div class="detail-card cron-script-card">
+        <div class="detail-card-title">${esc(t('cron_scripts_card_title') || 'Scripts')}</div>
+        ${script ? `<div class="detail-script">${esc(script)}</div>` : `<div class="detail-hint">${esc(t('cron_scripts_prompt_refs') || 'The instruction of this task names script files.')}</div>`}
+        ${window.cronScriptButtonHtml(job)}
       </div>`;
 }
 
@@ -2310,6 +2323,7 @@ function _renderCronDetail(job){
   const outputTitle = _cronOutputTitle(job);
   const skillsRow = isNoAgent ? '' : `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_skills_label') || 'Skills')}</div><div class="detail-row-value">${esc(skills)}</div></div>`;
   const instructionCard = isNoAgent ? _cronScriptCardHtml(job) : _cronAgentPromptCardHtml(job);
+  const agentScriptsCard = isNoAgent ? '' : _cronAgentScriptsCardHtml(job);
   body.innerHTML = `
     <div class="main-view-content">
       ${attentionBanner}
@@ -2334,6 +2348,7 @@ function _renderCronDetail(job){
         ${lastError}
       </div>
       ${instructionCard}
+      ${agentScriptsCard}
       <div class="detail-card ${!isReadOnly && _cronNewJobIds.has(String(job.id)) ? 'has-new-run' : ''}" id="cronDetailRuns">
         <div class="detail-card-title">${esc(outputTitle)}</div>
         <div style="color:var(--muted);font-size:12px">${isReadOnly
