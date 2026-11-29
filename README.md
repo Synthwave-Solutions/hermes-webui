@@ -900,6 +900,10 @@ Only process-global import state changes; chat history and drafts are unchanged.
 
 In Studio → Use cases, choose an individual, team or department before starting a quickscan. The chosen group can contribute to its shared case. Voice and typed interviews use the same scope. Open **Use-case roadmap** to see the cases you can access by responsible person, team, department or organisation. Click a Gantt bar or a case title to see the outcome, success measure, pilot criteria and workstream, or adjust its planning.
 
+Studio opens your own roadmap, or the organisation roadmap if you have organisation-wide access. The scope picker offers the teams and departments you can access. Team leads and department managers can select the responsible people in their scope. Every view respects the permissions of each case.
+
+Choose a 6-, 12- or 26-week window. Drag an editable bar horizontally to pin its start to a Monday. On a focused bar, use the arrow keys to preview a move, Enter to save or Escape to cancel. A click opens the case details. Clear the start week under **Edit planning** to return to automatic scheduling. Moving a matrix alternative pins its own schedule and carries that week into the independent case when you prepare it.
+
 Each case appears once. The selected solution supplies its impact and effort. Until a solution is selected, Studio proposes the highest impact-minus-effort score and breaks ties by impact. Work already under way and fixed weeks take precedence. The planner sequences proposals per responsible person. An unscored case stays visible for assessment. **Prepare with Super Agent** works the chosen solution into a process design and automation plan. The existing build screen runs the components you approve.
 
 Choose **All matrix options** on the timeline to compare every solution identified in your quickscans. An alternative can be prepared as its own case. It retains the source evidence and audience, has its own pilot and schedule, and replaces its proposed row. Opening the same alternative again reuses its independent case.

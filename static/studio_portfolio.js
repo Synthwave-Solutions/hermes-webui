@@ -3,7 +3,7 @@
   'use strict';
   const copy = {
     cases:['Use cases','Use cases'], matrix:['Alle matrixopties','All matrix options'], projection:['Tijdlijn','Timeline'],
-    alternatives:['Ook de alternatieven uit iedere quickscan staan hier op impact en moeite. Hun weken zijn indicatief.','This view also schedules the alternatives from each quickscan by impact and effort. Their weeks are indicative.'],
+    alternatives:['Ook de alternatieven uit iedere quickscan staan hier op impact en moeite. Je kunt hun startweek vastzetten.','This view also schedules the alternatives from each quickscan by impact and effort. You can pin their start weeks.'],
     options:['items','items'], source_case:['Quickscan','Quickscan'], prepare_option:['Uitwerken als eigen use case','Prepare as a separate case'],
     share_individual:['Deze quickscan gaat over jouw eigen werk.','This quickscan covers your own work.'],
     share_team:['Teamleden kunnen de quickscan bekijken en aanvullen.','Team members can read and contribute to this quickscan.'],
@@ -24,7 +24,10 @@
     setup:['Planning aanpassen','Edit planning'], edit:['Open use case','Open use case'], pilot:['Pilotcriteria','Pilot criteria'],
     action:['Bouwplan met Super Agent','Prepare with Super Agent'], review:['Bouwplan bekijken','Review build plan'],
     none:['Nog geen use cases in deze weergave.','No use cases in this view yet.'], work:['Persoonlijk werk','Individual work'],
-    today:['Deze week','This week'], earlier:['Vorige 12 weken','Previous 12 weeks'], later:['Volgende 12 weken','Next 12 weeks'],
+    today:['Deze week','This week'], earlier:['Vorige periode','Previous period'], later:['Volgende periode','Next period'],
+    mine:['Ik','Me'], window:['Tijdvenster','Time window'], saved:['Startweek opgeslagen','Start week saved'],
+    moveHint:['Sleep een balk naar een andere week. Met het toetsenbord gebruik je ← en →, Enter om op te slaan en Esc om te annuleren.',
+              'Drag a bar to another week. On a keyboard, use ← and →, Enter to save and Esc to cancel.'],
     intro:['De matrix bepaalt de voorgestelde volgorde. Gestreepte balken zijn voorstellen, volle balken hebben een vaste startweek.',
            'Matrix scores set the proposed order. Dashed bars are proposals. Solid bars have a fixed start week.'],
     loading:['Roadmap ophalen…','Loading roadmap…'], retry:['Opnieuw laden','Reload'], automatic:['Automatisch','Automatic'],
@@ -56,7 +59,12 @@
     const hint=el.parentElement.querySelector('[data-scope-hint]');
     if(hint)hint.textContent=t('share_'+scanPayload(el.value).scan_scope);
   }
-  let view='org',subject='',offset=0,matrix=false;
+  let view='auto',subject='',offset=0,span=12,matrix=false;
+  function scheduleBody(row,settings){
+    return row.alternative
+      ? {id:row.source_case, revision:row.revision, option_schedule:{id:row.id,start:settings.start}}
+      : {id:row.id, revision:row.revision, roadmap_settings:settings};
+  }
   function detail(host,r,trigger,reload){
     const dialog=document.createElement('dialog');
     dialog.className='ucp-dialog';dialog.setAttribute('aria-labelledby','ucp-detail-title');
@@ -70,11 +78,11 @@
       ${fact('owner',person(r.assignee))}${fact('phase',phase)}${fact('planning',dates)}
       ${r.impact!=null?fact('impact',r.impact+'/5 · '+t('effort')+' '+r.effort+'/5'):''}</dl>
       ${r.criteria.length?`<h3>${h(t('pilot'))}</h3><ul>${r.criteria.map(x=>'<li>'+h(x)+'</li>').join('')}</ul>`:''}
-      ${r.editable&&!r.alternative?`<details><summary>${h(t('setup'))}</summary><form>
-      <label>${h(t('stream'))}<input name="workstream" maxlength="100" value="${h(r.workstream)}" placeholder="${h(stream(r))}"></label>
-      <label>${h(t('owner'))}<input type="email" name="assignee" value="${h(r.assignee)}"></label>
+      ${r.editable?`<details><summary>${h(t('setup'))}</summary><form>
+      ${!r.alternative?`<label>${h(t('stream'))}<input name="workstream" maxlength="100" value="${h(r.workstream)}" placeholder="${h(stream(r))}"></label>
+      <label>${h(t('owner'))}<input type="email" name="assignee" value="${h(r.assignee)}"></label>`:''}
       <label>${h(t('start'))}<input type="date" name="start" value="${h(r.start||'')}"></label>
-      <label>${h(t('duration'))}<input type="number" min="1" max="52" name="weeks" value="${h(r.weeks||'')}" placeholder="${h(r.plan?.weeks||'')}"></label>
+      ${!r.alternative?`<label>${h(t('duration'))}<input type="number" min="1" max="52" name="weeks" value="${h(r.weeks||'')}" placeholder="${h(r.plan?.weeks||'')}"></label>`:''}
       <small>${h(t('autoHint'))}</small><button class="sm-btn" type="submit">${h(t('save'))}</button><span role="status"></span></form></details>`:''}</div>
       <footer><span role="status" data-result></span><button type="button" class="sm-btn" data-open>${h(t('edit'))}</button>
       ${r.editable&&r.solution_id?`<button type="button" class="sm-btn primary" data-agent>${h(t(r.alternative?'prepare_option':r.has_plan?'review':'action'))}</button>`:''}</footer>`;
@@ -95,45 +103,179 @@
     const form=dialog.querySelector('form');
     if(form)form.onsubmit=async e=>{
       e.preventDefault();const button=form.querySelector('button'),status=form.querySelector('[role=status]');button.disabled=true;status.textContent=t('wait');
-      try {await api('/api/studio/usecase',{method:'POST',retries:0,body:JSON.stringify({id:r.id,revision:r.revision,roadmap_settings:Object.fromEntries(new FormData(form))})});
+      try {await api('/api/studio/usecase',{method:'POST',retries:0,body:JSON.stringify(scheduleBody(r,Object.fromEntries(new FormData(form))))});
         dialog.close();await reload();
       } catch(err){status.textContent=err.message;button.disabled=false;}
     };
   }
-  async function render(container){
-    const host=document.createElement('section');host.className='ucp';container.replaceChildren(host);
-    host.innerHTML=`<p role="status">${h(t('loading'))}</p>`;
-    let rows;
-    try{rows=(await api('/api/studio/usecases?view=roadmap'+(matrix?'&matrix=all':''),{fresh:true})).items;}
-    catch(e){if(host.isConnected){host.textContent=e.message;const retry=document.createElement('button');retry.className='sm-btn';retry.textContent=t('retry');retry.onclick=()=>render(container);host.append(retry);}return;}
-    if(!host.isConnected)return;
-    function paint(){
-      const field={team:'team',department:'department',person:'assignee'}[view];
-      const choices=new Map();if(field)for(const r of rows){
-        const k=r[field]||'';choices.set(k,view==='person'?person(k):r[field+'_name']||t(view==='team'?'noTeam':'noDept'));
+  // A click opens the case. Only a horizontal gesture or the arrow keys starts a move.
+  function bindMoves(host,rows,getAxis,save){
+    const cal=window.SPRoadmap;
+    let move=null, suppressClick=null, frame=0;
+    function begin(bar,pointer){
+      const row=rows.find(r=>r.id===bar.dataset.rmEdit);
+      const track=bar.parentElement, scroll=bar.closest('.rm-scroll');
+      const axis=getAxis();
+      return {bar,row,track,scroll,axis,pointer,delta:0,active:false,
+        origin:cal.weeksBetween(axis.first,cal.day(row.plan.start)),
+        column:bar.style.gridColumn, caption:bar.firstElementChild.textContent};
+    }
+    function preview(delta){
+      const m=move, width=m.row.plan.weeks;
+      m.delta=Math.max(1-width-m.origin,Math.min(m.axis.n-1-m.origin,delta));
+      const from=Math.max(0,m.origin+m.delta), end=Math.min(m.axis.n,m.origin+m.delta+width);
+      m.date=cal.addWeeks(cal.day(m.row.plan.start),m.delta);
+      m.bar.style.gridColumn=(from+1)+' / span '+(end-from);
+      m.bar.classList.add('ucp-moving');
+      m.bar.firstElementChild.textContent=cal.short(m.date);
+      host.querySelector('[data-ucp-status]').textContent=t('start')+' · '+cal.short(m.date)+' '+m.date.getUTCFullYear();
+    }
+    function finish(commit){
+      if(!move)return;
+      const m=move;move=null;cancelAnimationFrame(frame);
+      if(m.pointer!=null && m.bar.hasPointerCapture(m.pointer))m.bar.releasePointerCapture(m.pointer);
+      m.bar.classList.remove('ucp-moving');m.bar.style.gridColumn=m.column;
+      m.bar.firstElementChild.textContent=m.caption;
+      host.querySelector('[data-ucp-status]').textContent='';
+      if(commit && m.delta)void save(m.row,cal.iso(m.date));
+    }
+    function pointerWeek(){
+      const m=move;
+      const relative=m.x-m.track.getBoundingClientRect().left;
+      return Math.round((relative-m.grab)/(m.track.getBoundingClientRect().width/m.axis.n));
+    }
+    function edgeScroll(){
+      if(!move?.active || !host.isConnected || !move.bar.isConnected)return;
+      const m=move, box=m.scroll.getBoundingClientRect();
+      const left=Math.max(box.left,m.track.previousElementSibling.getBoundingClientRect().right);
+      const step=m.x>box.right-24?8:m.x<left+18?-8:0;
+      if(!step)return;
+      const before=m.scroll.scrollLeft;m.scroll.scrollLeft+=step;
+      if(m.scroll.scrollLeft===before)return;
+      preview(pointerWeek());frame=requestAnimationFrame(edgeScroll);
+    }
+    host.onpointerdown=e=>{
+      suppressClick=null;
+      const bar=e.target.closest('[data-ucp-move]');
+      if(!bar || !e.isPrimary || e.button!==0 || host.inert)return;
+      finish(false);move=begin(bar,e.pointerId);
+      move.x=move.startX=e.clientX;move.startY=e.clientY;
+      move.grab=move.x-move.track.getBoundingClientRect().left;
+      bar.setPointerCapture(e.pointerId);
+    };
+    host.onpointermove=e=>{
+      if(!move || move.pointer!==e.pointerId)return;
+      move.x=e.clientX;
+      if(!move.active){
+        const dx=Math.abs(e.clientX-move.startX),dy=Math.abs(e.clientY-move.startY);
+        if(dy>6 && dy>dx){finish(false);return;}
+        if(dx<6)return;
+        move.active=true;
       }
-      if(field&&!choices.has(subject)){const me=window.__GOV_ME__?.email;subject=view==='person'&&choices.has(me)?me:(choices.keys().next().value||'');}
-      const list=field?rows.filter(r=>(r[field]||'')===subject):rows;
-      const groups=new Map();for(const r of list){const k=stream(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
-      const gantt=window.SPRoadmap, ax=gantt.windowAxis(offset);
+      preview(pointerWeek());cancelAnimationFrame(frame);edgeScroll();
+    };
+    host.onpointerup=e=>{
+      if(!move || e.pointerId!==move.pointer)return;
+      if(move.active){suppressClick=move.bar;move.x=e.clientX;preview(pointerWeek());}
+      finish(move.active);
+    };
+    host.onlostpointercapture=host.onpointercancel=e=>{
+      if(move && move.pointer===e.pointerId)finish(false);
+    };
+    host.addEventListener('click',e=>{
+      if(suppressClick && e.target.closest('button')===suppressClick){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+      suppressClick=null;
+    },true);
+    host.onkeydown=e=>{
+      const bar=e.target.closest('[data-ucp-move]');
+      if(!bar || host.inert)return;
+      if(e.key==='Escape' && move){e.preventDefault();if(move.pointer!=null)suppressClick=move.bar;finish(false);return;}
+      if(move?.pointer!=null)return;
+      if(e.key==='Enter' && move){e.preventDefault();finish(true);return;}
+      if(!['ArrowRight','ArrowLeft'].includes(e.key))return;
+      e.preventDefault();move=move || begin(bar,null);move.active=true;
+      preview(move.delta+(e.key==='ArrowRight'?1:-1));
+    };
+    host.onfocusout=e=>{if(move?.pointer===null && e.target===move.bar)finish(false);};
+  }
+  async function render(container,restore={}){
+    const host=document.createElement('section');host.className='ucp';
+    // Keep the scroll anchor while refreshing a long portfolio after a drop.
+    const previous=container.querySelector(':scope > .ucp');
+    if(previous)host.style.minHeight=previous.offsetHeight+'px';
+    container.replaceChildren(host);
+    host.innerHTML=`<p role="status">${h(t('loading'))}</p>`;
+    const query=new URLSearchParams({view:'roadmap',level:view});
+    if(subject)query.set('target',subject);
+    if(matrix)query.set('matrix','all');
+    let projection;
+    try{projection=await api('/api/studio/usecases?'+query,{fresh:true});}
+    catch(e){
+      if(!host.isConnected)return;
+      if(e.status===403 && view!=='auto'){view='auto';subject='';return render(container);}
+      host.style.minHeight='';host.textContent=e.message;const retry=document.createElement('button');retry.className='sm-btn';
+      retry.textContent=t('retry');retry.onclick=()=>render(container);host.append(retry);return;
+    }
+    if(!host.isConnected || !projection)return;
+    const {items:rows,levels,me}=projection;
+    view=projection.level;subject=projection.target;
+    const currentAxis=()=>window.SPRoadmap.windowAxis(offset,span);
+    function paint(){
+      const choices=Object.entries(levels[view]).map(([k,v])=>[k,
+        view==='person'?(k===me?t('mine')+' · ':'')+person(k):v]);
+      const groups=new Map();for(const r of rows){const k=stream(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+      const gantt=window.SPRoadmap, ax=currentAxis();
       host.innerHTML=`<div class="ucp-head"><p>${h(t(matrix?'alternatives':'intro'))}</p><div class="ucp-controls">
-        <div class="om-seg" role="group" aria-label="${h(t('scope'))}">${['person','team','department','org'].map(k=>`<button type="button" data-ucp-view="${k}" aria-pressed="${view===k}">${h(t(k))}</button>`).join('')}</div>
-        ${field&&choices.size?`<select data-ucp-filter aria-label="${h(t(view))}" class="om-select">${[...choices].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${h(k)}" ${subject===k?'selected':''}>${h(v)}</option>`).join('')}</select>`:''}</div></div>
-        <div class="ucp-axis"><div class="ucp-mode" role="group" aria-label="${h(t('projection'))}">${['cases','matrix'].map(k=>`<button type="button" data-ucp-mode="${k}" aria-pressed="${matrix===(k==='matrix')}">${h(t(k))}</button>`).join('')}<small>${list.length} ${h(t(matrix?'options':'num'))}</small></div><div><button type="button" class="sm-btn" data-shift="-12" aria-label="${h(t('earlier'))}">‹</button>
-        <button type="button" class="sm-btn" data-shift="0">${h(t('today'))}</button><button type="button" class="sm-btn" data-shift="12" aria-label="${h(t('later'))}">›</button></div></div>
-        ${!list.length?`<p class="om-empty">${h(t('none'))}</p>`:`<div class="rm rm-scroll" tabindex="0" aria-label="${h(t('group'))}"><div class="rm-chart" style="--rm-n:${ax.n}">${gantt.headHtml(ax)}
+        <div class="om-seg" role="group" aria-label="${h(t('scope'))}">${Object.keys(levels).map(k=>`<button type="button" data-ucp-view="${k}" aria-pressed="${view===k}">${h(t(k))}</button>`).join('')}</div>
+        ${choices.length?`<select data-ucp-filter aria-label="${h(t(view))}" class="om-select">${[...choices].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${h(k)}" ${subject===k?'selected':''}>${h(v)}</option>`).join('')}</select>`:''}</div></div>
+        <div class="ucp-axis"><div class="ucp-mode" role="group" aria-label="${h(t('projection'))}">${['cases','matrix'].map(k=>`<button type="button" data-ucp-mode="${k}" aria-pressed="${matrix===(k==='matrix')}">${h(t(k))}</button>`).join('')}<small>${rows.length} ${h(t(matrix?'options':'num'))}</small></div><div><select class="om-select" data-ucp-span aria-label="${h(t('window'))}">${[6,12,26].map(n=>`<option value="${n}" ${span===n?'selected':''}>${n} ${h(t('weeks'))}</option>`).join('')}</select><button type="button" class="sm-btn" data-shift="${-span}" aria-label="${h(t('earlier'))}">‹</button>
+        <button type="button" class="sm-btn" data-shift="0">${h(t('today'))}</button><button type="button" class="sm-btn" data-shift="${span}" aria-label="${h(t('later'))}">›</button></div></div>
+        <div class="ucp-move-guide"><small id="ucp-move-hint">${rows.some(r=>r.plan&&r.editable)?h(t('moveHint')):''}</small><output data-ucp-status role="status"></output></div>
+        ${!rows.length?`<p class="om-empty">${h(t('none'))}</p>`:`<div class="rm rm-scroll" tabindex="0" aria-label="${h(t('group'))}"><div class="rm-chart" style="--rm-n:${ax.n}">${gantt.headHtml(ax)}
         ${[...groups.entries()].map(([k,items])=>`<section class="rm-group"><div class="rm-row rm-group-head"><div class="rm-left"><strong>${h(k)}</strong> <span class="om-side-count">${items.length}</span></div><div class="rm-track"></div></div>
         ${items.map(r=>`<div class="rm-row rm-item" data-ucp-row="${h(r.id)}"><div class="rm-left"><button type="button" class="rm-title" data-rm-edit="${h(r.id)}">${h(name(r))}</button>
         <span class="rm-sub">${h(person(r.assignee))}${r.impact!=null?' · '+h(t('impact'))+' '+r.impact+' / '+h(t('effort'))+' '+r.effort:''}</span></div>
         <div class="rm-track">${r.plan?gantt.barHtml(r,ax,false):`<button class="ucp-unscored" data-rm-edit="${h(r.id)}">${h(t('scoring'))}</button>`}</div></div>`).join('')}</section>`).join('')}</div></div>`}`;
+
     }
-    paint();
-    host.onchange=e=>{if(e.target.matches('[data-ucp-filter]')){subject=e.target.value;paint();host.querySelector('[data-ucp-filter]')?.focus();}};
+    async function saveMove(row,start){
+      if(host.inert)return;
+      host.inert=true;
+      const scroll=host.querySelector('.rm-scroll').scrollLeft;
+      const status=host.querySelector('[data-ucp-status]');status.textContent=t('wait');
+      let message;
+      try {
+        await api('/api/studio/usecase',{method:'POST',retries:0,body:JSON.stringify(scheduleBody(row,{start}))});
+        message=t('saved')+' · '+start;
+      } catch(e){message=e.message;}
+      if(host.isConnected)await render(container,{row:row.id,scroll,message});
+    }
+    function showChart(){
+      paint();
+      host.querySelector('.rm-scroll')?.scrollTo(restore.scroll||0,0);
+      if(restore.row){
+        const row=host.querySelector('[data-ucp-row="'+CSS.escape(restore.row)+'"]');
+        (row?.querySelector('.rm-bar,.rm-off')||row?.querySelector('.rm-title'))?.focus({preventScroll:true});
+      }
+      if(restore.message)host.querySelector('[data-ucp-status]').textContent=restore.message;
+      if(restore.focus)host.querySelector(restore.focus)?.focus({preventScroll:true});
+    }
+    showChart();host.style.minHeight='';
+    bindMoves(host,rows,currentAxis,saveMove);
+    host.onchange=e=>{
+      if(e.target.matches('[data-ucp-filter]')){
+        subject=e.target.value;void render(container,{focus:'[data-ucp-filter]'});
+      }else if(e.target.matches('[data-ucp-span]')){
+        span=Number(e.target.value);paint();host.querySelector('[data-ucp-span]').focus();
+      }
+    };
     host.onclick=e=>{
       if(e.target.closest('dialog'))return;
       const b=e.target.closest('button');if(!b)return;
       if(b.dataset.ucpMode){matrix=b.dataset.ucpMode==='matrix';void render(container);return;}
-      if(b.dataset.ucpView){view=b.dataset.ucpView;subject='';paint();host.querySelector('[data-ucp-view="'+view+'"]').focus();}
+      if(b.dataset.ucpView){view=b.dataset.ucpView;subject='';void render(container,{focus:'[data-ucp-view="'+view+'"]'});}
       else if(b.hasAttribute('data-shift')){const shift=Number(b.dataset.shift);offset=shift?offset+shift:0;paint();host.querySelector('[data-shift="'+shift+'"]').focus();}
       else if(b.dataset.rmEdit){const row=rows.find(r=>r.id===b.dataset.rmEdit);if(row)detail(host,row,b,()=>render(container));}
     };

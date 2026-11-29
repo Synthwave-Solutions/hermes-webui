@@ -35,6 +35,14 @@ def set_scope(view, doc, body):
                department=target if kind == "department" else "")
 
 
+def start_week(value):
+    from api import studio_library as lib
+    day = lib._day(value)
+    if value and (day is None or day.year > 9997):
+        raise ValueError("Invalid start date")
+    return lib._monday(day).isoformat() if day else ""
+
+
 def set_settings(doc, raw):
     from api import studio, studio_library as lib
     if not isinstance(raw, dict):
@@ -50,10 +58,7 @@ def set_settings(doc, raw):
             raise ValueError("Choose a responsible person with access to this case")
         settings["assignee"] = person
     if "start" in raw:
-        start = lib._day(raw["start"])
-        if raw["start"] and start is None:
-            raise ValueError("Invalid start date")
-        settings["start"] = lib._monday(start).isoformat() if start else ""
+        settings["start"] = start_week(raw["start"])
     if "weeks" in raw:
         weeks = str(raw["weeks"] or "")
         if weeks and (not weeks.isdigit() or len(weeks) > 2 or not 1 <= int(weeks) <= lib.MAX_WEEKS):
@@ -72,9 +77,58 @@ def fork_id(origin):
     return "uc_" + hashlib.sha256(raw).hexdigest()[:12]
 
 
-def items_for(view, *, matrix=False):
-    from api import studio, studio_library as lib
+def option_keys(doc):
+    from api import studio
+    return {fork_id({"case": doc["id"], "solution": sol["id"], "title": sol["title"]})
+            for opp in studio.clean_opportunities(doc.get("opportunities")) for sol in opp["solutions"]}
+
+
+def set_option_start(doc, change):
+    from api import studio
+    if not isinstance(change, dict) or "start" not in change:
+        raise ValueError("Invalid option schedule")
+    key = change.get("id")
+    if not isinstance(key, str) or key not in option_keys(doc) or studio._path(key).exists():
+        raise ValueError("The matrix option changed. Reload the roadmap.")
+    starts = doc.setdefault("option_starts", {})
+    start = start_week(change["start"])
+    if start:
+        starts[key] = start
+    else:
+        starts.pop(key, None)
+
+
+def projection(view, *, level="auto", target="", matrix=False):
     data = org.load()
+    rows = items_for(view, matrix=matrix, structure=data)
+    groups = audiences(view, data)
+    people = {view.email: view.email}
+    for row in rows:
+        if view.scope == org.SCOPE_ALL or row["team"] in view.lead_teams or row["department"] in view.departments:
+            people[row["assignee"]] = row["assignee"]
+        # Partners can browse the team cases already shared with them.
+        if getattr(view, "is_partner", False) and row["team"]:
+            groups["team"][row["team"]] = row["team_name"]
+    levels = {"person": people, **{kind: choices for kind, choices in groups.items() if choices}}
+    if view.scope == org.SCOPE_ALL:
+        levels["org"] = {}
+    if level == "auto":
+        level = "org" if "org" in levels else "person"
+    if level not in levels or (target and target not in levels[level]):
+        raise PermissionError("This roadmap view is unavailable")
+    if level != "org":
+        own = {"person": {view.email}, "team": view.member_teams | view.lead_teams,
+               "department": view.departments | {k.partition("/")[0] for k in view.member_teams | view.lead_teams}}
+        choices = levels[level]
+        target = target or min(choices, key=lambda key: (key not in own[level], choices[key].casefold(), key))
+        field = "assignee" if level == "person" else level
+        rows = [row for row in rows if row[field] == target]
+    return {"items": rows, "levels": levels, "level": level, "target": target, "me": view.email}
+
+
+def items_for(view, *, matrix=False, structure=None):
+    from api import studio, studio_library as lib
+    data = structure if structure is not None else org.load()
     groups = audiences(view, data)
     depts = org.departments(data)
     linked = {i["use_case"]: i for i in lib.backlog_items() if i.get("use_case") and lib._visible_item(view, i)}
@@ -121,7 +175,7 @@ def items_for(view, *, matrix=False):
                     outcome=candidate_goal.get("name") or candidate_opp.get("goal") or "",
                     kpi=candidate_goal.get("kpi", ""), target=candidate_goal.get("target", ""),
                     pain=candidate_opp.get("title", ""), how=candidate["how"], experiment=candidate["test"],
-                    criteria=[], status="idea", uc_phase="discover", start="", weeks=None)
+                    criteria=[], status="idea", uc_phase="discover", start=(doc.get("option_starts") or {}).get(key, ""), weeks=None)
     if matrix:
         existing = {row["id"] for row in rows}
         rows.extend(row for key, row in alternatives.items() if key not in existing)
