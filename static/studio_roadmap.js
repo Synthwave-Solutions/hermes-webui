@@ -112,19 +112,20 @@
       if (lastM && lastM.key === key) lastM.span++; else months.push({ key, span: 1, d });
     }
     return `<div class="rm-row rm-head" aria-hidden="true"><div class="rm-left"></div><div class="rm-track rm-months">${months.map(m =>
-        `<span style="grid-column:span ${m.span}">${m.span > 1 ? H(fmt(m.d, { month: 'long' }) + (m.d.getUTCMonth() === 0 || m === months[0] ? ' ' + m.d.getUTCFullYear() : '')) : ''}</span>`).join('')}</div></div>
+        `<span style="grid-column:span ${m.span}">${m.span > 1 ? H(fmt(m.d, { month: m.span < 3 ? 'short' : 'long' }) + (m.d.getUTCMonth() === 0 || m === months[0] ? ' ' + m.d.getUTCFullYear() : '')) : ''}</span>`).join('')}</div></div>
       <div class="rm-row rm-head rm-weeks" aria-hidden="true"><div class="rm-left">${H(w('wk'))}</div><div class="rm-track">${ax.weeks.map(d =>
         `<span class="${d.getTime() === ax.now.getTime() ? 'now' : ''}" title="${H(short(d))}">${isoWeek(d)}</span>`).join('')}</div></div>`;
   }
-  function barHtml(it, ax){
+  function barHtml(it, ax, expanded = R.edit === it.id){
     const a = weeksBetween(ax.first, day(it.plan.start)), b = a + it.plan.weeks;
     const from = Math.max(0, a), to = Math.min(ax.n, b);
+    if ((to <= 0 || from >= ax.n) && ax.portfolio) return `<button type="button" class="rm-off ${from >= ax.n ? 'right' : ''}" data-rm-edit="${H(it.id)}">${H(short(day(it.plan.start)))} ${from >= ax.n ? '→' : '←'}</button>`;
     if (to <= 0 || from >= ax.n) return `<span class="rm-off ${from >= ax.n ? 'right' : ''}" title="${H(short(day(it.plan.start)))}">${from >= ax.n ? '→' : '←'}</span>`;
     const end = addWeeks(day(it.plan.start), it.plan.weeks);
     const label = `${it.title}: ${w('s_' + it.status)}, ${w('from')} ${short(day(it.plan.start))} ${w('until')} ${short(new Date(end - DAY))} (${it.plan.weeks} ${w(it.plan.weeks === 1 ? 'week' : 'weeks')})${it.plan.auto ? ', ' + w('proposal').toLowerCase() : ''}`;
     const text = to - from >= 3 ? (it.uc_phase && it.status !== 'live' ? w('p_' + it.uc_phase) : w('s_' + it.status)) : '';
     return `<button type="button" class="rm-bar s-${H(it.status)}${it.plan.auto ? ' auto' : ''}${a < 0 ? ' clip-l' : ''}${b > ax.n ? ' clip-r' : ''}" style="grid-column:${from + 1} / span ${to - from}"
-      data-rm-edit="${H(it.id)}" aria-expanded="${R.edit === it.id}" aria-label="${H(label)}" title="${H(label)}"><span>${H(text)}</span></button>`;
+      data-rm-edit="${H(it.id)}" aria-expanded="${expanded}" aria-label="${H(label)}" title="${H(label)}"><span>${H(text)}</span></button>`;
   }
   function editHtml(it){
     const people = new Set([it.made_by, it.owner].filter(Boolean));
@@ -232,5 +233,9 @@
     if (!S()) return;
     try { const sc = await S().load(); if (R.host === host) { R.sc = sc; paint(); } } catch (_e) {}
   }
-  window.SPRoadmap = { render };
+  function windowAxis(offset){
+    const now = monday(today()), first = addWeeks(now, offset), n = 12;
+    return {now, first, n, portfolio:true, weeks: Array.from({length:n}, (_, i) => addWeeks(first, i))};
+  }
+  window.SPRoadmap = {render, headHtml, barHtml, windowAxis};
 })();

@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from api import org_structure
+from api import org_structure, studio_portfolio
 from api.helpers import j
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,9 @@ def _save(doc: dict) -> dict:
     return doc
 
 
-def _visible(view: org_structure.ViewScope, doc: dict) -> bool:
+def _visible(view: org_structure.ViewScope, doc: dict, groups=None) -> bool:
+    if studio_portfolio.participant(view, doc, groups):
+        return True
     if view.scope == org_structure.SCOPE_ALL or doc.get("owner") == view.email:
         return True
     team = doc.get("team") or ""
@@ -100,22 +102,30 @@ def _deletable(view, doc) -> bool:
     return doc.get("owner") == view.email or view.scope == org_structure.SCOPE_ALL
 
 
-def _editable(view, doc) -> bool:
+def _editable(view, doc, groups=None) -> bool:
+    if studio_portfolio.participant(view, doc, groups):
+        return True
     if _deletable(view, doc):
         return True
     # A consultant or developer works on every use case that belongs to a team.
     return bool(doc.get("team")) and view.partner_edits
 
 
-def list_for(view) -> list[dict]:
-    rows = []
+def visible_documents(view, groups=None):
+    groups = groups or studio_portfolio.audiences(view)
     for path in sorted(_dir().glob("uc_*.json")):
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if _visible(view, doc):
-            rows.append({k: doc.get(k) for k in ("id", "title", "owner", "team", "phase", "updated_at", "created_at", "voice_session",
+        if _visible(view, doc, groups):
+            yield doc
+
+
+def list_for(view) -> list[dict]:
+    rows = []
+    for doc in visible_documents(view):
+        rows.append({k: doc.get(k) for k in ("id", "title", "owner", "team", "phase", "updated_at", "created_at", "voice_session",
                                                  "consultant")}
                         | {"components": len(((doc.get("playbook") or {}).get("components") or [])),
                            "built": sum(1 for b in doc.get("build_log") or [] if b.get("status") == "ok")})
@@ -323,15 +333,28 @@ def update(view, body: dict, *, expected_revision=None) -> dict:
             doc = _load(uc_id)
             if not _editable(view, doc):
                 raise PermissionError("Only the owner can change this use case")
-            if expected_revision is not None and doc.get("updated_at") != expected_revision:
+            revision = expected_revision if expected_revision is not None else body.get("revision")
+            if revision is not None and doc.get("updated_at") != revision:
                 raise ValueError("This use case changed during generation. Review the latest canvas and retry.")
+        if "selected" in body or "opportunities" in body:
+            _, previous = selection(doc)
+            if previous:
+                for marker, artifact in (("process_solution", doc.get("process")), ("plan_solution", (doc.get("playbook") or {}).get("components"))):
+                    if artifact:
+                        doc.setdefault(marker, previous["id"])
+        if "scan_scope" in body:
+            studio_portfolio.set_scope(view, doc, body)
+        elif "team" in body and doc.get("scan_scope") and body["team"] != doc.get("team"):
+            raise ValueError("Change the quickscan audience to move this case")
+        if "roadmap_settings" in body:
+            studio_portfolio.set_settings(doc, body["roadmap_settings"])
         if "questions" in body:
             doc["questions"] = _brief_lines(body["questions"])
         if "automation_plan" in body:
             doc["automation_plan"] = _automation_plan(body["automation_plan"])
         if "title" in body:
             doc["title"] = _txt(body.get("title"), 120)
-        if "team" in body:
+        if "team" in body and "scan_scope" not in body:
             team = str(body.get("team") or "")
             if team and team not in org_structure.team_keys():
                 raise ValueError("Unknown team")
@@ -354,6 +377,8 @@ def update(view, body: dict, *, expected_revision=None) -> dict:
         if "opportunities" in body:
             doc["opportunities"] = clean_opportunities(body.get("opportunities"))
         if "voice_session" in body:
+            if view.email != doc["owner"]:
+                raise PermissionError("Only the owner can link an interview")
             sid = str(body.get("voice_session") or "")
             if sid and not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", sid):
                 raise ValueError("Invalid session")
@@ -364,6 +389,13 @@ def update(view, body: dict, *, expected_revision=None) -> dict:
             doc["selected"] = _txt(body.get("selected"), 24)
             if doc["selected"] and selection(doc) == (None, None):
                 raise ValueError("Unknown opportunity or solution")
+        if "process" in body or "components" in body:
+            _, selected_solution = selection(doc)
+            if selected_solution:
+                if "process" in body:
+                    doc["process_solution"] = selected_solution["id"]
+                if "components" in body:
+                    doc["plan_solution"] = selected_solution["id"]
         if "process" in body:
             doc["process"] = clean_process(body.get("process"))
         if "components" in body:
@@ -577,6 +609,8 @@ def run_step(view, body: dict) -> dict:
     doc = _load(str(body.get("id") or ""))
     if not _editable(view, doc):
         raise PermissionError("Only the owner can change this use case")
+    if body.get("revision") is not None and body["revision"] != doc.get("updated_at"):
+        raise ValueError("This use case changed. Review the current design and retry.")
     step = body.get("step")
     text = str(body.get("input") or "").strip()[:MAX_TEXT]
     team_name = ""
@@ -589,7 +623,9 @@ def run_step(view, body: dict) -> dict:
     from api import studio_library
     org = studio_library.context_text()
     org_block = f"Over de organisatie (gebruik dit als context, verzin er niets bij):\n{org}\n\n" if org else ""
-    person = studio_library.person_context_text(doc.get("owner") or view.email)
+    scope = doc.get("scan_scope") or ("team" if doc.get("team") else "individual")
+    org_block += studio_portfolio.interview_context(doc)
+    person = studio_library.person_context_text(doc.get("owner") or view.email) if scope == "individual" else ""
     if person:
         org_block += f"Over de persoon die dit vertelt:\n{person}\n\n"
     previous_questions = (doc.get("process") or {}).get("questions") if step == "design" else doc.get("questions")
@@ -690,7 +726,10 @@ def handle_get(handler, parsed) -> bool:
         return True
     try:
         if path == "/api/studio/usecases":
-            j(handler, {"usecases": list_for(view), "viewer": view.to_dict(),
+            if (parse_qs(parsed.query or "").get("view") or [""])[0] == "roadmap":
+                j(handler, {"items": studio_portfolio.items_for(view)})
+                return True
+            j(handler, {"usecases": list_for(view), "audiences": studio_portfolio.audiences(view), "viewer": view.to_dict(),
                         "partners": [{k: p[k] for k in ("email", "name", "role", "org")}
                                      for p in org_structure.current_partners()],
                         "teams": [{"key": k, "name": (t or {}).get("name") or k}

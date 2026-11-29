@@ -271,3 +271,48 @@ def test_workshop_persists_followups_exceptions_and_pilot_without_inventing_time
     plan = run("playbook")["automation_plan"]
     assert plan["stages"][0]["ready_when"] == "Elke afwijking beoordeeld"
     assert studio.update(owner, {"id": uc["id"], "components": []})["automation_plan"] == plan
+
+
+def test_scoped_quickscans_and_matrix_roadmap(env):
+    from api import studio_portfolio as portfolio
+    owner = _view(OWNER, env)
+    admin = _view(ADMIN, env)
+    team = "finance/debiteuren"
+    cases = []
+    for name, impact, effort in [("Portaal", 2, 5), ("Controle", 5, 1)]:
+        cases.append(studio.update(owner, {"scan_scope": "team", "team": team, "title": name,
+            "opportunities": [{"id": "o1", "title": name, "solutions": [{"id": "o1s1", "title": name,
+                "impact": impact, "effort": effort}]}], "goals": [{"name": "Minder correcties"}]}))
+    draft = studio.update(owner, {"scan_scope": "department", "department": "finance", "title": "Afdeling"})
+    personal = studio.update(owner, {"scan_scope": "individual", "title": "Mijn scan"})
+    colleague = org.ViewScope(email="peer@example.com", scope=org.SCOPE_TEAMS, member_teams={team})
+    rows = {r["id"]: r for r in portfolio.items_for(colleague)}
+    assert set(rows) == {draft["id"], *(d["id"] for d in cases)}
+    assert rows[cases[1]["id"]]["plan"]["start"] < rows[cases[0]["id"]]["plan"]["start"]
+    assert rows[draft["id"]]["plan"] is None
+    assert not portfolio.items_for(_view(OTHER, env))
+    assert len(portfolio.items_for(admin)) == 4
+    with pytest.raises((PermissionError, ValueError)):
+        studio.update(_view(OTHER, env), {"scan_scope": "department", "department": "finance"})
+    with pytest.raises(PermissionError):
+        studio.update(colleague, {"id": draft["id"], "scan_scope": "individual"})
+    studio.update(owner, {"id": cases[1]["id"], "roadmap_settings": {"workstream": "Offertes", "weeks": 2,
+        "start": "2027-01-12", "assignee": OWNER}})
+    row = next(r for r in portfolio.items_for(owner) if r["id"] == cases[1]["id"])
+    assert (row["workstream"], row["plan"]["start"], row["plan"]["auto"]) == ("Offertes", "2027-01-11", False)
+    assert personal["scan_scope"] == "individual"
+
+
+def test_roadmap_selected_score_and_concurrent_schedule(env):
+    from api import studio_portfolio as portfolio
+    view = _view(OWNER, env)
+    case = studio.update(view, {"opportunities": [{"id": "o1", "title": "Offertes controleren", "solutions": [
+        {"id": "o1s1", "title": "Snelle check", "impact": 5, "effort": 1},
+        {"id": "o1s2", "title": "Proceswijziging", "impact": 4, "effort": 4}]}]})
+    assert portfolio.items_for(view)[0]["solution"] == "Snelle check"
+    changed = studio.update(view, {"id": case["id"], "selected": "o1s2"})
+    row, = portfolio.items_for(view)
+    assert (row["solution_id"], row["chosen"], row["plan"]["weeks"]) == ("o1s2", True, 5)
+    with pytest.raises(ValueError):
+        studio.update(view, {"id": case["id"], "revision": case["updated_at"], "roadmap_settings": {"workstream": "Oud"}})
+    assert studio._load(case["id"])["updated_at"] == changed["updated_at"]

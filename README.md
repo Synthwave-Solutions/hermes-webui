@@ -895,3 +895,9 @@ most once every 30 seconds. The process runs one import worker and keeps the
 successful result until restart. It does not construct an agent, run tools,
 read a chat, or send a provider request. `HERMES_WEBUI_PREWARM=0` disables it.
 Only process-global import state changes; chat history and drafts are unchanged.
+
+### Studio quickscans and the use-case roadmap
+
+In Studio → Use cases, choose an individual, team or department before starting a quickscan. The chosen group can contribute to its shared case. Voice and typed interviews use the same scope. Open **Use-case roadmap** to see the cases you can access by responsible person, team, department or organisation. Click a Gantt bar or a case title to see the outcome, success measure, pilot criteria and workstream, or adjust its planning.
+
+Each case appears once. The selected solution supplies its impact and effort. Until a solution is selected, Studio proposes the highest impact-minus-effort score and breaks ties by impact. Work already under way and fixed weeks take precedence. The planner sequences proposals per responsible person. An unscored case stays visible for assessment. **Prepare with Super Agent** works the chosen solution into a process design and automation plan. The existing build screen runs the components you approve.
