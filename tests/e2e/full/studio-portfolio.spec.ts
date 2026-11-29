@@ -139,6 +139,9 @@ test('STUDIO GANTT moves persist after dragging, keyboard confirmation and touch
   await page.locator('.ucp').screenshot({path:info.outputPath('gantt-desktop.png')});
   await page.setViewportSize({width:390,height:844});
   await page.locator('[data-ucp-span]').selectOption('6');
+  const previous=await page.locator('[data-shift="-6"]').boundingBox();
+  const next=await page.locator('[data-shift="6"]').boundingBox();
+  expect(previous!.y).toBeCloseTo(next!.y,0);
   await bar.scrollIntoViewIfNeeded();
   const touch=await page.context().newCDPSession(page);
   await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true});

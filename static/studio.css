@@ -553,3 +553,12 @@ button.rm-bar{cursor:pointer}
 .ucp .rm-bar[data-ucp-move]::before{content:"";width:4px;height:10px;min-width:4px;margin-inline-end:5px;border-inline:1px solid currentColor;opacity:.65}
 #mainStudio .ucp .rm-bar.ucp-moving{cursor:grabbing;transform:none;scale:1;animation:none;transition:none;z-index:1;border-style:solid;box-shadow:0 0 0 3px color-mix(in srgb,var(--stream-color) 30%,transparent)}
 @media(pointer:coarse){.ucp .rm-bar[data-ucp-move]{min-height:34px}}
+@container studio-workspace (max-width:560px){
+  .ucp-axis>div:has([data-ucp-span]){display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;width:100%;gap:4px}
+  .ucp-axis [data-ucp-span]{min-width:0;width:100%}
+  .ucp-axis [data-shift]{padding-inline:8px}
+}
+@container studio-workspace (max-width:265px){
+  .ucp-axis>div:has([data-ucp-span]){grid-template-columns:auto minmax(0,1fr) auto}
+  .ucp-axis [data-ucp-span]{grid-column:1/-1}
+}
