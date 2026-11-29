@@ -1734,6 +1734,9 @@ core generation guard. The guard runs before reuse; replaced database or WAL
 generation errors propagate rather than being hidden by reopening. Older cores
 without the guard, closed handles, and different profile paths retain the fresh
 open path. Existing agent eviction and credential self-heal own handle cleanup.
+On engines with a shared SessionDB registry, each new persistent agent acquires one
+reference for its profile database. Closing one agent releases its reference. The
+engine retires replaced database generations and closes the final reference.
 No transcript, tool schemas, model selection, or prompt context is cached here.
 
 ### Fresh persistent-state snapshot preparation

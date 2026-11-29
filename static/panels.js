@@ -1495,6 +1495,19 @@ function _cronScriptCardHtml(job){
         <div class="detail-script">${esc(script)}</div>
         ${workdirRow}
         <div class="detail-hint cron-script-card-hint">${esc(t('cron_script_path_hint') || 'Resolved under the runtime scripts directory unless an absolute path. Edit the script file on the server to change behavior.')}</div>
+        ${window.cronScriptButtonHtml ? window.cronScriptButtonHtml(job) : ''}
+      </div>`;
+}
+
+// Agent jobs with a pre-run script or script paths in their prompt get the
+// same entry to the scripts editor (static/cron_scripts.js).
+function _cronAgentScriptsCardHtml(job){
+  if (!window.cronScriptButtonHtml || !window.cronJobHasScripts || !window.cronJobHasScripts(job)) return '';
+  const script = String(job && job.script || '').trim();
+  return `<div class="detail-card cron-script-card">
+        <div class="detail-card-title">${esc(t('cron_scripts_card_title') || 'Scripts')}</div>
+        ${script ? `<div class="detail-script">${esc(script)}</div>` : `<div class="detail-hint">${esc(t('cron_scripts_prompt_refs') || 'The instruction of this task names script files.')}</div>`}
+        ${window.cronScriptButtonHtml(job)}
       </div>`;
 }
 
@@ -2266,7 +2279,7 @@ function _renderCronDetail(job){
     job.provider && job.model ? `${esc(job.provider)}/${esc(job.model)}` :
     job.model ? esc(job.model) :
     job.provider ? esc(job.provider) :
-    isNoAgent ? '' : esc(t('cron_model_use_default') || 'Use profile default');
+    isNoAgent ? '' : esc(t('cron_model_use_default'));
   const profileLabel = _cronProfileLabel(job.profile);
   const profileTitle = _cronProfileTitle(job.profile);
   const ownerProfileName = _cronOwnerProfileName(job);
@@ -2310,6 +2323,7 @@ function _renderCronDetail(job){
   const outputTitle = _cronOutputTitle(job);
   const skillsRow = isNoAgent ? '' : `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_skills_label') || 'Skills')}</div><div class="detail-row-value">${esc(skills)}</div></div>`;
   const instructionCard = isNoAgent ? _cronScriptCardHtml(job) : _cronAgentPromptCardHtml(job);
+  const agentScriptsCard = isNoAgent ? '' : _cronAgentScriptsCardHtml(job);
   body.innerHTML = `
     <div class="main-view-content">
       ${attentionBanner}
@@ -2325,7 +2339,8 @@ function _renderCronDetail(job){
         <div class="detail-row"><div class="detail-row-label">${esc(t('cron_next'))}</div><div class="detail-row-value">${esc(nextRun)}</div></div>
         <div class="detail-row"><div class="detail-row-label">${esc(t('cron_last'))}</div><div class="detail-row-value">${esc(lastRun)}</div></div>
         <div class="detail-row"><div class="detail-row-label">${esc(t('cron_deliver_label') || 'Deliver')}</div><div class="detail-row-value">${esc(deliver)}${deliveryMuted}</div></div>
-        <div class="detail-row"><div class="detail-row-label">${esc(t('cron_mode_label') || 'Mode')}</div><div class="detail-row-value"><span class="detail-badge cron-mode-badge ${isNoAgent ? 'script' : 'agent'}" id="cronJobMode">${esc(cronJobMode)}</span>${modelProvider ? ` <code>${modelProvider}</code>` : ''}</div></div>
+        <div class="detail-row"><div class="detail-row-label">${esc(t('cron_mode_label') || 'Mode')}</div><div class="detail-row-value"><span class="detail-badge cron-mode-badge ${isNoAgent ? 'script' : 'agent'}" id="cronJobMode">${esc(cronJobMode)}</span></div></div>
+        ${isNoAgent ? '' : `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_model_label'))}</div><div class="detail-row-value">${modelProvider}</div></div>`}
         ${botRow}
         ${showOwnerRow && _cronProfileName(job.profile) ? `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_profile_label') || 'Profile')}</div><div class="detail-row-value"><span class="detail-badge active" title="${esc(profileTitle)}">${esc(profileLabel)}</span></div></div>` : ''}
         ${_cronNotifyDetailRowHtml(job)}
@@ -2333,6 +2348,7 @@ function _renderCronDetail(job){
         ${lastError}
       </div>
       ${instructionCard}
+      ${agentScriptsCard}
       <div class="detail-card ${!isReadOnly && _cronNewJobIds.has(String(job.id)) ? 'has-new-run' : ''}" id="cronDetailRuns">
         <div class="detail-card-title">${esc(outputTitle)}</div>
         <div style="color:var(--muted);font-size:12px">${isReadOnly
@@ -2726,6 +2742,16 @@ function _renderCronForm({ name, schedule, prompt, deliver, profile, toast_notif
           <input type="text" id="cronFormName" value="${esc(name || '')}" placeholder="${esc(t('cron_name_placeholder') || 'Optional')}" autocomplete="off">
         </div>
         <div class="detail-form-row">
+          <label${isNoAgent ? '' : ' for="cronFormModel"'}>${esc(t('cron_model_label'))}</label>
+          ${isNoAgent ? '' : `
+            <input type="text" id="cronFormModelSearch" aria-label="${esc(t('model_search_placeholder'))}" placeholder="${esc(t('model_search_placeholder'))}" autocomplete="off" spellcheck="false" disabled>
+            <select id="cronFormModel" aria-describedby="cronFormModelHint" disabled>
+              <option value="">${esc(t('loading'))}</option>
+            </select>
+            <div id="cronFormModelNoMatches" class="detail-form-hint" role="status" hidden>${esc(t('model_search_no_results'))}</div>`}
+          <div id="cronFormModelHint" class="detail-form-hint">${esc(t(isNoAgent ? 'cron_model_no_agent_hint' : 'cron_model_hint'))}</div>
+        </div>
+        <div class="detail-form-row">
           <label for="cronFormEmoji">${esc(t('cron_emoji_label') || 'Emoji')}</label>
           <div class="cron-emoji-row">
             <input type="text" id="cronFormEmoji" value="${esc(emoji || '')}" maxlength="8" placeholder="${esc(t('cron_emoji_placeholder') || 'e.g. 📬')}" autocomplete="off" spellcheck="false">
@@ -2807,13 +2833,6 @@ function _renderCronForm({ name, schedule, prompt, deliver, profile, toast_notif
           </select>
           <div class="detail-form-hint">${esc(t('cron_profile_server_default_hint') || 'Uses the WebUI server default profile at run time')}</div>
         </div>
-        <div class="detail-form-row">
-          <label for="cronFormModel">${esc(t('cron_model_label') || 'Model')}</label>
-          <select id="cronFormModel"${isNoAgent ? ' disabled' : ''}>
-            <option value="">loading...</option>
-          </select>
-          <div class="detail-form-hint">${esc(isNoAgent ? (t('cron_model_no_agent_hint') || 'No-agent jobs run the configured script directly; model is unused.') : (t('cron_model_hint') || 'Use the profile default model at run time, or pin this job to a specific provider/model.'))}</div>
-        </div>
         ${_cronNotifyFieldsetHtml(notifyState, support_notified === true)}
         ${skillsBlock}
         <div id="cronFormError" class="detail-form-error" style="display:none"></div>
@@ -2824,7 +2843,7 @@ function _renderCronForm({ name, schedule, prompt, deliver, profile, toast_notif
   _setCronHeaderButtons(isEdit ? 'edit' : 'create');
   _bindCronNotifyFormControls(isEdit);
   _populateCronDeliverOptions(deliver, isEdit || _cronIsCronAdmin());
-  _populateCronFormModelSelect(model, provider, isNoAgent);
+  if (!isNoAgent) _populateCronFormModelSelect(model, provider);
   if (!isNoAgent) _renderCronSkillTags();
   _initCronSchedulePresetControls();
   if (window.SpPicker) SpPicker.mountAll(body);
@@ -2872,70 +2891,82 @@ async function _populateCronDeliverOptions(selectedValue, keepCustom) {
   _syncCronNotifyDeliveryControl();
 }
 
-async function _populateCronFormModelSelect(selectedModel, selectedProvider, disabled){
+async function _populateCronFormModelSelect(selectedModel, selectedProvider){
   const sel = $('cronFormModel');
-  if (!sel) return;
+  const search = $('cronFormModelSearch');
+  const noMatches = $('cronFormModelNoMatches');
+  if (!sel || !search) return;
   delete sel.dataset.loaded;
-  sel.disabled = true;
-  sel.innerHTML = `<option value="">${esc(t('cron_model_use_default') || 'Default (use profile/system default)')}</option>`;
   try {
     const data = await api('/api/models');
-    const groups = (Array.isArray(data && data.groups) && data.groups.length) ? data.groups : [];
-    for (const g of groups) {
-      const og = document.createElement('optgroup');
-      og.label = g.provider || g.provider_id || 'Configured';
-      if (g.provider_id) og.dataset.provider = g.provider_id;
-      for (const m of [...(Array.isArray(g.models) ? g.models : []), ...(Array.isArray(g.extra_models) ? g.extra_models : [])]) {
-        if (!m || !m.id) continue;
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.label || m.id;
-        if (g.provider_id) opt.dataset.provider = g.provider_id;
-        og.appendChild(opt);
-      }
-      if (og.children.length) sel.appendChild(og);
-    }
-
-    let found = false;
-    if (selectedModel) {
-      if (typeof _applyModelToDropdown === 'function') {
-        found = !!_applyModelToDropdown(selectedModel, sel, selectedProvider || null);
-      }
-      if (!found) {
-        for (const opt of sel.options) {
-          if (opt.value !== selectedModel) continue;
-          const prov = opt.dataset.provider || (opt.parentElement && opt.parentElement.dataset.provider) || '';
-          if (!selectedProvider || prov === selectedProvider) {
-            opt.selected = true;
-            found = true;
-            break;
-          }
+    if ($('cronFormModel') !== sel) return;
+    const defaultOption = new Option(t('cron_model_use_default'), '');
+    sel.replaceChildren(defaultOption);
+    const optionsByGroup = [];
+    let savedOption = null;
+    const searchable = text => text.toLowerCase().replace(/[./:_-]+/g, ' ');
+    for (const group of data.groups || []) {
+      const heading = document.createElement('optgroup');
+      heading.label = group.provider || group.provider_id || '';
+      const options = [];
+      for (const model of [...(group.models || []), ...(group.extra_models || [])]) {
+        if (!model || !model.id) continue;
+        const opt = new Option(model.label || model.id, model.id);
+        const provider = group.provider_id || '';
+        opt.dataset.provider = provider;
+        if (!savedOption && selectedModel && (!selectedProvider || provider === selectedProvider)
+            && _cronModelBareName(opt.value, provider) === _cronModelBareName(selectedModel, provider)) {
+          savedOption = opt;
         }
+        heading.appendChild(opt);
+        options.push({ opt, text: searchable([opt.label, opt.value, heading.label, provider].join(' ')) });
       }
-    } else {
-      found = true;
+      if (options.length) {
+        sel.appendChild(heading);
+        optionsByGroup.push({ heading, options });
+      }
     }
+    // Keep a saved pin even if its provider disappeared or another provider offers the same ID.
+    if ((selectedModel || selectedProvider) && !savedOption) {
+      savedOption = new Option(`${selectedModel || selectedProvider} (${t('not_available')})`, selectedModel || '');
+      savedOption.dataset.provider = selectedProvider || '';
+      sel.appendChild(savedOption);
+    }
+    if (savedOption) savedOption.selected = true;
 
-    if (selectedModel && !found) {
-      const opt = document.createElement('option');
-      opt.value = selectedModel;
-      opt.textContent = `${selectedModel} (${t('not_available') || 'not available'})`;
-      if (selectedProvider) opt.dataset.provider = selectedProvider;
-      opt.selected = true;
-      sel.appendChild(opt);
-    }
+    search.oninput = () => {
+      const words = search.value.trim().split(/\s+/).filter(Boolean).map(searchable);
+      const selected = sel.selectedOptions[0];
+      let matches = 0;
+      for (const { heading, options } of optionsByGroup) {
+        const visible = [];
+        for (const { opt, text } of options) {
+          const match = words.every(word => text.includes(word));
+          if (match) matches++;
+          if (match || opt === selected) visible.push(opt);
+        }
+        heading.replaceChildren(...visible);
+        heading.hidden = !visible.length;
+      }
+      if (selected) selected.selected = true;
+      noMatches.hidden = matches > 0 || !words.length;
+    };
+    search.onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sel.focus();
+      }
+    };
+    sel.onchange = () => { sel.dataset.changed = '1'; };
+    search.disabled = false;
+    sel.disabled = false;
     sel.dataset.loaded = '1';
   } catch (e) {
+    if ($('cronFormModel') !== sel) return;
+    sel.replaceChildren(new Option(selectedModel || selectedProvider || t('cron_model_use_default'), selectedModel || ''));
+    $('cronFormModelHint').textContent = t('cron_model_load_failed');
     console.warn('Failed to load cron model picker:', e.message);
-    // Load failed: dataset.loaded stays unset so saveCronForm omits model/provider
-    // and preserves any existing override. Keep the select DISABLED rather than
-    // re-enabling it showing only "Default" — an enabled "Default"-only select
-    // would let the user think they cleared the override when a save actually
-    // preserves it (Opus advisor, stage-345). A reopen retries the load.
-    sel.disabled = true;
-    return;
   }
-  sel.disabled = !!disabled;
 }
 
 function _renderCronSkillTags(){
@@ -3087,7 +3118,7 @@ async function saveCronForm(){
       if (categoryEl) updates.category = category;
       if (name) updates.name = name;
       if (deliver) updates.deliver = deliver;
-      if (modelEl) {
+      if (modelEl && modelEl.dataset.changed === '1') {
         if (selectedModel && modelLoaded) {
           const modelState = (typeof _modelStateForSelect === 'function')
             ? _modelStateForSelect(modelEl, selectedModel)
