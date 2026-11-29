@@ -35,8 +35,14 @@ conversation model, select another provider or switch the API back on to continu
 The watch opens a Dutch, round-screen view automatically on wearable browsers and
 compact square touch screens. Add `?watch=1` to the WebUI or an existing conversation
 URL to open it explicitly. The dedicated /watch address loads the watch shell directly. **Meer → Volledige chat** opens the regular interface,
-including approvals. The view resumes the conversation in the URL or the last one
-opened in that browser. **Meer → Nieuwe chat** starts fresh on the next message.
+including approvals. Opening a conversation link resumes that chat. **Spreek**, **Typ**, and the separate **SynthPulse dicteren** launcher start a new
+chat when the message is sent, even while earlier work continues. For a follow-up,
+open **Chats → Reageer** and use **Dicteer** to add speech to that reply.
+
+With **SynthPulse Live** assigned to the Watch Home button, a double press opens a
+Dutch Live conversation. Speak when **Ik luister** appears. Double-pressing during
+the same call keeps it open. After **Ophangen**, the next double press starts a
+fresh conversation. If Live cannot connect, the Watch offers a manual retry.
 
 Tap **Spreek**, speak, then tap **Klaar** to submit. Browser speech recognition can
 also submit at the end of an utterance. **Typ** supports the watch keyboard's
@@ -46,6 +52,15 @@ independently and give a brief spoken Dutch result. The watch checks the run
 journal and outstanding delegation when the page becomes visible again. It
 preserves a final answer for reading and offers **Luister** if autoplay is blocked.
 Use **Meer → Voorlezen** to switch automatic playback off on this device.
+
+On the watch, recordings upload in ordered fragments while you speak. A local
+transcriber can show a provisional transcript. Only the final transcript enters
+the draft or starts a turn. If the fragment upload drops, the browser can retry
+with the original recording. The paired Dictation launcher opens an editable
+draft and the regular home microphone submits a spoken turn. Active chats
+receive visible reply text over a dedicated view of the authenticated stream.
+After the run finishes, server playback prepares the following passage while
+the first sentence plays. Live warms up without opening a microphone or call.
 
 Playback prefers an installed Dutch browser voice. The optional server fallback
 uses a local Piper installation at `~/.local/share/hermes-webui/watch-voice/venv/bin/piper`

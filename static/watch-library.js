@@ -233,7 +233,13 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
       }
     } catch (e) { if (request === threadRequest) threadError(e); }
   }
-  async function updateThread(status) {
+  function preview(value){
+    if(currentView()!=='thread'||reading!==null)return;
+    const text=el('replyText');
+    if(text.textContent!==value){text.textContent=value;if(following)jumpLatest();}
+    el('liveReply').hidden=!value;
+  }
+  async function updateThread(status, pushed=()=>null) {
     if (currentView() !== 'thread' || loading) return;
     live(status.active_stream_id);
     if (reading!==null) {active=!!(status.agent_running || status.active_stream_id || status.delegation_pending);updateControls();return;}
@@ -249,7 +255,7 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
     }
     const pinned = following;
     active = !!(status.agent_running || status.active_stream_id || status.delegation_pending || status.watch_run?.state==='pending' || ['queued','running'].includes(p.status));
-    const preview = active && typeof status.watch_text === 'string' ? status.watch_text : '';
+    const preview = active ? (pushed() ?? status.watch_text ?? '') : '';
     const text = el('replyText');
     if (text.textContent !== preview) text.textContent = preview;
     el('liveReply').hidden = !preview;
@@ -408,5 +414,5 @@ function bindWatchLibrary({api, show, currentView, sid, hasRun, reply, home, see
   const refresh = () => { if (!document.hidden && currentView() === 'inbox') inbox(true); };
   document.addEventListener('visibilitychange', refresh);
   setInterval(refresh, 60000);
-  return {threadUrl, thread, inbox, updateThread, settleThread, threadError, refreshHistory};
+  return {threadUrl, thread, inbox, preview, updateThread, settleThread, threadError, refreshHistory};
 }

@@ -35,11 +35,12 @@
       handoff_list:'{from} keek wie kan helpen', handoff_join:'{from} stelt voor om {to} aan dit gesprek toe te voegen',
       handoff_not_available:'Niet doorgegeven: {to} is niet beschikbaar voor jou', handoff_limit:'Maximaal vier keer doorgeven bereikt',
       handoff_failed:'Niet doorgegeven aan {to}', handoff_view_task:'Bekijk de opdracht', another_bot:'een andere bot', and:'en',
-      team_status_queued:'Wacht op zijn beurt', team_status_queued_handoff:'Neemt het over na {from}', team_status_running:'Aan het werk',
+      team_result_ready:'Resultaat binnen', team_coordinator:'Gecoördineerd door {name}', team_status_queued:'Wacht op zijn beurt', team_status_queued_handoff:'Neemt het over na {from}', team_status_running:'Aan het werk',
       team_status_done:'Klaar', team_status_failed:'Niet afgerond', team_status_stopped:'Gestopt', team_status_last_seen:'Laatst gezien: aan het werk',
       team_count_running:'{n} aan het werk', team_count_queued:'{n} wacht', team_count_done:'{n} klaar', team_count_failed:'{n} niet afgerond', open_work:'Bekijk het werk van {name}',
     },
     en:{
+      team_result_ready:'Result received', team_coordinator:'Coordinated by {name}',
       steps:'Work steps', running:'Running', done:'Done', failed:'Failed', stopped:'Stopped', details:'Details',
       last_seen:'Last seen: running', queued:'Queued', subagent:'Helper', subagents:'Teamwork',
       tools_one:'1 step', tools_many:'{n} steps', subagents_title:'Teamwork', subagents_empty:'No activity yet',
@@ -577,8 +578,10 @@
       const m=list[i];
       const d=m&&m.role==='user'&&m.bot_delegation;
       if(!d||d.result!==true) break;
-      const from=String(d.from||'');
-      if(from&&!seen.includes(from)) seen.unshift(from);
+      const contributors=Array.isArray(d.contributors)?d.contributors:[d.from];
+      for(const from of contributors.slice().reverse()){
+        if(typeof from==='string'&&BOT_ID.test(from)&&!seen.includes(from)) seen.unshift(from);
+      }
     }
     return seen;
   }

@@ -22,6 +22,17 @@ def disabled(identity, sid):
         return {row[0] for row in conn.execute("SELECT connector FROM disabled WHERE session = ?", (sid,))}
 
 
+def inherit_disabled(identity, parent, child):
+    """Apply this person's connector exclusions before a voice child chat starts."""
+    db = personal_context._safe(personal_context.home(identity) / "chat-connectors.sqlite3")
+    if not db.exists():
+        return
+    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+        conn.execute(_CREATE)
+        conn.execute("INSERT OR IGNORE INTO disabled (session, connector) "
+                     "SELECT ?, connector FROM disabled WHERE session=?", (child, parent))
+
+
 def set_enabled(identity, sid, source, key, enabled):
     native = source in chat_connection_inventory.SOURCES
     valid_key = isinstance(key, str) and (0 < len(key) <= 256 and key.isprintable() if native

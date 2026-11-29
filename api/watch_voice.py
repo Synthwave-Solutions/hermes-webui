@@ -44,23 +44,28 @@ def dutch_audio(handler, text):
     model = folder / "nl_NL-pim-medium.onnx"
     if len(text) > 1600:
         return bad(handler, "Watch speech accepts up to 1600 characters per part", 400)
-    if not (binary.is_file() and model.is_file()):
-        return bad(handler, "Local Dutch voice is unavailable", 503)
     if not _slots.acquire(blocking=False):
         return bad(handler, "Dutch voice is busy", 429)
     try:
-        with TemporaryDirectory(prefix="watch-voice-") as tmp:
-            wav = Path(tmp) / "answer.wav"
-            subprocess.run([str(binary), "-m", str(model), "-f", str(wav)],
-                           input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=55, check=True)
-            audio = wav.read_bytes()
+        from api import watch_speech
+        audio = watch_speech.read_aloud(handler, text)
+        provider = "openai" if audio else "local"
+        if not audio:
+            if not (binary.is_file() and model.is_file()):
+                return bad(handler, "Local Dutch voice is unavailable", 503)
+            with TemporaryDirectory(prefix="watch-voice-") as tmp:
+                wav = Path(tmp) / "answer.wav"
+                subprocess.run([str(binary), "-m", str(model), "-f", str(wav)],
+                               input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=55, check=True)
+                audio = wav.read_bytes()
     except (OSError, subprocess.SubprocessError):
         return bad(handler, "Dutch speech could not be generated", 503)
     finally:
         _slots.release()
     handler.send_response(200)
     handler.send_header("Content-Type", "audio/wav")
+    handler.send_header("X-SynthPulse-Speech", provider)
     handler.send_header("Cache-Control", "private, no-store")
     handler.send_header("Content-Length", str(len(audio)))
     handler.end_headers()
@@ -76,17 +81,21 @@ def related_run(session_id, origin):
     with _db() as db:
         while current not in seen and len(seen) < 16:
             seen.add(current)
-            step = db.execute(
+            steps = db.execute(
                 "SELECT state, target_stream AS next_run, 'completed' AS finished FROM jobs WHERE session_id=? AND origin_stream=? "
                 "UNION ALL SELECT state, result_stream AS next_run, 'delivered' AS finished FROM specialists WHERE session_id=? AND origin_stream=?",
-                (session_id, current, session_id, current)).fetchone()
-            if step is None:
+                (session_id, current, session_id, current)).fetchall()
+            if not steps:
                 return {"run_id": current, "state": "settled"}
-            if step["state"] in {"failed", "interrupted", "cancelled", "report_failed"}:
-                return {"run_id": current, "state": "failed"}
-            if step["state"] != step["finished"] or not step["next_run"]:
+            failures = {"failed", "notified", "interrupted", "cancelled", "report_failed"}
+            successful = [step for step in steps if step["state"] == step["finished"] and step["next_run"]]
+            if any(step["state"] not in failures and step["state"] != step["finished"] for step in steps):
                 return {"run_id": current, "state": "pending"}
-            current = step["next_run"]
+            if not successful and any(step["state"] in failures for step in steps):
+                return {"run_id": current, "state": "failed"}
+            if not successful:
+                return {"run_id": current, "state": "pending"}
+            current = successful[0]["next_run"]
     return {"run_id": current, "state": "unknown"}
 
 
@@ -115,15 +124,45 @@ def task_rows(todos, calls):
     return rows
 
 
+def owns_stream(session_id, stream_id):
+    from api import config
+    with config.STREAM_SESSION_OWNERS_LOCK:
+        return bool(stream_id and config.STREAM_SESSION_OWNERS.get(stream_id) == session_id)
+
+
+def updates(session_id, stream_id, subscriber):
+    """Only redacted visible prose crosses the Watch link, never raw model or tool events."""
+    import queue
+    import time
+    last, sent_at, dirty = None, 0, True
+    while owns_stream(session_id, stream_id):
+        now = time.monotonic()
+        if dirty and now - sent_at >= 0.15:
+            text = live_reply(session_id, stream_id)
+            if text != last:
+                yield "watch_text", {"text": text}
+                last = text
+            sent_at, dirty = now, False
+        try:
+            event = subscriber.get(timeout=max(.001, .15-(time.monotonic()-sent_at)) if dirty else 8)[0]
+        except queue.Empty:
+            if not dirty:
+                yield "watch_ping", {}
+            continue
+        if event in ("stream_end", "error", "cancel", "done"):
+            break
+        dirty = True
+    yield "watch_end", {}
+
+
 def live_reply(session_id, stream_id):
     """Visible assistant prose for the active, authorized watch conversation."""
     from api import config
     from api.helpers import _redact_text
     from api.streaming import _extract_inline_thinking_from_content
 
-    with config.STREAM_SESSION_OWNERS_LOCK:
-        if not stream_id or config.STREAM_SESSION_OWNERS.get(stream_id) != session_id:
-            return ""
+    if not owns_stream(session_id, stream_id):
+        return ""
     raw = config.STREAM_PARTIAL_TEXT.get(stream_id, "")
     if not raw:
         return ""

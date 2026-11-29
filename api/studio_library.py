@@ -34,9 +34,9 @@ import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from api import org_structure, studio
+from api import org_structure, studio, studio_delivery
 from api.helpers import j
 
 logger = logging.getLogger(__name__)
@@ -411,6 +411,143 @@ def playbooks_for(view) -> list[dict]:
                        | {"steps": len(pb.get("steps") or []), "media": media, "cover": cover and cover.get("file"),
                           "links": pb.get("links") or {}, "stats": run_stats(pb)})
     return sorted(out, key=lambda r: -(r.get("updated_at") or 0))
+
+
+# Named organisation process maps reference the published playbooks by ID. Re-read the
+# library on display: changing a playbook's audience also withdraws its incident edges.
+class ProcessConflict(ValueError):
+    pass
+
+
+def _process_maps():
+    try:
+        return json.loads((_dir() / "process-maps.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def _map_editable(view, row):
+    return row.get("owner") == view.email or view.scope == org_structure.SCOPE_ALL
+
+
+def _org_books(books):
+    return {b["id"] for b in books if b.get("visibility") == "org" and b.get("status") == "published"}
+
+
+def process_maps_for(view, books):
+    allowed = _org_books(books)
+    result = []
+    for row in _process_maps().values():
+        nodes = [n for n in row["nodes"] if n in allowed]
+        editable = _map_editable(view, row)
+        if nodes or editable:
+            edges = [e for e in row["edges"] if e["from"] in allowed and e["to"] in allowed]
+            outcomes = [o for o in row.get("outcomes", []) if o["from"] in allowed]
+            bindings = {n: codes for n, codes in row.get("bindings", {}).items() if n in nodes}
+            result.append(dict(row, nodes=nodes, edges=edges, outcomes=outcomes, bindings=bindings, editable=editable,
+                               unavailable=len(row["nodes"]) - len(nodes) if editable else 0))
+    return sorted(result, key=lambda r: r["title"].casefold())
+
+
+def organisation_atlas(view, books, maps):
+    """Index published playbooks by their owning department, including cross-team processes once per department."""
+    data = org_structure.load()
+    departments = org_structure.departments(data)
+    teams = data.get("teams") or {}
+    visible = {key for key in departments if view.sees_department(key)}
+    visible.update(team.get("department") or key.split("/", 1)[0] for key, team in teams.items() if view.sees_team(key, team))
+    grouped = {}
+    owners = {}
+    for book in books:
+        if book.get("visibility") != "org" or book.get("status") != "published":
+            continue
+        team = book.get("team") or ""
+        key = (teams.get(team) or {}).get("department") or team.partition("/")[0] or "_unassigned"
+        owners[book["id"]] = key
+        grouped.setdefault(key, []).append(book["id"])
+    processes = {}
+    for process in maps:
+        for key in {owners[n] for n in process["nodes"] if n in owners}:
+            processes.setdefault(key, []).append(process["id"])
+    return [{"key": key, "name": (departments.get(key) or {}).get("name") or key,
+             "playbooks": grouped.get(key, []), "processes": processes.get(key, [])}
+            for key in sorted(visible | grouped.keys())]
+
+
+def _process_sources(sources):
+    if not isinstance(sources, list) or len(sources) > 12:
+        raise ValueError("Use up to 12 source links")
+    result = []
+    for item in sources:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid source link")
+        label, url = item.get("label"), item.get("url")
+        if not isinstance(label, str) or not label.strip() or len(label) > 160 or not isinstance(url, str) or len(url) > 2048:
+            raise ValueError("Each source needs a label and an HTTPS URL")
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or parsed.password is not None or any(c.isspace() or c == chr(92) for c in url):
+            raise ValueError("Use an HTTPS source link without credentials")
+        if url not in {row["url"] for row in result}:
+            result.append({"label": label.strip(), "url": url})
+    return result
+
+
+def save_process_map(view, body):
+    map_id = body.get("id")
+    if not isinstance(map_id, str) or not re.fullmatch(r"pm_[a-f0-9]{32}", map_id):
+        raise ValueError("Invalid process map ID")
+    with _LOCK:
+        maps = _process_maps()
+        current = maps.get(map_id)
+        if current and not _map_editable(view, current):
+            raise PermissionError("Only the author or an organisation admin can edit this map")
+        revision = (current or {}).get("revision", 0)
+        if type(body.get("revision")) is not int or body["revision"] != revision:
+            raise ProcessConflict("Process map changed. Reopen it to load the current version.")
+        if body.get("delete") is True:
+            if not current:
+                raise KeyError("Process map not found")
+            del maps[map_id]
+            _write("process-maps.json", maps)
+            return {"ok": True}
+        title, nodes, edges = _txt(body.get("title"), 120), body.get("nodes"), body.get("edges")
+        if not title or not isinstance(nodes, list) or not 1 <= len(nodes) <= 100:
+            raise ValueError("Choose a name and between 1 and 100 playbooks")
+        if not isinstance(edges, list) or len(edges) > 250:
+            raise ValueError("Invalid connections")
+        if not all(isinstance(n, str) and re.fullmatch(r"pb_[a-f0-9]{12}", n) for n in nodes):
+            raise ValueError("Invalid playbook")
+        if len(set(nodes)) != len(nodes) or not set(nodes) <= _org_books(playbooks_for(view)):
+            raise ValueError("Select unique, published organisation playbooks")
+        connections, seen = [], set()
+        for e in edges:
+            if not isinstance(e, dict) or e.get("from") not in nodes or e.get("to") not in nodes:
+                raise ValueError("Both ends of each connection must be on the map")
+            pair = (e["from"], e["to"])
+            if pair[0] == pair[1] or pair in seen:
+                raise ValueError("Choose a different playbook for each connection")
+            seen.add(pair)
+            connections.append({"from": pair[0], "to": pair[1], "label": _txt(e.get("label"), 80)})
+        outcomes = body.get("outcomes", [])
+        if not isinstance(outcomes, list) or len(outcomes) > 100:
+            raise ValueError("Invalid outcomes")
+        final = []
+        for outcome in outcomes:
+            if not isinstance(outcome, dict) or outcome.get("from") not in nodes:
+                raise ValueError("Choose a playbook for each outcome")
+            label = _txt(outcome.get("label"), 100)
+            entry = {"from": outcome["from"], "label": label}
+            if not label or entry in final:
+                raise ValueError("Each outcome needs a distinct name")
+            final.append(entry)
+        row = {"id": map_id, "revision": revision + 1, "owner": current["owner"] if current else view.email,
+               "title": title, "result": _txt(body.get("result"), 260), "nodes": nodes, "edges": connections, "outcomes": final}
+        previous = {n: c for n, c in (current or {}).get("bindings", {}).items() if n in nodes}
+        row["bindings"] = studio_delivery.bindings_for(nodes, body.get("bindings", previous))
+        row["sources"] = _process_sources(body.get("sources", (current or {}).get("sources", [])))
+        maps[map_id] = row
+        _write("process-maps.json", maps)
+        return dict(row, editable=True, unavailable=0)
 
 
 def save_playbook(view, body: dict) -> dict:
@@ -1146,7 +1283,21 @@ def handle_get(handler, parsed) -> bool:
         if parsed.path == "/api/studio/backlog":
             j(handler, {"items": backlog_for(view)})
         elif parsed.path == "/api/studio/playbooks":
-            j(handler, {"playbooks": playbooks_for(view)})
+            books = playbooks_for(view)
+            maps = process_maps_for(view, books)
+            j(handler, {"playbooks": books, "processes": maps, "departments": organisation_atlas(view, books, maps)})
+        elif parsed.path == "/api/studio/delivery-projects":
+            try:
+                result = studio_delivery.project_data(view, (qs.get("project") or [""])[0], qs.get("code", []))
+            except ValueError:
+                j(handler, {"error": "Invalid project or step"}, status=400)
+            except KeyError:
+                j(handler, {"error": "Project not found"}, status=404)
+            except Exception:
+                logger.warning("Studio Build Engine read failed")
+                j(handler, {"error": "Build Engine unavailable"}, status=503)
+            else:
+                j(handler, result)
         elif parsed.path == "/api/studio/prompts":
             j(handler, prompts_for(view))
         elif parsed.path == "/api/studio/profile" and (qs.get("who") or [""])[0] == "me":
@@ -1194,6 +1345,8 @@ def handle_post(handler, parsed, body) -> bool:
             j(handler, {"ok": True})
         elif path == "/api/studio/autopilot":
             j(handler, autopilot(view, str(body.get("id") or "")))
+        elif path == "/api/studio/process":
+            j(handler, save_process_map(view, body))
         elif path == "/api/studio/playbook":
             pb = save_playbook(view, body)
             j(handler, dict(pb, editable=True, removable=_pb_removable(view, pb)))
@@ -1230,6 +1383,8 @@ def handle_post(handler, parsed, body) -> bool:
         j(handler, {"error": str(e)}, status=403)
     except KeyError as e:
         j(handler, {"error": str(e).strip("'")}, status=404)
+    except ProcessConflict as e:
+        j(handler, {"error": str(e)}, status=409)
     except ValueError as e:
         j(handler, {"error": str(e)}, status=400)
     except RuntimeError as e:

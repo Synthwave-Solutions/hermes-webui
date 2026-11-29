@@ -1313,3 +1313,77 @@ def test_next_turn_drain_respects_origin_over_session_key_index(monkeypatch):
     assert delivery["release"] == []
 
 
+
+
+class _FakeSession:
+    def __init__(self):
+        self.messages = []
+        self.saved = 0
+
+    def save(self, *args, **kwargs):
+        self.saved += 1
+
+
+def test_refused_wakeup_without_authority_is_delivered_as_message(monkeypatch):
+    """A 403 without continuation authority used to burn all 8 attempts."""
+    _reset_wakeup_state()
+    registry = _install_fake_process_registry(monkeypatch)
+    delivery = _install_fake_durable_delivery_api(monkeypatch)
+    monkeypatch.setattr(bp, "_ASYNC_DELEGATION_REFUSED_RETRY_SECONDS", 0.01, raising=False)
+    monkeypatch.setattr(bp, "_session_has_active_turn", lambda session_id: False)
+    from api import models, routes
+
+    session = _FakeSession()
+    monkeypatch.setattr(models, "get_session", lambda sid, *a, **k: session)
+    monkeypatch.setattr(
+        routes,
+        "start_session_turn",
+        lambda *_a, **_k: {"_status": 403, "error": "Async continuation authority is unavailable"},
+    )
+    evt = _async_delegation_event()
+    claim = peu.claim_async_delegation_delivery(evt, "webui-background")
+    bp._start_async_delegation_wakeup_turn(
+        "webui-session-1",
+        "[ASYNC DELEGATION BATCH COMPLETE — deleg_test123]\nbackend summary",
+        delegation_id="deleg_test123",
+        evt=evt,
+        claim=claim,
+        process_registry=registry,
+    )
+
+    assert _wait_until(lambda: len(delivery["complete"]) == 1)
+    assert delivery["release"] == []
+    assert registry.completion_queue.qsize() == 0
+    assert session.saved == 1
+    msg = session.messages[0]
+    assert msg["role"] == "assistant"
+    assert "backend summary" in msg["content"]
+    assert "—" not in msg["content"]
+    assert msg["async_delegation_delivery"]["delegation_id"] == "deleg_test123"
+
+
+def test_refused_wakeup_with_authority_keeps_retry_path(monkeypatch):
+    """A real permission refusal (authority present) must not bypass governance."""
+    _reset_wakeup_state()
+    registry = _install_fake_process_registry(monkeypatch)
+    delivery = _install_fake_durable_delivery_api(monkeypatch)
+    monkeypatch.setattr(bp, "_ASYNC_DELEGATION_REFUSED_RETRY_SECONDS", 0.01, raising=False)
+    from api import models, routes
+
+    session = _FakeSession()
+    monkeypatch.setattr(models, "get_session", lambda sid, *a, **k: session)
+    monkeypatch.setattr(
+        routes,
+        "start_session_turn",
+        lambda *_a, **_k: {"_status": 403, "error": "Async continuation access was revoked"},
+    )
+    evt = _async_delegation_event(webui_continuation_ref="a" * 32)
+    claim = peu.claim_async_delegation_delivery(evt, "webui-background")
+    bp._start_async_delegation_wakeup_turn(
+        "webui-session-1", "result", delegation_id="deleg_test123",
+        evt=evt, claim=claim, process_registry=registry,
+    )
+
+    assert _wait_until(lambda: len(delivery["release"]) == 1)
+    assert delivery["complete"] == []
+    assert session.messages == []

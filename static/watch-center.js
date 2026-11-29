@@ -73,8 +73,9 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
     const page=view(), ticket=++refreshId;
     if (!['home','brief','attention'].includes(page) || document.hidden) return;
     try {
-      const [center, history] = await Promise.all([api('me/watch-center'),
-        page==='attention' ? Promise.resolve(null) : api('sessions?exclude_hidden=1&personal=1&surface=watch')]);
+      const centerRequest=api('me/watch-center');
+      const historyRequest=page==='attention' ? null : api('sessions?exclude_hidden=1&personal=1&surface=watch').catch(()=>null);
+      const center=await centerRequest;
       if (ticket!==refreshId || view()!==page || document.hidden) return;
       waiting=Array.isArray(center.waiting)?center.waiting:[];
       if (page==='attention') {
@@ -84,6 +85,16 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
         if (first && waiting.length) {const q=target?waiting.find(q=>q.sid===target):waiting[0];if(q)decision(q);}
         return;
       }
+      const overview=el('briefOpen');
+      const labelOverview=changed=>{
+        const label=waiting.length?'Wacht op jou · '+waiting.length:changed?changed+' bijgewerkt':'Overzicht';
+        overview.textContent=label+' ›';overview.setAttribute('aria-label','Open mijn overzicht. '+label);
+        overview.dataset.waiting=String(waiting.length>0);
+      };
+      el('attentionOpen').textContent='Wacht op jou · '+waiting.length;
+      labelOverview(0);
+      const history=await historyRequest;
+      if(ticket!==refreshId || view()!==page || document.hidden || !history)return;
       const initial=!read('ready',false), marks=reads(), list=el('unreadList');
       const changed=[];
       for (const chat of history?.sessions || []) {
@@ -94,12 +105,7 @@ function bindWatchCenter({api, show, view, sid, run, library, composeDecision, c
         if (count>marks[id]) changed.push({id,from:marks[id],title:chat.title || 'Gesprek'});
       }
       store('reads',marks);store('ready',true);
-      const overview = el('briefOpen');
-      const overviewLabel = waiting.length ? 'Wacht op jou · '+waiting.length : changed.length ? changed.length+' bijgewerkt' : 'Overzicht';
-      overview.textContent = overviewLabel + ' ›';
-      overview.setAttribute('aria-label', 'Open mijn overzicht. ' + overviewLabel);
-      overview.dataset.waiting = String(waiting.length > 0);
-      el('attentionOpen').textContent='Wacht op jou · '+waiting.length;
+      labelOverview(changed.length);
       if(resumed && page==='home' && (changed.length || waiting.length)){openBrief();return;}
       if(page==='brief')await planUpdates(changed,history,marks,ticket);
       if(ticket!==refreshId || view()!==page)return;

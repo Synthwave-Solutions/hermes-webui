@@ -150,15 +150,15 @@ def normalize_bots(values) -> list[str]:
     if not isinstance(values, (list, tuple)):
         return []
     return list(dict.fromkeys(str(v).strip() for v in values if isinstance(v, str)
-                             and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', v.strip())))[:6]
+                             and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', v.strip())))
 
 
 def validate_bots(values, actor) -> list[str]:
     if values is None:
         return []
     bots = normalize_bots(values)
-    if not isinstance(values, list) or any(not isinstance(v, str) for v in values) or len(values) > 6 or len(bots) != len(set(values)):
-        raise ValueError('Select up to six valid bots')
+    if not isinstance(values, list) or any(not isinstance(v, str) for v in values) or len(bots) != len(set(values)):
+        raise ValueError('Select valid bots')
     from api.profiles import get_hermes_home_for_profile
     for bot in bots:
         if not bot_allowed(actor, bot) or not (get_hermes_home_for_profile(bot) / 'config.yaml').is_file():

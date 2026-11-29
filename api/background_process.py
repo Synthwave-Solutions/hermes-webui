@@ -993,6 +993,99 @@ def _record_async_delegation_accepted(
         )
 
 
+_ASYNC_DELEGATION_MESSAGE_HEADER = (
+    "Resultaat van een achtergrondtaak. Ik kon hier niet automatisch op "
+    "doorwerken, omdat de taak vanuit een automatische beurt startte. "
+    "Vraag me om verder te gaan als je er iets mee wilt."
+)
+
+
+def _async_delegation_message_text(wakeup_prompt: str) -> str:
+    body = str(wakeup_prompt or "").strip().replace("—", ":").replace("–", "-")
+    return f"{_ASYNC_DELEGATION_MESSAGE_HEADER}\n\n{body}"
+
+
+def _deliver_async_delegation_as_message(
+    session_id: str,
+    wakeup_prompt: str,
+    *,
+    evt: dict,
+    claim,
+    process_registry,
+) -> bool:
+    """Persist a completion as an assistant message and ACK it.
+
+    Returns False when the session cannot take the message right now; the
+    caller then keeps its normal retry path. A turn that started meanwhile
+    owns the session file, so the claim is deferred (attempt returned) and the
+    completion retried after that turn.
+    """
+    if _session_has_active_turn(session_id):
+        defer_async_delegation_delivery(evt, claim)
+        _requeue_async_delegation_event_later(
+            process_registry,
+            evt,
+            claim=claim,
+            delay=_ASYNC_DELEGATION_BUSY_RETRY_SECONDS,
+        )
+        return True
+    delegation_id = completion_delivery_id(evt)
+    try:
+        from api.models import get_session
+
+        session = get_session(session_id)
+        if session is None:
+            return False
+        session.messages.append(
+            {
+                "role": "assistant",
+                "content": _async_delegation_message_text(wakeup_prompt),
+                "timestamp": time.time(),
+                "async_delegation_delivery": {
+                    "delegation_id": delegation_id,
+                    "mode": "message",
+                    "reason": "no_continuation_authority",
+                },
+            }
+        )
+        session.save()
+    except Exception:
+        logger.warning(
+            "async delegation %s could not be stored as a message in session %s",
+            delegation_id,
+            session_id,
+            exc_info=True,
+        )
+        return False
+    _record_async_delegation_accepted(evt, session_id=session_id, claim=claim)
+    try:
+        ch = get_session_channel(session_id)
+        if ch is not None:
+            ch.emit(
+                "session-updated",
+                {
+                    "session_id": session_id,
+                    "message_count": len(session.messages),
+                    "source": "async_delegation_message",
+                },
+            )
+    except Exception:
+        logger.debug("async delegation message emit failed", exc_info=True)
+    try:
+        from api.session_events import publish_session_list_changed
+
+        publish_session_list_changed("async_delegation_message", session_id=session_id)
+    except Exception:
+        logger.debug("async delegation session-list publish failed", exc_info=True)
+    logger.info(
+        "async delegation %s delivered as a message to session %s "
+        "(no continuation authority)",
+        delegation_id,
+        session_id,
+    )
+    return True
+
+
 def _start_async_delegation_wakeup_turn(
     session_id: str,
     wakeup_prompt: str,
@@ -1059,6 +1152,22 @@ def _start_async_delegation_wakeup_turn(
                     delay=_ASYNC_DELEGATION_CONFLICT_RETRY_SECONDS,
                 )
                 return
+
+            if status == 403 and not evt.get("webui_continuation_ref"):
+                # No continuation authority was captured (the delegation was
+                # dispatched from a server-started turn, e.g. a background
+                # process wakeup). Retrying can never succeed, so the old path
+                # spent all attempts and dropped the result. Deliver it as a
+                # visible message instead: no autonomous turn runs, and the
+                # next human turn carries it in the conversation history.
+                if _deliver_async_delegation_as_message(
+                    session_id,
+                    wakeup_prompt,
+                    evt=evt,
+                    claim=claim,
+                    process_registry=process_registry,
+                ):
+                    return
 
             logger.warning(
                 "async delegation wakeup refused for session %s: status=%s err=%r; "

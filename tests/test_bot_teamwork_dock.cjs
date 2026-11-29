@@ -24,6 +24,7 @@ setImmediate(async()=>{
   assert.equal(dock.hidden,false);
   assert.ok(!html.includes('\u{1F916}'),'no robot emoji');
   assert.match(html,/sp-subagent-dock-title">Teamwerk \(3\)/);
+  assert.match(html,/Gecoördineerd door Sanne/);
   assert.match(html,/1 aan het werk/);
   assert.match(html,/1 klaar/);
   assert.match(html,/1 wacht/);
