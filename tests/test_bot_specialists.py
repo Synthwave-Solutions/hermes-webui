@@ -60,9 +60,22 @@ def test_single_bot_discovery_default_background_and_no_membership_change(team):
     first = enqueue()
     assert first['mode'] == 'background'
     assert first['delegation_id'] == enqueue()['delegation_id']
-    assert 'error' in enqueue('reviewer', 'A conflicting assignment')
+    assert first['delegation_id'] != enqueue('reviewer', 'A separate assignment')['delegation_id']
     assert team.session.bot_participants == []
     assert job()['state'] == 'pending'
+
+
+def test_complete_authorized_directory_is_reachable_by_pages(team, monkeypatch):
+    names = [f'analyst-{n}' for n in range(41)]
+    monkeypatch.setattr(bots, '_validate', lambda *a, **kw: (None, None, names))
+    offset = 0
+    seen = []
+    while offset is not None:
+        page = json.loads(bots.handle({'action': 'list', 'offset': offset}))
+        assert page['total'] == len(names)
+        seen.extend(page['bots'])
+        offset = page['next_offset']
+    assert seen == names
 
 
 def test_join_request_is_human_only_and_requires_reason(team):
@@ -426,26 +439,57 @@ def test_parallel_partial_failure_and_restricted_nested_visibility(team, monkeyp
     assert specialists.pending_count(team.session.session_id) == 0
 
 
-def test_chief_limits_and_cancellation_survive_legacy_schema(team):
+@pytest.mark.parametrize("legacy_key", ["origin_stream", "origin_stream, target_bot"])
+def test_many_assignments_and_cancellation_survive_schema_upgrade(team, legacy_key):
     from dataclasses import replace
     with bots._db() as db:
-        db.execute(specialists._SCHEMA.replace('origin_stream TEXT NOT NULL', 'origin_stream TEXT UNIQUE NOT NULL')
-                   .replace(',\n    UNIQUE(origin_stream, target_bot)', ''))
-        old = tuple('old' if i not in (8,16,17) else 1 for i in range(18))
+        db.execute(specialists._SCHEMA.replace("UNIQUE(origin_stream, target_bot, task)", f"UNIQUE({legacy_key})"))
+        old = tuple('old' if i not in (8, 16, 17) else 1 for i in range(18))
         db.execute('INSERT INTO specialists VALUES ('+','.join(['?']*18)+')', old)
     chief = bots._TURN.get()
-    for n in range(4):
-        specialists.enqueue(chief, 'bot'+str(n), 'Check one item', 'ceiling')
-    with pytest.raises(ValueError, match='at most 4'):
-        specialists.enqueue(chief, 'fifth', 'Check one item', 'ceiling')
+    for n in range(112):
+        specialists.enqueue(chief, f'bot{n % 26}', f'Task {n}', 'ceiling')
+    first = specialists.enqueue(chief, 'bot0', 'Task 0', 'ceiling')
+    assert first == specialists.enqueue(chief, 'bot0', 'Task 0', 'ceiling')
+    assert len(specialists.team_snapshot(chief.session_id, lambda _: False)) == 112
     bots.finish_turn(chief.stream_id, False)
     with specialists._db() as db:
         assert tuple(db.execute("SELECT * FROM specialists WHERE id='old'").fetchone()) == old
-        assert db.execute("SELECT count(*) FROM specialists WHERE state='cancelled'").fetchone()[0] == 4
+        assert db.execute("SELECT count(*) FROM specialists WHERE state='cancelled'").fetchone()[0] == 112
     leaf = replace(chief, stream_id='leaf', profile='reviewer')
-    specialists.enqueue(leaf, 'research', 'Review', 'ceiling')
-    with pytest.raises(ValueError, match='at most 1'):
-        specialists.enqueue(leaf, 'another', 'Review too', 'ceiling')
+    for n in range(25):
+        specialists.enqueue(leaf, 'research', f'Review {n}', 'ceiling')
+
+
+def test_specialists_start_waiting_work_as_slots_open(team, monkeypatch):
+    from api.group_chat import normalize_bots
+    names = [f'analyst-{n}' for n in range(25)]
+    assert normalize_bots(names) == names
+    for n in range(25):
+        assert enqueue('reviewer', f'Check invoice {n}')['status'] == 'queued'
+    bots.finish_turn('origin', True)
+    team.session.active_stream_id = None
+    streams = []
+    def start(sid, prompt, **kwargs):
+        streams.append(sid)
+        return {"stream_id": sid}
+    monkeypatch.setattr(routes, 'start_session_turn', start)
+    specialists.dispatch()
+    assert len(streams) == specialists.RUNNING_SPECIALIST_SLOTS
+    for sid in streams[:5]:
+        team.sessions[sid].messages.append({'role': 'assistant', 'content': 'Reviewed the invoice.'})
+        bots.finish_turn(sid, True)
+    specialists.dispatch()
+    assert len(set(streams)) == len(streams) == 25
+
+
+def test_chief_only_answers_literal_openers_locally():
+    from api.streaming import _chief_conversation_reply
+    assert 'helpen' in _chief_conversation_reply('Hallo!', False)
+    assert 'Which task' in _chief_conversation_reply('Continue', False)
+    assert 'Welke taak' in _chief_conversation_reply('Doe dit', False)
+    assert _chief_conversation_reply('Ga verder', True) is None
+    assert _chief_conversation_reply('Hallo, controleer mijn planning', False) is None
 
 
 def test_coordinator_schema_cannot_restore_execution_tools_or_bridge(monkeypatch):

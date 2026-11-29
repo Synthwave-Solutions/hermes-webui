@@ -63,6 +63,12 @@ def completed(output, status="completed"):
     return {"type": "response.done", "response": {"status": status, "output": [output]}}
 
 
+def test_voice_accepts_more_than_twenty_different_work_requests(controller):
+    for index in range(25):
+        controller.event(completed(tool(call_id=f"call{index}", request=f"Review proposal {index}", mode="background")))
+    assert len(controller.tasks) == len(controller.bridge.dispatched) == 25
+
+
 def test_completed_function_call_dispatches_once_and_correlates_output(controller):
     event = completed(tool())
     controller.event(event); controller.event(event)

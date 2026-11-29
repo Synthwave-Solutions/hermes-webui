@@ -5391,6 +5391,27 @@ def _normalize_fresh_chat_text(text):
     return text.strip(" \t\r\n.!?。！？,，~～")
 
 
+_DUTCH_GREETINGS = {"hallo", "hoi", "hai", "goedemorgen", "goedemiddag", "goedenavond"}
+_ENGLISH_GREETINGS = {"hello", "hello there", "hi", "hi there", "hey"}
+
+
+def _chief_conversation_reply(message, has_history):
+    """Handle literal conversational openers without inferring an assignment."""
+    if not isinstance(message, str):
+        return None
+    text = " ".join(message.casefold().split()).rstrip(".!?")
+    if text in _DUTCH_GREETINGS:
+        return "Hallo! Waar kan ik je mee helpen?"
+    if text in _ENGLISH_GREETINGS:
+        return "Hello! How can I help?"
+    if not has_history:
+        if text in {"ga verder", "doe dit", "doe dat", "pak dit op", "ga door", "doorgaan"}:
+            return "Welke taak wil je dat ik oppak?"
+        if text in {"continue", "go on", "carry on", "do this", "do that", "resume"}:
+            return "Which task would you like me to pick up?"
+    return None
+
+
 def _is_casual_fresh_chat_message(msg_text):
     """Return True for short opener messages that should not resume old tasks."""
     text = _normalize_fresh_chat_text(msg_text)
@@ -5414,7 +5435,7 @@ def _is_casual_fresh_chat_message(msg_text):
     )
     if any(term in text for term in continuation_terms):
         return False
-    return text in {
+    return text in _DUTCH_GREETINGS or text in {
         "hi",
         "hello",
         "hey",
@@ -9111,8 +9132,13 @@ def _run_agent_streaming(
                 )
             # Refreshed even for a cached agent; never persist the roster into
             # SOUL.md, memory, or the shared conversation transcript.
+            _human_chief_chat = (
+                _coordinator and not attachments and not continuation_ref and not goal_related and not moa_config
+                and not ephemeral and (getattr(s, 'pending_user_source', None) or 'webui') in ('webui', 'watch')
+            )
+            _local_reply = _chief_conversation_reply(msg_text, has_history=True) if _human_chief_chat else None
             with _run_timing_stage('bot_directory'):
-                _bot_awareness = bot_delegation.awareness_prompt(
+                _bot_awareness = '' if _local_reply else bot_delegation.awareness_prompt(
                     s, _turn_identity, execution_profile or getattr(s, 'profile', None) or 'default')
                 if _bot_awareness:
                     agent.ephemeral_system_prompt += '\n\n' + _bot_awareness
@@ -9202,7 +9228,10 @@ def _run_agent_streaming(
             )
             _ckpt_thread.start()
 
-            _process_notifications = _drain_webui_process_notifications(session_id)
+            if _human_chief_chat and not _local_reply:
+                _local_reply = _chief_conversation_reply(msg_text, bool(_previous_context_messages or
+                    _drop_checkpointed_current_user_from_context(_previous_messages, msg_text)))
+            _process_notifications = [] if _local_reply else _drain_webui_process_notifications(session_id)
             _agent_msg_text = msg_text
             if _process_notifications:
                 _agent_msg_text = "\n\n".join([*_process_notifications, msg_text]).strip()
@@ -9252,7 +9281,13 @@ def _run_agent_streaming(
                 _run_conversation_kwargs["moa_config"] = moa_config
             _preparation_phase('conversation_ready')
             with _run_timing_stage('agent_run'):
-                result = agent.run_conversation(**_run_conversation_kwargs)
+                if _local_reply:
+                    on_token(_local_reply)
+                    result = {'final_response': _local_reply, 'completed': True, 'api_calls': 0,
+                              'messages': [*_previous_context_messages, {'role': 'user', 'content': msg_text},
+                                           {'role': 'assistant', 'content': _local_reply}]}
+                else:
+                    result = agent.run_conversation(**_run_conversation_kwargs)
             # #4729: the run is done — flush any reasoning tail still in the coalescing
             # buffer (the agent never calls reasoning_callback(None), and a turn can end on
             # reasoning with no trailing token/tool boundary to trigger a flush) so the last
@@ -9905,7 +9940,7 @@ def _run_agent_streaming(
                 _looks_provisional = _is_provisional_title(s.title, s.messages)
                 _invalid_existing_title = _looks_invalid_generated_title(s.title)
                 _should_bg_title = (
-                    (_looks_default or _looks_provisional or _invalid_existing_title)
+                    not _local_reply and (_looks_default or _looks_provisional or _invalid_existing_title)
                     and (not getattr(s, 'llm_title_generated', False) or _invalid_existing_title)
                 )
                 _u0 = ''
@@ -10612,7 +10647,8 @@ def _run_agent_streaming(
                 # every N exchanges (when enabled in settings). Runs after stream_end
                 # so it doesn't block the stream; its title travels on the
                 # per-session channel because the chat stream is closed by then.
-                _maybe_schedule_title_refresh(s, _session_channel_put(s.session_id), agent)
+                if not _local_reply:
+                    _maybe_schedule_title_refresh(s, _session_channel_put(s.session_id), agent)
         finally:
             # Join even when preparation fails/cancels before the normal barrier.
             # This finally runs before credential-recovery model calls too.

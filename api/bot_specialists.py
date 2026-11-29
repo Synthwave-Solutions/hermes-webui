@@ -12,7 +12,7 @@ import time
 import uuid
 
 
-MAX_PARALLEL = 4
+RUNNING_SPECIALIST_SLOTS = 20
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS specialists (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL, origin_stream TEXT NOT NULL,
@@ -21,7 +21,7 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS specialists (
     state TEXT NOT NULL, child_id TEXT NOT NULL, target_authority TEXT,
     target_stream TEXT, result_authority TEXT, result_stream TEXT,
     detail TEXT, created REAL NOT NULL, updated REAL NOT NULL,
-    UNIQUE(origin_stream, target_bot))"""
+    UNIQUE(origin_stream, target_bot, task))"""
 
 
 @contextmanager
@@ -31,7 +31,7 @@ def _db():
         db.execute(_SCHEMA)
         def legacy():
             schema = db.execute("SELECT sql FROM sqlite_master WHERE name='specialists'").fetchone()[0]
-            return 'origin_stream TEXT UNIQUE' in schema
+            return 'UNIQUE(origin_stream, target_bot, task)' not in schema
         if legacy():
             # SQLite cannot drop an inline UNIQUE constraint. Move existing
             # claims atomically, including unfinished jobs and authority refs.
@@ -43,26 +43,22 @@ def _db():
                 db.execute('DROP TABLE specialists_single')
             db.commit()
         db.execute("CREATE INDEX IF NOT EXISTS specialists_parent_created ON specialists(session_id,created)")
+        db.execute("CREATE INDEX IF NOT EXISTS specialists_state_created ON specialists(state,created)")
         yield db
 
 
 def enqueue(turn, target, task, ceiling):
-    from api.profiles import _is_root_profile
-    limit = MAX_PARALLEL if _is_root_profile(turn.profile) else 1
     with _db() as db:
         db.execute('BEGIN IMMEDIATE')
         if db.execute('SELECT id FROM jobs WHERE origin_stream=?', (turn.stream_id,)).fetchone():
             raise ValueError('This turn already queued a handoff')
-        rows = db.execute('SELECT * FROM specialists WHERE origin_stream=?', (turn.stream_id,)).fetchall()
-        row = next((item for item in rows if item['target_bot'] == target), None)
+        row = db.execute('SELECT id,child_id FROM specialists WHERE origin_stream=? AND target_bot=? AND task=?',
+                         (turn.stream_id, target, task)).fetchone()
         if row:
-            if row['task'] != task:
-                raise ValueError('This bot already has a different assignment in this turn')
             job_id, child_id = row['id'], row['child_id']
         else:
-            if len(rows) >= limit:
-                raise ValueError(f'This turn can assign work to at most {limit} specialists')
-            if any(item['state'] != 'pending' for item in rows):
+            if db.execute("SELECT 1 FROM specialists WHERE origin_stream=? AND state!='pending' LIMIT 1",
+                          (turn.stream_id,)).fetchone():
                 raise ValueError('This delegation turn has already ended')
             job_id, child_id = uuid.uuid4().hex, uuid.uuid4().hex[:12]
             now = time.time()
@@ -92,7 +88,8 @@ def stamp_request(turn, session, message):
         contributors = []
         if row and session.session_id == row['session_id'] and row['result_authority']:
             contributors = [r[0] for r in db.execute(
-                'SELECT target_bot FROM specialists WHERE origin_stream=? AND result_authority=? ORDER BY created,id',
+                'SELECT target_bot FROM specialists WHERE origin_stream=? AND result_authority=? '
+                'GROUP BY target_bot ORDER BY MIN(created),target_bot',
                 (row['origin_stream'], row['result_authority']))]
     if not row or session.session_id not in (row['child_id'], row['session_id']):
         return False
@@ -162,8 +159,15 @@ def _start(job):
     parent, record = _validate(job)
     if getattr(parent, 'active_stream_id', None) or routes._active_run_stream_for_session(parent.session_id):
         return
-    if not _claim(job['id'], 'ready', 'starting'):
-        return
+    with _db() as db:
+        # Check the capacity and claim the assignment in the same transaction.
+        db.execute('BEGIN IMMEDIATE')
+        busy = db.execute("SELECT count(*) FROM specialists WHERE state IN ('starting','started')").fetchone()[0]
+        if busy >= RUNNING_SPECIALIST_SLOTS:
+            return False
+        if not db.execute("UPDATE specialists SET state='starting',updated=? WHERE id=? AND state='ready'",
+                          (time.time(), job['id'])).rowcount:
+            return
     child = _child(job, parent, record)
     from api.chat_connectors import inherit_disabled
     inherit_disabled(record['identity'], parent.session_id, child.session_id)
@@ -185,7 +189,7 @@ def _start(job):
                    (state, response.get('stream_id'), time.time(), job['id']))
 
 
-def _result(job, record, parent):
+def _result(job, record, parent, excerpt_size):
     from api import models, routes
     child = models.get_session(job['child_id'])
     if child.owner_email != record['identity']['email'] or child.parent_session_id != parent.session_id:
@@ -207,10 +211,15 @@ def _result(job, record, parent):
     failures = [m.get('content', '') for m in child.messages if isinstance(m, dict) and m.get('bot_delegation_failure')]
     if failures:
         result += '\nUnresolved delegated work:\n' + '\n'.join(failures)[-4000:]
-    if len(result) > 24000:
-        result = result[:24000] + '\n[Result truncated; open the specialist conversation for the full answer.]'
+    result_limit = min(24000, excerpt_size)
+    if len(result) > result_limit:
+        result = result[:result_limit] + '\n[Result truncated; open the specialist conversation for the full answer.]'
+    task = job['task']
+    task_limit = max(60, excerpt_size // 4)
+    if len(task) > task_limit:
+        task = task[:task_limit] + '…'
     return (f"Specialist: {job['target_bot']}; conversation {child.session_id}\n"
-            f"Task: {job['task']}\n\nResult data:\n{result}")
+            f"Task: {task}\n\nResult data:\n{result}")
 
 
 def _deliver(job):
@@ -227,10 +236,11 @@ def _deliver(job):
     if getattr(parent, 'active_stream_id', None) or routes._active_run_stream_for_session(parent.session_id):
         return
     reports = []
+    excerpt_size = max(256, 96000 // len(completed))
     for sibling in completed:
         try:
             _, sibling_record = _validate(sibling)
-            result = _result(sibling, sibling_record, parent)
+            result = _result(sibling, sibling_record, parent, excerpt_size)
         except (KeyError, PermissionError, ValueError):
             _claim(sibling['id'], 'completed', 'failed')
             return
@@ -245,7 +255,7 @@ def _deliver(job):
     payload.update(active_profile=job['source_bot'],
                    execution_profile=job['source_bot'] if job['source_bot'] in participants else None,
                    bot_delegation={'id': job['id'], 'from': job['target_bot'], 'to': job['source_bot'],
-                                   'depth': job['depth'], 'result': True})
+                                   'depth': job['depth'] - 1, 'result': True})
     reference = job['result_authority'] or _authority(payload)
     with _db() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -275,14 +285,20 @@ def _deliver(job):
 def dispatch():
     from api.bot_delegation import _notify_failure
     with _db() as db:
-        rows = db.execute("SELECT * FROM specialists WHERE state IN ('ready','completed','failed','report_failed') ORDER BY created").fetchall()
+        rows = db.execute("SELECT * FROM specialists WHERE state IN ('ready','completed','failed','report_failed') ORDER BY created,id").fetchall()
+    attempted_reports = set()
+    capacity_available = True
     for row in rows:
         job = dict(row)
         try:
             if job['state'] == 'ready':
-                _start(job)
-            elif job['state'] == 'completed':
+                if capacity_available:
+                    capacity_available = _start(job) is not False
+            elif job['state'] == 'completed' and job['origin_stream'] not in attempted_reports:
+                attempted_reports.add(job['origin_stream'])
                 _deliver(job)
+            elif job['state'] == 'completed':
+                continue
             else:
                 _notify_failure(job, 'The specialist or its return report did not finish. Check the sub-conversation before retrying.')
                 _claim(job['id'], job['state'], 'notified')
@@ -313,7 +329,7 @@ def _handoff_rows(db, session_id):
     try:
         return db.execute(
             "SELECT id,source_bot,target_bot,task,state,created,updated FROM jobs "
-            "WHERE session_id=? ORDER BY created DESC LIMIT 100", (session_id,)).fetchall()
+            "WHERE session_id=? ORDER BY created DESC", (session_id,)).fetchall()
     except sqlite3.Error:
         return []
 
@@ -324,7 +340,7 @@ def snapshot(session_id):
     with _db() as db:
         rows = db.execute(
             "SELECT id,source_bot,target_bot,task,state,child_id,created,updated FROM specialists "
-            "WHERE session_id=? ORDER BY created DESC LIMIT 100", (session_id,)).fetchall()
+            "WHERE session_id=? ORDER BY created DESC", (session_id,)).fetchall()
         handoffs = _handoff_rows(db, session_id)
     titles = {}
 
@@ -380,20 +396,24 @@ def team_snapshot(session_id, visible_child):
     seen = {session_id}
     for _ in range(MAX_DEPTH - 1):
         children = {r['child_session_id'] for r in level if r.get('child_session_id')} - seen
-        if not children or len(result) >= 100:
+        if not children:
             break
-        # Most specialists are leaves. Avoid loading their chat on every poll.
-        marks = ','.join('?' for _ in children)
+        # Batch bind parameters for installations with SQLite's 999-variable limit.
+        ids = sorted(children)
+        parents = []
         with _db() as db:
-            parents = db.execute(f'SELECT session_id FROM specialists WHERE session_id IN ({marks}) '
-                                 f'UNION SELECT session_id FROM jobs WHERE session_id IN ({marks})',
-                                 (*children, *children)).fetchall()
+            for offset in range(0, len(ids), 400):
+                batch = ids[offset:offset + 400]
+                marks = ','.join('?' for _ in batch)
+                parents.extend(db.execute(f'SELECT session_id FROM specialists WHERE session_id IN ({marks}) '
+                                          f'UNION SELECT session_id FROM jobs WHERE session_id IN ({marks})',
+                                          (*batch, *batch)))
         seen.update(children)
         level = []
         for row in parents:
             child = row['session_id']
             if visible_child(child):
-                level.extend(snapshot(child)[:100-len(result)-len(level)])
+                level.extend(snapshot(child))
         result.extend(level)
     return sorted(result, key=lambda row: row['started_at'] or 0)
 

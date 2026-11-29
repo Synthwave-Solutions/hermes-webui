@@ -27,7 +27,6 @@ _ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,160}$")
 _SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _TOOL_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,96}$")
 _MAX_SESSIONS = 200
-_MAX_WORKERS = 32
 _MAX_STEPS = 40
 _PERSIST_INTERVAL = 2.0
 
@@ -108,8 +107,6 @@ def record(session_id, data, tool_name=None, now=None, child_session_id=None):
             _threads.popitem(last=False)
         prior = workers.get(wid)
         if prior is None:
-            if len(workers) >= _MAX_WORKERS:
-                workers.popitem(last=False)
             prior = {"id": wid, "status": status, "started_at": now, "steps": []}
             workers[wid] = prior
         elif prior["status"] in _TERMINAL or _RANK[prior["status"]] > _RANK[status]:

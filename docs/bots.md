@@ -64,7 +64,7 @@ MCP connections and CLI tools are selected from capabilities available to the ed
 
 ## People and bots in a group
 
-Use the conversation's participant picker to add people and up to six bots. Available bots are constrained by access, and bot access is checked again when a turn starts. Human membership and bot selection do not grant additional tool or data permissions.
+Use the conversation's participant picker to add people and bots. Available bots are constrained by access, and bot access is checked again when a turn starts. Human membership and bot selection do not grant additional tool or data permissions.
 
 Choose **Talk to [bot name]** to target a bot using its stable ID. A message beginning with `@bot-id` does the same. With one bot, it can be selected automatically; with multiple bots, choose one explicitly. One selected bot responds per turn. Adding a bot does not itself start a turn. Explicit tool delegation can schedule a specialist or handoff as described below.
 
@@ -190,7 +190,11 @@ SynthPulse chat. Specialist selection uses the current sender’s access and the
 bot directory. People can still open a specialist directly. SynthPulse clarifies
 requests, splits work and reports results. Its chat agent has only the named
 delegation tool when that capability is enabled. Independent assignments run
-in private specialist conversations after the coordinating turn finishes.
+in private specialist conversations after the coordinating turn finishes. The queue
+accepts further assignments while 20 named specialists are running. Separate tasks
+can go to the same bot. Repeating an identical assignment within a turn reuses its
+original job. A standalone greeting receives a direct response, and a new chat
+asks for clarification when a continuation has no task to refer to.
 SynthPulse receives the available reports together, including any unfinished
 assignments, and can then assign dependent work.
 

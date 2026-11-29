@@ -85,7 +85,7 @@ class SynPulseVoice {
   }
   applySnapshot(data) {
     for(const entry of Array.isArray(data.transcript)?data.transcript:[])this.transcript(entry.id,entry.role,entry.text);
-    this.tasks=Array.isArray(data.tasks)?data.tasks.slice(-20):[];this.d.tasks?.(this.tasks,this);
+    this.tasks=Array.isArray(data.tasks)?data.tasks:[];this.d.tasks?.(this.tasks,this);
   }
   transcript(id,role,text) {
     if(!id||!['user','assistant'].includes(role)||typeof text!=='string'||!text.trim())return;

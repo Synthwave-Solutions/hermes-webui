@@ -269,7 +269,6 @@ class LoopbackBridge:
 
 
 class VoiceController:
-    MAX_TASKS = 16
     TTL = 15 * 60
 
     def __init__(self, bridge, call_id, *, connector=None, journal_dir=None, route=None):
@@ -482,8 +481,6 @@ class VoiceController:
                 if not isinstance(request, str) or not request.strip() or len(request) > 8000:
                     raise ValueError("Work request must contain 1 to 8000 characters")
                 with self.lock:
-                    if len(self.tasks) >= self.MAX_TASKS:
-                        raise ValueError("Voice task limit reached")
                     task_id = uuid.uuid4().hex
                     self.tasks[task_id] = {"task_id": task_id, "session_id": "", "mode": args["mode"],
                                            "status": "starting", "title": request[:70], "result": "", "error": ""}
