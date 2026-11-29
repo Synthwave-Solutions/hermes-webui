@@ -191,7 +191,9 @@ bot directory. People can still open a specialist directly. SynthPulse clarifies
 requests, splits work and reports results. Its chat agent has only the named
 delegation tool when that capability is enabled. Independent assignments run
 in private specialist conversations after the coordinating turn finishes. The queue
-accepts further assignments while 20 named specialists are running. Separate tasks
+accepts further assignments while the workers are busy. The WebUI starts 20 named
+specialists concurrently by default. Set `HERMES_WEBUI_SPECIALIST_WORKERS` to match
+host capacity, including values above 20. Separate tasks
 can go to the same bot. Repeating an identical assignment within a turn reuses its
 original job. A standalone greeting receives a direct response, and a new chat
 asks for clarification when a continuation has no task to refer to.

@@ -461,7 +461,9 @@ def test_many_assignments_and_cancellation_survive_schema_upgrade(team, legacy_k
         specialists.enqueue(leaf, 'research', f'Review {n}', 'ceiling')
 
 
-def test_specialists_start_waiting_work_as_slots_open(team, monkeypatch):
+@pytest.mark.parametrize('workers', [20, 23])
+def test_specialists_start_waiting_work_as_slots_open(team, monkeypatch, workers):
+    monkeypatch.setenv('HERMES_WEBUI_SPECIALIST_WORKERS', str(workers))
     from api.group_chat import normalize_bots
     names = [f'analyst-{n}' for n in range(25)]
     assert normalize_bots(names) == names
@@ -475,8 +477,8 @@ def test_specialists_start_waiting_work_as_slots_open(team, monkeypatch):
         return {"stream_id": sid}
     monkeypatch.setattr(routes, 'start_session_turn', start)
     specialists.dispatch()
-    assert len(streams) == specialists.RUNNING_SPECIALIST_SLOTS
-    for sid in streams[:5]:
+    assert len(streams) == workers
+    for sid in streams[:25-workers]:
         team.sessions[sid].messages.append({'role': 'assistant', 'content': 'Reviewed the invoice.'})
         bots.finish_turn(sid, True)
     specialists.dispatch()

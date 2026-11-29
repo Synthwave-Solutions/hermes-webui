@@ -7,12 +7,18 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
+import os
 import sqlite3
 import time
 import uuid
 
 
-RUNNING_SPECIALIST_SLOTS = 20
+def _specialist_worker_count():
+    try:
+        return max(1, int(os.environ.get('HERMES_WEBUI_SPECIALIST_WORKERS', '20')))
+    except ValueError:
+        return 20
+
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS specialists (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL, origin_stream TEXT NOT NULL,
@@ -163,7 +169,7 @@ def _start(job):
         # Check the capacity and claim the assignment in the same transaction.
         db.execute('BEGIN IMMEDIATE')
         busy = db.execute("SELECT count(*) FROM specialists WHERE state IN ('starting','started')").fetchone()[0]
-        if busy >= RUNNING_SPECIALIST_SLOTS:
+        if busy >= _specialist_worker_count():
             return False
         if not db.execute("UPDATE specialists SET state='starting',updated=? WHERE id=? AND state='ready'",
                           (time.time(), job['id'])).rowcount:
