@@ -414,7 +414,7 @@ class VoiceController:
             if not isinstance(text, str) or not text.strip() or len(text) > 6000:
                 raise ValueError("Say what to capture in 1 to 6000 characters")
             step = "playbook" if args["step"] == "build_plan" else args["step"]
-            doc = self.bridge.studio("POST", "/api/studio/step", {"id": uc_id, "step": step, "input": text.strip()})
+            doc = self.bridge.studio("POST", "/api/studio/step", {"id": uc_id, "step": step, "input": text.strip()}, timeout=390)
             if step == "discover":
                 return {"shown": "opportunities", "questions": doc.get("questions", []), "goals": [g.get("name") for g in doc.get("goals") or []],
                         "opportunities": [{"id": o.get("id"), "title": o.get("title"),
