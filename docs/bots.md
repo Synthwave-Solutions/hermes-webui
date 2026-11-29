@@ -266,6 +266,10 @@ Scheduled tasks can be assigned from the existing editable task list. Assignment
 uses the existing server access checks and preserves the task owner and schedule.
 Managed Scout jobs are configured through Scout rather than reassigned here.
 New scheduled tasks open the standard task form with the edited bot selected.
+When creating or editing an agent task, choose **AI model** below the task name.
+Search by model name or provider, then select the model and save. Choose
+**Scheduled task default** to follow the scheduler configuration on each run.
+Script tasks run their configured script, which controls any model calls it makes.
 
 ## Personal memory per bot
 
