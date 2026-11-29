@@ -25,7 +25,11 @@ def load_model():
 
 
 def transcript(model, source, language):
-    segments, _ = model.transcribe(source, language=language, beam_size=3)
+    options = {}
+    if language == "nl":
+        options = {"vad_filter": True, "vad_parameters": {
+            "threshold": 0.35, "min_speech_duration_ms": 100, "min_silence_duration_ms": 350, "speech_pad_ms": 220}}
+    segments, _ = model.transcribe(source, language=language, beam_size=3, **options)
     return " ".join(s.text.strip() for s in segments).strip()
 
 
