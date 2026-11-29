@@ -77,6 +77,7 @@
     let rows = [];
     if (!document.hidden && window.SynthPulseWorkspace?.allowed('chat')) {
       try {
+        if (directoryState?.root.getClientRects().length) void directoryState.refresh();
         const result = await request(key);
         rows = result.findings || [];
       } catch (_) { /* Use the ordinary completion notice if the personal report is unavailable. */ }
@@ -94,6 +95,119 @@
     }
     if (matches.length) showBubble(matches.sort((a,b) => b.at - a.at));
   }
+  // Both charts and the directory read the same personal reports and refresh while visible.
+  function watchFeeds(host, update, failed, dispose) {
+    const key = scope();
+    let signature, busy = false;
+    const active = () => host.isConnected && key === scope() && window.SynthPulseWorkspace?.allowed('chat');
+    async function refresh() {
+      if (busy || !active()) return;
+      busy = true;
+      try {
+        const data = await request(key);
+        if (!active()) return;
+        if (!Array.isArray(data.findings)) throw new Error();
+        const stamp = JSON.stringify(data);
+        if (stamp !== signature) {
+          update({alerts:data.findings.map(project), scouts:(data.scout_findings || []).map(project)});
+          signature = stamp;
+        }
+      } catch (_) {
+        if (active()) { signature = undefined; failed(refresh); }
+      } finally { busy = false; }
+    }
+    function tick() {
+      if (!active()) { dispose(); return; }
+      if (!document.hidden && host.getClientRects().length) void refresh();
+      setTimeout(tick, 60000);
+    }
+    void refresh();
+    setTimeout(tick, 60000);
+    return refresh;
+  }
+
+  let directoryState;
+  function mountDirectory(root) {
+    const key = scope();
+    if (directoryState && (directoryState.root !== root || directoryState.key !== key || !window.SynthPulseWorkspace?.allowed('chat'))) {
+      directoryState.dispose();
+    }
+    if (!window.SynthPulseWorkspace?.allowed('chat')) return;
+    if (directoryState) { directoryState.draw(); return; }
+    const w = window.SPReportView.label;
+    const summary = root.querySelector('.bot-directory-summary');
+    const total = document.createElement('div');
+    total.className = 'bot-update-buttons';
+    summary.append(total);
+    const strips = new Map();
+    let feeds = {alerts:[], scouts:[]};
+    const byBot = new Map();
+    function buttons(host, rows, bot) {
+      for (const [feed, reports] of Object.entries(rows)) {
+        let button = host.querySelector('[data-updates="'+feed+'"]');
+        if (!reports.length) { button?.remove(); continue; }
+        if (!button) {
+          button = document.createElement('button');
+          button.type = 'button'; button.className = 'sp-update-count'; button.dataset.updates = feed;
+          button.setAttribute('aria-haspopup','dialog'); button.setAttribute('aria-expanded','false');
+          host.append(button);
+        }
+        const label = feed === 'alerts' ? w('org_notifications') : w('directory_scouts');
+        const name = w(feed === 'alerts' ? 'org_count' : 'scout_count', {bot,n:reports.length});
+        button.setAttribute('aria-label',name); button.title = name;
+        button.innerHTML = li(feed === 'alerts' ? 'bell' : 'file-text',14) + esc(label) + '<b>'+reports.length+'</b>';
+        button.onclick = () => {
+          if (key !== scope() || !window.SynthPulseWorkspace?.allowed('chat')) { dispose(); return; }
+          if (openBubble?.anchor === button) closeBubble(true);
+          else showBubble(reports,button);
+        };
+      }
+    }
+    function draw() {
+      const shown = new Set();
+      for (const card of root.querySelectorAll('article[data-report-bot]')) {
+        const bot = card.dataset.reportBot;
+        shown.add(bot);
+        const rows = byBot.get(bot);
+        if (!rows) continue;
+        let strip = strips.get(bot);
+        if (!strip) {
+          strip = document.createElement('div'); strip.className = 'bot-update-buttons bot-card-updates'; strips.set(bot,strip);
+        }
+        if (strip.parentNode !== card) card.querySelector('.bot-directory-footer').before(strip);
+        buttons(strip, rows, (rows.alerts[0] || rows.scouts[0]).bot);
+      }
+      for (const [bot,strip] of strips) {
+        if (!shown.has(bot) || !byBot.has(bot)) {
+          strip.remove(); strips.delete(bot);
+        }
+      }
+      buttons(total,{alerts:feeds.alerts.filter(r => shown.has(r.responsible)), scouts:feeds.scouts.filter(r => shown.has(r.responsible))},w('visible_bots'));
+      if (openBubble?.anchor && !openBubble.anchor.isConnected) closeBubble();
+    }
+    function dispose() {
+      for (const strip of strips.values()) strip.remove();
+      total.remove();
+      if (directoryState?.dispose === dispose) directoryState = null;
+      if (openBubble?.anchor && !openBubble.anchor.isConnected) closeBubble();
+    }
+    const refresh = watchFeeds(total, next => {
+      feeds = next; byBot.clear();
+      for (const [feed, rows] of Object.entries(feeds)) {
+        for (const row of rows) {
+          if (!byBot.has(row.responsible)) byBot.set(row.responsible, {alerts:[],scouts:[]});
+          byBot.get(row.responsible)[feed].push(row);
+        }
+      }
+      total.querySelector('[data-retry]')?.remove(); draw();
+    }, retry => {
+      feeds = {alerts:[], scouts:[]}; byBot.clear(); draw();
+      if (total.querySelector('[data-retry]')) return;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'om-link'; button.dataset.retry = '';
+      button.textContent = w('retry_updates'); button.onclick = retry; total.append(button);
+    }, dispose);
+    directoryState = {root,key,draw,refresh,dispose};
+  }
   function mount(root, before) {
     if (!window.SynthPulseWorkspace?.allowed('chat')) return;
     const view = window.SPReportView, w = view.label;
@@ -110,7 +224,7 @@
     const key = scope(), previous = selections.get(root);
     const selection = previous?.key === key ? previous : {key, bot:'', feed:'alerts', limit:3};
     selections.set(root, selection);
-    let feeds = {alerts:[], scouts:[]}, signature = null, busy = false;
+    let feeds = {alerts:[], scouts:[]};
 
     function draw() {
       for (const button of picker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.feed === selection.feed));
@@ -173,50 +287,29 @@
         };
       });
     }
-    async function refresh() {
-      if (busy) return;
-      busy = true;
-      try {
-        const data = await request(key);
-        if (!section.isConnected || key !== scope()) return;
-        if (!Array.isArray(data.findings)) throw new Error();
-        const stamp = JSON.stringify(data);
-        if (stamp === signature) return;
-        signature = stamp;
-        feeds = {alerts:data.findings.map(project), scouts:(data.scout_findings || []).map(project)};
-        picker.hidden = false;
-        const groups = new Map();
-        for (const [feed, rows] of Object.entries(feeds)) {
-          for (const row of rows) {
-            if (!groups.has(row.responsible)) groups.set(row.responsible, {label:row.bot, alerts:0, scouts:0});
-            groups.get(row.responsible)[feed]++;
-          }
-        }
-        select.replaceChildren(new Option(w('all_bots'), ''));
-        for (const [bot, group] of [...groups].sort((a,b) => a[1].label.localeCompare(b[1].label))) select.add(new Option(group.label, bot));
-        select.value = groups.has(selection.bot) ? selection.bot : '';
-        selection.bot = select.value;
-        select.hidden = !groups.size;
-        badges(groups); draw();
-      } catch (_) {
-        if (!section.isConnected || key !== scope()) return;
-        signature = null; feeds = {alerts:[], scouts:[]}; picker.hidden = true; draw(); badges(new Map()); select.hidden = true;
-        note.textContent = w('failed') + ' ';
-        const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'om-link';
-        retry.textContent = w('retry'); retry.onclick = refresh; note.append(retry);
-      } finally { busy = false; }
-    }
     note.textContent = w('loading');
-    void refresh();
-    function tick() {
-      if (!section.isConnected) return;
-      if (scope() !== key || !window.SynthPulseWorkspace?.allowed('chat')) {
-        badges(new Map()); section.remove(); return;
+    watchFeeds(section, next => {
+      feeds = next;
+      picker.hidden = false;
+      const groups = new Map();
+      for (const [feed, rows] of Object.entries(feeds)) {
+        for (const row of rows) {
+          if (!groups.has(row.responsible)) groups.set(row.responsible, {label:row.bot, alerts:0, scouts:0});
+          groups.get(row.responsible)[feed]++;
+        }
       }
-      if (!document.hidden && section.getClientRects().length) void refresh();
-      setTimeout(tick, 60000);
-    }
-    setTimeout(tick, 60000);
+      select.replaceChildren(new Option(w('all_bots'), ''));
+      for (const [bot, group] of [...groups].sort((a,b) => a[1].label.localeCompare(b[1].label))) select.add(new Option(group.label, bot));
+      select.value = groups.has(selection.bot) ? selection.bot : '';
+      selection.bot = select.value;
+      select.hidden = !groups.size;
+      badges(groups); draw();
+    }, refresh => {
+      feeds = {alerts:[], scouts:[]}; picker.hidden = true; draw(); badges(new Map()); select.hidden = true;
+      note.textContent = w('failed') + ' ';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'om-link';
+      retry.textContent = w('retry'); retry.onclick = refresh; note.append(retry);
+    }, () => { if (section.isConnected) { badges(new Map()); section.remove(); } });
   }
-  window.SPOrgUpdates = {mount, notify, closeBubble};
+  window.SPOrgUpdates = {mount, mountDirectory, notify, closeBubble};
 })();

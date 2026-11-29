@@ -12,7 +12,7 @@
 (function(){
   'use strict';
   const NL = {
-    bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
+    visible_bots:'de getoonde bots', directory_scouts:'Scouts', retry_updates:'Botupdates opnieuw laden', bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
@@ -35,7 +35,7 @@
     p_discover: 'Ontdekken', p_design: 'Inrichten', p_playbook: 'Bouwplan', p_build: 'Bouwen', p_measure: 'Meten'
   };
   const EN = {
-    bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
+    visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',

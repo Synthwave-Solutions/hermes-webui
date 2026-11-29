@@ -1,4 +1,4 @@
-/* Bot presentation uses the authorized profile catalog; no additional reads or writes.
+/* Bot presentation uses the authorized profile catalog and personal report feed.
    Favorites/layout belong to the signed-in viewer. Drafts remain in their original DOM. */
 (function () {
   'use strict';
@@ -121,7 +121,7 @@
     let directory = document.getElementById('botDirectory');
     if (!directory) {
       directory = document.createElement('section'); directory.id = 'botDirectory'; empty.appendChild(directory);
-      directory.innerHTML = '<header class="bot-directory-head"><div><h2>' + esc(tx('title')) + '</h2><p>' + esc(tx('intro')) + '</p></div></header><div class="bot-directory-toolbar"><input id="botDirectorySearch" type="search"><div class="bot-directory-controls"><div class="bot-directory-filters"></div><div class="bot-layout-controls"></div></div></div><p id="botDirectoryCount" role="status"></p><div class="bot-directory-grid"></div>';
+      directory.innerHTML = '<header class="bot-directory-head"><div><h2>' + esc(tx('title')) + '</h2><p>' + esc(tx('intro')) + '</p></div></header><div class="bot-directory-toolbar"><input id="botDirectorySearch" type="search"><div class="bot-directory-controls"><div class="bot-directory-filters"></div><div class="bot-layout-controls"></div></div></div><div class="bot-directory-summary"><p id="botDirectoryCount" role="status"></p></div><div class="bot-directory-grid"></div>';
       const actions = document.createElement('div'); actions.className = 'bot-directory-actions';
       const chart = button(t('bot_org_chart'), 'sm-btn bot-directory-chart', () => openBotOrgChart());
       const create = button(t('new_profile'), 'sm-btn bot-directory-create workspace-primary', () => openProfileCreate());
@@ -154,6 +154,7 @@
     directory.querySelectorAll('[data-bot-layout]').forEach(node => { node.setAttribute('aria-pressed', String(value.layout === node.dataset.botLayout)); node.textContent = tx(node.dataset.botLayout); });
     directory.querySelector('#botDirectoryCount').textContent = t('profiles_search_count', profiles.length, (data.profiles || []).length);
     const grid = directory.querySelector('.bot-directory-grid');
+    const updateFocus = grid.contains(document.activeElement) && document.activeElement.matches('[data-updates]') ? document.activeElement : null;
     const focused = grid.contains(document.activeElement) ? {key:document.activeElement.dataset.botOpen ? 'bot-open' : document.activeElement.dataset.botStart ? 'bot-start' : 'bot-favorite', name:document.activeElement.dataset.botOpen || document.activeElement.dataset.botStart || document.activeElement.dataset.botFavorite} : null;
     grid.replaceChildren(); loadWork();
     // With two or more departments in view the cards are grouped per department, in the order
@@ -170,6 +171,7 @@
         grid.appendChild(head);
       }
       const card = document.createElement('article'); card.className = 'bot-directory-card';
+      card.dataset.reportBot = p.is_default ? 'default' : p.name;
       const open = button('', 'bot-directory-open', () => openProfileDetail(p.name)); open.dataset.botOpen = p.name;
       open.innerHTML = '<div class="bot-directory-identity">' + botAvatarHtml(p) + '<div><h3>' + esc(botDisplayName(p)) + '</h3><div class="bot-meta-pills">' + tags(p, grouped) + '</div></div><span class="bot-card-chevron" aria-hidden="true">›</span></div><p>' + esc(p.bot?.description || t('bot_description_empty')) + '</p>';
       open.setAttribute('aria-label', botDisplayName(p) + ' · ' + tx('overview'));
@@ -187,6 +189,8 @@
       const clear = button(tx('reset'), 'sm-btn', reset); clear.dataset.resetBots = '';
       state.append(message, clear); grid.appendChild(state);
     }
+    window.SPOrgUpdates?.mountDirectory(directory);
+    if (updateFocus?.isConnected) updateFocus.focus({preventScroll:true});
     if (focused?.name) (grid.querySelector('[data-' + focused.key + '="' + CSS.escape(focused.name) + '"]') || search).focus({preventScroll:true});
   }
   function mountDetail(p) {
