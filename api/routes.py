@@ -14941,7 +14941,7 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path in ("/api/studio/usecase", "/api/studio/step", "/api/studio/delete", "/api/studio/backlog",
                        "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",
-                       "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
+                       "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
                        "/api/studio/prompts", "/api/studio/profile"):
         from api import studio
         return studio.handle_post(handler, parsed, body)

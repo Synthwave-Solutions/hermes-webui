@@ -907,3 +907,9 @@ Choose a 6-, 12- or 26-week window. Drag an editable bar horizontally to pin its
 Each case appears once. The selected solution supplies its impact and effort. Until a solution is selected, Studio proposes the highest impact-minus-effort score and breaks ties by impact. Work already under way and fixed weeks take precedence. The planner sequences proposals per responsible person. An unscored case stays visible for assessment. **Prepare with Super Agent** works the chosen solution into a process design and automation plan. The existing build screen runs the components you approve.
 
 Choose **All matrix options** on the timeline to compare every solution identified in your quickscans. An alternative can be prepared as its own case. It retains the source evidence and audience, has its own pilot and schedule, and replaces its proposed row. Opening the same alternative again reuses its independent case.
+
+### Studio process maps
+
+In **Studio → Playbooks → Process maps**, select a map to see how published organisation playbooks connect. Select a step to open its playbook. From there, follow a labelled handoff or return to the map. The step list also presents branches and return paths as text.
+
+Choose **New process map** to name a process, add playbooks and connect them. Give each branch a condition such as “payment overdue” and attach outcomes such as “payment reconciled” to the relevant steps. The author and organisation administrators can edit the shared map. Taking a playbook out of organisation-wide publication withdraws its step, connections and outcomes from the map. Filter the catalogue by department or use **Direct link** to share a particular map within the organisation.

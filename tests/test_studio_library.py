@@ -398,3 +398,32 @@ def test_the_chat_intake_is_offered_once(env, monkeypatch):
     assert lib.intake_offer(lib.load_person(OWNER)) is False
     lib.save_person(eve, {"email": OTHER}, {"role": {"title": "Accountmanager"}})
     assert lib.load_person(OTHER)["onboarding"]["dismissed_at"]
+
+
+def test_process_maps_link_live_playbooks_and_respect_publication(env):
+    owner, other = V(OWNER, env), V(OTHER, env)
+    def published(title):
+        return lib.save_playbook(owner, {"title": title, "status": "published", "visibility": "org"})["id"]
+    a, b, c = map(published, ["Quote", "Invoice", "Reminder"])
+    payload = {"id": "pm_" + "a" * 32, "revision": 0, "title": "Order to cash", "result": "Payment reconciled",
+               "outcomes": [{"from": b, "label": "Settled"}], "nodes": [a, b, c], "edges": [{"from": a, "to": b, "label": "Signed"}, {"from": b, "to": c, "label": "Overdue"}]}
+    m = lib.save_process_map(owner, payload)
+    assert m["revision"] == 1 and m["editable"]
+    listed = lib.process_maps_for(other, lib.playbooks_for(other))[0]
+    assert listed["edges"] == payload["edges"] and not listed["editable"]
+    with pytest.raises(PermissionError):
+        lib.save_process_map(other, dict(payload, revision=1))
+    with pytest.raises(lib.ProcessConflict):
+        lib.save_process_map(owner, payload)
+    with pytest.raises(ValueError):
+        lib.save_process_map(owner, dict(payload, revision=1, nodes=[a, b]))
+    lib.save_playbook(owner, {"id": b, "visibility": "private"})
+    listed = lib.process_maps_for(other, lib.playbooks_for(other))[0]
+    assert listed["nodes"] == [a, c] and listed["edges"] == [] and listed["outcomes"] == []
+    with pytest.raises(ValueError):
+        lib.save_process_map(owner, dict(payload, revision=1))
+    updated = lib.save_process_map(owner, dict(payload, revision=1, nodes=[a, c], edges=[], outcomes=[]))
+    assert updated["revision"] == 2
+    lib.save_process_map(owner, {"id": m["id"], "revision": 2, "delete": True})
+    assert not lib.process_maps_for(owner, lib.playbooks_for(owner))
+    assert {a, b, c} <= {p["id"] for p in lib.playbooks_for(owner)}

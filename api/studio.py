@@ -756,7 +756,7 @@ def handle_get(handler, parsed) -> bool:
 def handle_post(handler, parsed, body) -> bool:
     path = parsed.path
     if path in ("/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",
-                "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
+                "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
                 "/api/studio/prompts", "/api/studio/profile"):
         from api import studio_library
         return studio_library.handle_post(handler, parsed, body)
