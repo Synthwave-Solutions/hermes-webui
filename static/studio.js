@@ -12,6 +12,7 @@
 (function(){
   'use strict';
   const NL = {
+    generating_discover: 'De kansenboom wordt uitgewerkt…', generating_design: 'Het procesontwerp wordt uitgewerkt…', generating_playbook: 'Het automationplan wordt uitgewerkt…',
     workshop_start: "Start een quickscan",
     workshop_title: "Vind de volgende use case",
     workshop_intro: "Breng een knelpunt uit het dagelijks werk in kaart. Bespreek het met de AI-consultant of werk het in tekst uit.",
@@ -75,6 +76,7 @@
     chat_prompt: 'Ik werk in Studio aan de use case "{t}". Help me verder: {s}'
   };
   const EN = {
+    generating_discover: 'Preparing the opportunity tree…', generating_design: 'Preparing the process design…', generating_playbook: 'Preparing the automation plan…',
     workshop_start: "Start a quickscan",
     workshop_title: "Find your next use case",
     workshop_intro: "Explore a bottleneck from daily work. Talk it through with the AI consultant or work through the interview in writing.",
@@ -202,9 +204,11 @@
   async function step(name, input){
     if (St.busy) return;
     const id = St.doc.id;
-    St.busy = true; render();
+    St.busy = name; render();
     try {
-      const result = await post('/api/studio/step', {id,step:name,input:input || ''});
+      // The model can retry once for malformed JSON. Keep the same request in flight.
+      const result = await call('/api/studio/step', {method:'POST', retries:0, timeoutMs:390000,
+        body:JSON.stringify({id,step:name,input:input || ''})});
       if (St.doc?.id !== id) return;
       St.doc = result; St.oppView = result.ui_view || 'tree';
       if (St.draft.trim() === (input || '').trim()) St.draft = '';
@@ -411,7 +415,7 @@
       ${p.exceptions?.length ? `<h3>${H(w('exception_h'))}</h3><ul class="st-exceptions">${p.exceptions.map(e => `<li><strong>${H(e.when)}</strong><span>${H([e.owner,e.action].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : ''}
       ${(p.metrics || []).length ? `<h3 style="margin-top:18px">${H(w('metrics'))}</h3><div class="st-goals">${p.metrics.map(m => `<div class="om-card st-goal"><strong>${H(m.name)}</strong><span class="om-small om-muted">${H(m.baseline)} → ${H(m.target)}</span></div>`).join('')}</div>` : ''}
       ${(p.questions || []).length ? `<div class="om-card st-questions"><strong>${H(w('open_q'))}</strong><ul>${p.questions.map(q => `<li>${H(q)}</li>`).join('')}</ul></div>` : ''}
-      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook>${H(w('next_playbook'))}</button></div>`;
+      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook ${St.busy ? 'disabled' : ''}>${H(w('next_playbook'))}</button></div>`;
   }
   function compHtml(c, i){
     const f = (k, label, type, extra) => `<label class="om-field">${H(label)}<input data-st-f="${k}" data-i="${i}" ${type ? 'type="' + type + '"' : ''} value="${H(c[k] ?? '')}" ${extra || ''}></label>`;
@@ -437,9 +441,9 @@
       <ol>${(plan.stages || []).map(stage => `<li><strong>${H(stage.name)}</strong><p>${H(stage.action)}</p><small>${H(stage.owner || w('open_owner'))}</small>
       ${stage.ready_when ? `<p><b>${H(w('ready_when'))}</b> · ${H(stage.ready_when)}</p>` : ''}</li>`).join('')}</ol>
       <div>${list('requirements',plan.dependencies)}${list('pilot_h',plan.pilot_criteria)}</div></section>` : '';
-    if (!comps.length) return `${summary}<p class="om-muted">${H(w('ph_playbook'))}</p><div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook>${H(w('next_playbook'))}</button></div>`;
+    if (!comps.length) return `${summary}<p class="om-muted">${H(w('ph_playbook'))}</p><div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook ${St.busy ? 'disabled' : ''}>${H(w('next_playbook'))}</button></div>`;
     return `${summary}<p class="om-small om-muted">v${H((doc.playbook || {}).version)}</p><div class="st-comps" data-tour="studio-plan">${comps.map(compHtml).join('')}</div>
-      <div class="om-value-actions"><button type="button" class="sm-btn" data-st-save-playbook>${H(w('save'))}</button><button type="button" class="sm-btn" data-st-make-playbook>${H(w('regenerate'))}</button><button type="button" class="sm-btn primary" data-st-goto="build">${H(w('next_build'))}</button></div>`;
+      <div class="om-value-actions"><button type="button" class="sm-btn" data-st-save-playbook>${H(w('save'))}</button><button type="button" class="sm-btn" data-st-make-playbook ${St.busy ? 'disabled' : ''}>${H(w('regenerate'))}</button><button type="button" class="sm-btn primary" data-st-goto="build">${H(w('next_build'))}</button></div>`;
   }
   function buildHtml(doc){
     const comps = ((doc.playbook || {}).components || []).filter(c => c.include);
@@ -470,7 +474,7 @@
     const canvas = { discover: discoverHtml, design: designHtml, playbook: playbookHtml, build: buildHtml, measure: measureHtml }[doc.phase || 'discover'](doc);
     body.innerHTML = `<div class="st-top">${stepper(doc)}
         <label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label></div>
-      ${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${canvas}</section></div>`;
+      ${interviewHtml(doc)}${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${canvas}</section></div>`;
     const notes = body.querySelector('.st-notes');
     const caption = body.querySelector('[data-st-caption]');
     if (caption) caption.textContent = St.live?.caption || '';

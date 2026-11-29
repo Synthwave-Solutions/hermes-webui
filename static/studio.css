@@ -495,3 +495,5 @@ button.rm-bar{cursor:pointer}
   .st-pilot>ol{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:900px){#mainStudio [data-st-conv-toggle]{display:inline-flex!important}}
+
+.st-generation{padding:12px 16px;border-inline-start:3px solid var(--accent);background:var(--surface-subtle);color:var(--text);font-weight:600}
