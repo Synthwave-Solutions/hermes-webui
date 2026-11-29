@@ -256,10 +256,13 @@
   }
   function cardHtml(r, sc){
     const teamName = k => (St.teams.find(t => t.key === k) || {}).name || (sc && k ? window.SPScope.teamName(sc, k) : '');
+    const group = r.scan_scope === 'department' ? (St.audiences?.department?.[r.department] || r.department) : teamName(r.team);
+    const audience = r.scan_scope ? [SPPortfolio.t(r.scan_scope),group].filter(Boolean).join(' · ')
+      : teamName(r.team || (sc && window.SPScope.primaryTeam(sc,r.owner))) || w('none');
     const other = sc && r.owner && String(r.owner).toLowerCase() !== sc.email;
     return `<button type="button" class="st-card" data-st-open="${H(r.id)}">
           <span class="st-card-title ${r.title ? '' : 'st-side-untitled'}">${H(r.title || w('untitled'))}</span>
-          <span class="om-muted om-small">${H(teamName(r.team || (sc && window.SPScope.primaryTeam(sc, r.owner))) || w('none'))} · ${H(w('p_' + (r.phase || 'discover')))}</span>
+          <span class="om-muted om-small">${H(audience)} · ${H(w('p_' + (r.phase || 'discover')))}</span>
           <span class="st-card-meta"><span class="om-badge">${H(r.components || 0)} ${H(w('components'))}</span>${r.built ? `<span class="om-badge ok">${H(r.built)} ${H(w('built_n'))}</span>` : ''}${other ? `<span class="st-card-owner">${window.SPScope.face(sc, r.owner, 'st-face-xs')}${H(window.SPScope.personName(r.owner))}</span>` : ''}</span>
         </button>`;
   }
@@ -298,7 +301,7 @@
     const sc = window.SPScope ? St.scope : null;
     let shown = rows.map(r => ({ row: r, owner: r.owner, team: r.team })), bar = '', lens = 'org';
     if (sc && rows.length) {
-      shown = rows.map(r => ({ row: r, owner: r.owner, team: r.team || window.SPScope.primaryTeam(sc, r.owner) }));
+      shown = rows.map(r => ({ row: r, owner: r.owner, department:r.department, team: r.team || (r.department ? '' : window.SPScope.primaryTeam(sc,r.owner)) }));
       const counts = new Set(window.SPScope.lenses(sc).map(l => shown.filter(it => window.SPScope.match(sc, it, l)).length));
       if (counts.size > 1) {
         lens = window.SPScope.getLens(sc, 'usecases', 'org');
@@ -306,7 +309,7 @@
         shown = shown.filter(it => window.SPScope.match(sc, it, lens));
       }
     }
-    const groups = sc && lens !== 'mine' ? window.SPScope.groupByTeam(sc, shown) : [];
+    const groups = sc && lens !== 'mine' && !shown.some(it=>it.department) ? window.SPScope.groupByTeam(sc, shown) : [];
     const cards = groups.length > 1
       ? groups.map(g => `<div class="st-group"><div class="st-group-label">${g.department && g.department !== g.name ? `<span>${H(g.department)}</span>` : ''}<strong>${H(g.name)}</strong><span class="om-side-count">${g.items.length}</span></div><div class="st-cards">${g.items.map(it => cardHtml(it.row, sc)).join('')}</div></div>`).join('')
       : `<div class="st-cards">${shown.map(it => cardHtml(it.row, sc)).join('')}</div>`;
@@ -834,7 +837,7 @@
 
   window.SPStudio = {
     prepare,
-    openUseCase: async (id) => { St.backTab = St.tab === 'home' && _currentPanel === 'studio' ? 'home' : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
+    openUseCase: async (id) => { St.backTab = ['home','roadmap'].includes(St.tab) && _currentPanel === 'studio' ? St.tab : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
     leave: () => { if (St.live || St.voiceStarting) void stopLive(false); },
     setTab: (tab) => { if (St.live || St.voiceStarting) void stopLive(false); St.tab = tab; St.doc = null; render(); },
     load: async () => {

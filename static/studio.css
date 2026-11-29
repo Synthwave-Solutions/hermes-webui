@@ -544,3 +544,5 @@ button.rm-bar{cursor:pointer}
 .ucp .rm-group-head strong::before{content:"";width:.6em;height:.6em;border-radius:50%;background:var(--stream-color);flex:none}
 .ucp .rm-group-head .rm-left,.ucp .rm-group-head .rm-track{background:color-mix(in srgb,var(--stream-color) 8%,var(--surface))}
 .ucp .rm-bar{border-inline-start:3px solid var(--stream-color)}
+.ucp-mode button{font:inherit;font-size:13px;font-weight:600;color:var(--muted);background:transparent;border:0;border-bottom:2px solid transparent;padding:8px 5px;cursor:pointer}
+.ucp-mode button[aria-pressed=true]{color:var(--text);border-color:var(--accent)}.ucp-mode small{color:var(--muted)}

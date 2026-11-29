@@ -2,6 +2,9 @@
 (function(){
   'use strict';
   const copy = {
+    cases:['Use cases','Use cases'], matrix:['Alle matrixopties','All matrix options'], projection:['Tijdlijn','Timeline'],
+    alternatives:['Ook de alternatieven uit iedere quickscan staan hier op impact en moeite. Hun weken zijn indicatief.','This view also schedules the alternatives from each quickscan by impact and effort. Their weeks are indicative.'],
+    options:['items','items'], source_case:['Quickscan','Quickscan'], prepare_option:['Uitwerken als eigen use case','Prepare as a separate case'],
     share_individual:['Deze quickscan gaat over jouw eigen werk.','This quickscan covers your own work.'],
     share_team:['Teamleden kunnen de quickscan bekijken en aanvullen.','Team members can read and contribute to this quickscan.'],
     share_department:['Afdelingsleden kunnen de quickscan bekijken en aanvullen.','Department members can read and contribute to this quickscan.'],
@@ -53,7 +56,7 @@
     const hint=el.parentElement.querySelector('[data-scope-hint]');
     if(hint)hint.textContent=t('share_'+scanPayload(el.value).scan_scope);
   }
-  let view='org',subject='',offset=0;
+  let view='org',subject='',offset=0,matrix=false;
   function detail(host,r,trigger,reload){
     const dialog=document.createElement('dialog');
     dialog.className='ucp-dialog';dialog.setAttribute('aria-labelledby','ucp-detail-title');
@@ -62,24 +65,33 @@
     const dates=r.plan ? r.plan.start+' · '+r.plan.weeks+' '+t('weeks') : t('scoring');
     dialog.innerHTML=`<header><div><span class="st-node-kind">${h(stream(r))}</span><h2 id="ucp-detail-title">${h(name(r))}</h2></div><button type="button" class="sm-btn" data-close aria-label="${h(t('close'))}">×</button></header>
       <div class="ucp-detail-body"><h3>${h(t('target'))}</h3><p>${h(r.outcome||t('question'))}</p><dl>
-      ${fact('measure',[r.kpi,r.target].filter(Boolean).join(' · '))}${fact('reason',r.pain)}${fact(r.chosen?'accepted':'suggested',r.solution)}
+      ${fact('source_case',r.source_title)}${fact('measure',[r.kpi,r.target].filter(Boolean).join(' · '))}${fact('reason',r.pain)}${fact(r.chosen?'accepted':'suggested',r.solution)}
       ${r.how?`<div><dd>${h(r.how)}</dd></div>`:''}${fact('next',r.experiment)}
       ${fact('owner',person(r.assignee))}${fact('phase',phase)}${fact('planning',dates)}
       ${r.impact!=null?fact('impact',r.impact+'/5 · '+t('effort')+' '+r.effort+'/5'):''}</dl>
       ${r.criteria.length?`<h3>${h(t('pilot'))}</h3><ul>${r.criteria.map(x=>'<li>'+h(x)+'</li>').join('')}</ul>`:''}
-      ${r.editable?`<details><summary>${h(t('setup'))}</summary><form>
+      ${r.editable&&!r.alternative?`<details><summary>${h(t('setup'))}</summary><form>
       <label>${h(t('stream'))}<input name="workstream" maxlength="100" value="${h(r.workstream)}" placeholder="${h(stream(r))}"></label>
       <label>${h(t('owner'))}<input type="email" name="assignee" value="${h(r.assignee)}"></label>
       <label>${h(t('start'))}<input type="date" name="start" value="${h(r.start||'')}"></label>
       <label>${h(t('duration'))}<input type="number" min="1" max="52" name="weeks" value="${h(r.weeks||'')}" placeholder="${h(r.plan?.weeks||'')}"></label>
       <small>${h(t('autoHint'))}</small><button class="sm-btn" type="submit">${h(t('save'))}</button><span role="status"></span></form></details>`:''}</div>
-      <footer><button type="button" class="sm-btn" data-open>${h(t('edit'))}</button>
-      ${r.editable&&r.solution_id?`<button type="button" class="sm-btn primary" data-agent>${h(t(r.has_plan?'review':'action'))}</button>`:''}</footer>`;
+      <footer><span role="status" data-result></span><button type="button" class="sm-btn" data-open>${h(t('edit'))}</button>
+      ${r.editable&&r.solution_id?`<button type="button" class="sm-btn primary" data-agent>${h(t(r.alternative?'prepare_option':r.has_plan?'review':'action'))}</button>`:''}</footer>`;
     host.append(dialog);dialog.showModal();
     dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-    dialog.querySelector('[data-open]').onclick=()=>{dialog.close();void SPStudio.openUseCase(r.id);};
-    if(r.editable && r.solution_id) dialog.querySelector('[data-agent]').onclick=()=>{dialog.close();void SPStudio.prepare(r.id,r.solution_id,r.revision);};
+    dialog.querySelector('[data-open]').onclick=()=>{dialog.close();void SPStudio.openUseCase(r.source_case || r.id);};
+    const agent=dialog.querySelector('[data-agent]');
+    if(agent)agent.onclick=async()=>{
+      agent.disabled=true;
+      try {
+        const target=r.alternative ? await api('/api/studio/usecase',{method:'POST',retries:0,
+          body:JSON.stringify({from_matrix:r.source_case,solution_id:r.solution_id,revision:r.revision})}) : r;
+        if(!dialog.open)return;
+        dialog.close();await SPStudio.prepare(target.id,r.solution_id,target.updated_at || target.revision);
+      }catch(e){dialog.querySelector('[data-result]').textContent=e.message;agent.disabled=false;}
+    };
     const form=dialog.querySelector('form');
     if(form)form.onsubmit=async e=>{
       e.preventDefault();const button=form.querySelector('button'),status=form.querySelector('[role=status]');button.disabled=true;status.textContent=t('wait');
@@ -92,7 +104,7 @@
     const host=document.createElement('section');host.className='ucp';container.replaceChildren(host);
     host.innerHTML=`<p role="status">${h(t('loading'))}</p>`;
     let rows;
-    try{rows=(await api('/api/studio/usecases?view=roadmap',{fresh:true})).items;}
+    try{rows=(await api('/api/studio/usecases?view=roadmap'+(matrix?'&matrix=all':''),{fresh:true})).items;}
     catch(e){if(host.isConnected){host.textContent=e.message;const retry=document.createElement('button');retry.className='sm-btn';retry.textContent=t('retry');retry.onclick=()=>render(container);host.append(retry);}return;}
     if(!host.isConnected)return;
     function paint(){
@@ -104,10 +116,10 @@
       const list=field?rows.filter(r=>(r[field]||'')===subject):rows;
       const groups=new Map();for(const r of list){const k=stream(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
       const gantt=window.SPRoadmap, ax=gantt.windowAxis(offset);
-      host.innerHTML=`<div class="ucp-head"><p>${h(t('intro'))}</p><div class="ucp-controls">
+      host.innerHTML=`<div class="ucp-head"><p>${h(t(matrix?'alternatives':'intro'))}</p><div class="ucp-controls">
         <div class="om-seg" role="group" aria-label="${h(t('scope'))}">${['person','team','department','org'].map(k=>`<button type="button" data-ucp-view="${k}" aria-pressed="${view===k}">${h(t(k))}</button>`).join('')}</div>
         ${field&&choices.size?`<select data-ucp-filter aria-label="${h(t(view))}" class="om-select">${[...choices].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${h(k)}" ${subject===k?'selected':''}>${h(v)}</option>`).join('')}</select>`:''}</div></div>
-        <div class="ucp-axis"><strong>${list.length} ${h(t('num'))}</strong><div><button type="button" class="sm-btn" data-shift="-12" aria-label="${h(t('earlier'))}">‹</button>
+        <div class="ucp-axis"><div class="ucp-mode" role="group" aria-label="${h(t('projection'))}">${['cases','matrix'].map(k=>`<button type="button" data-ucp-mode="${k}" aria-pressed="${matrix===(k==='matrix')}">${h(t(k))}</button>`).join('')}<small>${list.length} ${h(t(matrix?'options':'num'))}</small></div><div><button type="button" class="sm-btn" data-shift="-12" aria-label="${h(t('earlier'))}">‹</button>
         <button type="button" class="sm-btn" data-shift="0">${h(t('today'))}</button><button type="button" class="sm-btn" data-shift="12" aria-label="${h(t('later'))}">›</button></div></div>
         ${!list.length?`<p class="om-empty">${h(t('none'))}</p>`:`<div class="rm rm-scroll" tabindex="0" aria-label="${h(t('group'))}"><div class="rm-chart" style="--rm-n:${ax.n}">${gantt.headHtml(ax)}
         ${[...groups.entries()].map(([k,items])=>`<section class="rm-group"><div class="rm-row rm-group-head"><div class="rm-left"><strong>${h(k)}</strong> <span class="om-side-count">${items.length}</span></div><div class="rm-track"></div></div>
@@ -120,6 +132,7 @@
     host.onclick=e=>{
       if(e.target.closest('dialog'))return;
       const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.ucpMode){matrix=b.dataset.ucpMode==='matrix';void render(container);return;}
       if(b.dataset.ucpView){view=b.dataset.ucpView;subject='';paint();host.querySelector('[data-ucp-view="'+view+'"]').focus();}
       else if(b.hasAttribute('data-shift')){const shift=Number(b.dataset.shift);offset=shift?offset+shift:0;paint();host.querySelector('[data-shift="'+shift+'"]').focus();}
       else if(b.dataset.rmEdit){const row=rows.find(r=>r.id===b.dataset.rmEdit);if(row)detail(host,row,b,()=>render(container));}

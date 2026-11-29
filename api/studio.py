@@ -33,7 +33,7 @@ from api.helpers import j
 
 logger = logging.getLogger(__name__)
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _ID_RE = re.compile(r"^uc_[a-f0-9]{12}$")
 PHASES = ("discover", "design", "playbook", "build", "measure")
 BLOCKS = ("task", "skill", "bot", "human", "connection", "custom")
@@ -100,7 +100,7 @@ def visible_documents(view, groups=None):
 def list_for(view) -> list[dict]:
     rows = []
     for doc in visible_documents(view):
-        rows.append({k: doc.get(k) for k in ("id", "title", "owner", "team", "phase", "updated_at", "created_at", "voice_session")}
+        rows.append({k: doc.get(k) for k in ("id", "title", "owner", "team", "department", "scan_scope", "phase", "updated_at", "created_at", "voice_session")}
                         | {"components": len(((doc.get("playbook") or {}).get("components") or [])),
                            "built": sum(1 for b in doc.get("build_log") or [] if b.get("status") == "ok")})
     return sorted(rows, key=lambda r: -(r.get("updated_at") or 0))
@@ -296,13 +296,16 @@ def clean_components(items) -> list:
     return out
 
 
-def update(view, body: dict, *, expected_revision=None) -> dict:
+def update(view, body: dict, *, expected_revision=None, matrix_origin=None) -> dict:
     uc_id = str(body.get("id") or "")
     with _LOCK:
         if not uc_id:
-            doc = {"id": "uc_" + secrets.token_hex(6), "owner": view.email, "created_at": time.time(),
+            case_id = studio_portfolio.fork_id(matrix_origin) if matrix_origin else "uc_" + secrets.token_hex(6)
+            doc = {"id": case_id, "owner": view.email, "created_at": time.time(),
                    "title": "", "team": "", "phase": "discover", "notes": [], "goals": [], "opportunities": [],
                    "selected": "", "ui_view": "tree", "process": {}, "playbook": {"version": 0, "components": []}, "build_log": []}
+            if matrix_origin:
+                doc["matrix_origin"] = matrix_origin
         else:
             doc = _load(uc_id)
             if not _editable(view, doc):
@@ -375,6 +378,36 @@ def update(view, body: dict, *, expected_revision=None) -> dict:
                                  "ref": _txt(b.get("ref"), 200), "error": _txt(b.get("error"), 300), "at": b.get("at") or time.time()}
                                 for b in (body.get("build_log") or [])[:40] if isinstance(b, dict)]
         return _save(doc)
+
+
+def fork_matrix(view, body):
+    """Create the independent case for this alternative once. Keep the source intact."""
+    with _LOCK:
+        source = _load(str(body.get("from_matrix") or ""))
+        if not _visible(view, source) or not _editable(view, source):
+            raise PermissionError("This case cannot be prepared")
+        pair = next(((o, s) for o in clean_opportunities(source.get("opportunities")) for s in o["solutions"]
+                     if s["id"] == body.get("solution_id")), None)
+        if not pair:
+            raise ValueError("This solution is no longer in the matrix")
+        opp, sol = pair
+        origin = {"case": source["id"], "solution": sol["id"], "title": sol["title"]}
+        target = studio_portfolio.fork_id(origin)
+        if _path(target).exists():
+            child = _load(target)
+            if child.get("matrix_origin") != origin or not _editable(view, child):
+                raise PermissionError("The independent case is unavailable")
+            return child
+        if body.get("revision") != source.get("updated_at"):
+            raise ValueError("The source changed. Open the current matrix.")
+        payload = {"title": sol["title"], "team": source.get("team", ""),
+                   "opportunities": [dict(opp, solutions=[sol])], "selected": sol["id"],
+                   "goals": [g for g in source.get("goals") or [] if g.get("name") == opp.get("goal")] or (source.get("goals") or [])[:1],
+                   "notes": [n for n in source.get("notes") or [] if n.get("role") == "user"],
+                   "roadmap_settings": {"workstream": (source.get("roadmap_settings") or {}).get("workstream", "")}}
+        if source.get("scan_scope"):
+            payload.update(scan_scope=source["scan_scope"], department=source.get("department", ""))
+        return update(view, payload, matrix_origin=origin)
 
 
 # ── Model steps ──────────────────────────────────────────────────────────────
@@ -685,7 +718,7 @@ def handle_get(handler, parsed) -> bool:
     try:
         if path == "/api/studio/usecases":
             if (parse_qs(parsed.query or "").get("view") or [""])[0] == "roadmap":
-                j(handler, {"items": studio_portfolio.items_for(view)})
+                j(handler, {"items": studio_portfolio.items_for(view, matrix=(parse_qs(parsed.query or "").get("matrix") == ["all"]))})
                 return True
             j(handler, {"usecases": list_for(view), "audiences": studio_portfolio.audiences(view), "viewer": view.to_dict(),
                         "teams": [{"key": k, "name": (t or {}).get("name") or k}
@@ -716,7 +749,8 @@ def handle_post(handler, parsed, body) -> bool:
         return True
     try:
         if path == "/api/studio/usecase":
-            j(handler, dict(update(view, body), editable=True))
+            doc = fork_matrix(view, body) if "from_matrix" in body else update(view, body)
+            j(handler, dict(doc, editable=True))
         elif path == "/api/studio/step":
             j(handler, dict(run_step(view, body), editable=True))
         else:

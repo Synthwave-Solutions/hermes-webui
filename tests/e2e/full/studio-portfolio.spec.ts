@@ -34,7 +34,7 @@ test('STUDIO PORTFOLIO team interview, scoped Gantt, ownership and agent prepara
     await expect(row).toBeVisible();
   }
   await page.locator('[data-ucp-view=org]').click();
-  await row.locator('.rm-bar').click();
+  await row.locator('.rm-bar, .rm-off').click();
   const dialog=page.getByRole('dialog');
   await expect(dialog).toContainText('Minder navragen');
   await dialog.locator('summary').click();
@@ -57,4 +57,27 @@ test('STUDIO PORTFOLIO team interview, scoped Gantt, ownership and agent prepara
   expect(saved.selected).toBe('o1s1');
   expect(saved.phase).toBe('playbook');
   expect(saved.build_log).toEqual([]);
+});
+
+test('STUDIO MATRIX alternative opens an independent design from its Gantt bar',async({page})=>{
+  await open(page);
+  const seed=(await api(page,'/api/studio/usecase',{title:'Ordercontrole',selected:'o1s1',goals:[{name:'Correcte orders'}],
+    opportunities:[{id:'o1',title:'Foutieve invoer',goal:'Correcte orders',solutions:[
+      {id:'o1s1',title:'Veldcheck',impact:4,effort:2},{id:'o1s2',title:'Conceptcorrectie',impact:5,effort:3}]}]})).body;
+  await page.evaluate(async()=>{const w=window as any;await w.switchPanel('studio');w.SPStudio.setTab('roadmap');});
+  await page.locator('[data-ucp-mode=matrix]').click();
+  const row=page.locator('[data-ucp-row]').filter({has:page.getByRole('button',{name:'Conceptcorrectie',exact:true})});
+  await row.locator('.rm-title').click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toContainText('Correcte orders');
+  const request=page.waitForResponse(r=>r.url().endsWith('/api/studio/usecase')&&r.request().postDataJSON()?.from_matrix===seed.id);
+  await dialog.locator('[data-agent]').click();
+  const fork=await (await request).json();
+  expect(fork.id).not.toBe(seed.id);
+  await expect(page.locator('.st-pilot')).toBeVisible({timeout:30000});
+  expect((await api(page,'/api/studio/usecase?id='+seed.id)).body.selected).toBe('o1s1');
+  expect((await api(page,'/api/studio/usecase?id='+fork.id)).body.selected).toBe('o1s2');
+  await page.locator('[data-st-back]').click();
+  await expect(page.locator('[data-ucp-mode=matrix]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('[data-ucp-row="'+fork.id+'"]')).toHaveCount(1);
 });
