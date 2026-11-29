@@ -1,6 +1,9 @@
 """A live, permission-filtered projection of Studio use cases onto the weekly planner."""
 from __future__ import annotations
 
+import hashlib
+import json
+
 from api import org_structure as org
 
 
@@ -64,13 +67,19 @@ def _priority(solution):
     return (impact - effort, impact, -effort)
 
 
-def items_for(view):
+def fork_id(origin):
+    raw = json.dumps(origin, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return "uc_" + hashlib.sha256(raw).hexdigest()[:12]
+
+
+def items_for(view, *, matrix=False):
     from api import studio, studio_library as lib
     data = org.load()
     groups = audiences(view, data)
     depts = org.departments(data)
     linked = {i["use_case"]: i for i in lib.backlog_items() if i.get("use_case") and lib._visible_item(view, i)}
     rows = []
+    alternatives = {}
     for doc in studio.visible_documents(view, groups):
         uc = doc["id"]
         # Honour schedules set before the case roadmap existed.
@@ -99,6 +108,23 @@ def items_for(view):
                    uc_phase=phase, status="built" if built else "design" if phase != "discover" else "chosen" if chosen else "idea",
                    editable=studio._editable(view, doc, groups), plan=None)
         rows.append(row)
+        if matrix:
+            for candidate_opp, candidate in pairs:
+                if candidate["id"] == sol.get("id"):
+                    continue
+                candidate_goal = next((g for g in goals if g.get("name") == candidate_opp.get("goal")), {})
+                origin = {"case": uc, "solution": candidate["id"], "title": candidate["title"]}
+                key = fork_id(origin)
+                alternatives[key] = dict(row, id=key, source_case=uc, source_title=doc.get("title") or "",
+                    alternative=True, title=candidate["title"], solution=candidate["title"], solution_id=candidate["id"],
+                    chosen=False, has_plan=False, impact=candidate["impact"], effort=candidate["effort"],
+                    outcome=candidate_goal.get("name") or candidate_opp.get("goal") or "",
+                    kpi=candidate_goal.get("kpi", ""), target=candidate_goal.get("target", ""),
+                    pain=candidate_opp.get("title", ""), how=candidate["how"], experiment=candidate["test"],
+                    criteria=[], status="idea", uc_phase="discover", start="", weeks=None)
+    if matrix:
+        existing = {row["id"] for row in rows}
+        rows.extend(row for key, row in alternatives.items() if key not in existing)
     rows.sort(key=lambda r: (-(r["impact"] - r["effort"]), -r["impact"], r["id"]) if r["impact"] is not None else (10, 0, r["id"]))
     scheduled = [r for r in rows if r["impact"] is not None or r.get("start")]
     plans = lib.plan([dict(r, rank=i) for i, r in enumerate(scheduled)])
