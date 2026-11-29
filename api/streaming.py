@@ -5412,6 +5412,55 @@ def _chief_conversation_reply(message, has_history):
     return None
 
 
+def _finish_chief_conversation_reply(session, stream_id, message, reply, sender, profile, lock, cancel, put):
+    """Commit a conversational turn under its normal stream ownership, before loading the agent."""
+    with lock:
+        if not _stream_writeback_is_current(session, stream_id):
+            return True
+        if cancel.is_set():
+            _finalize_cancelled_turn(session)
+            put('cancel', _cancel_event_payload('Cancelled before reply'))
+            return True
+        external = get_state_db_session_messages(session.session_id)
+        display = reconciled_state_db_messages_for_session(session, state_messages=external) or []
+        context = reconciled_state_db_messages_for_session(session, prefer_context=True, state_messages=external) or []
+        previous = _drop_checkpointed_current_user_from_context(context, message)
+        has_history = bool(previous or _drop_checkpointed_current_user_from_context(display, message))
+        if _chief_conversation_reply(message, has_history) is None:
+            return False
+        now = time.time()
+        user = {'role': 'user', 'content': message, 'timestamp': int(session.pending_started_at or now)}
+        assistant = {'role': 'assistant', 'content': reply, 'timestamp': int(now)}
+        # Keep the same display/context split and current user checkpoint rules as a model turn.
+        result = [*previous, user, assistant]
+        session.messages = _merge_display_messages_after_agent_result(display, previous, result, message,
+                                                                      source=session.pending_user_source or 'webui')
+        session.context_messages = result
+        _stamp_group_message_author(session, message, sender)
+        _stamp_group_bot_author(session, message, profile)
+        _advance_truncation_watermark_after_commit(session)
+        if session.title in (None, '', 'Untitled', 'New Chat'):
+            session.title = title_from(session.messages, session.title)
+        session.active_stream_id = None
+        session.pending_user_message = None
+        session.pending_user_source = None
+        session.pending_started_at = None
+        session.pending_attachments = []
+        session.save()
+        try:
+            append_turn_journal_event_for_stream(session.session_id, stream_id, {
+                'event': 'completed', 'created_at': now, 'assistant_message_index': len(session.messages) - 1,
+            })
+        except Exception:
+            logger.debug('Could not journal the saved conversation reply', exc_info=True)
+        done = _redacted_session_payload_with_full_messages(session, tool_calls=session.tool_calls)
+    put('token', {'text': reply})
+    put('done', {'session': done, 'usage': {'input_tokens': session.input_tokens or 0,
+                                            'output_tokens': session.output_tokens or 0}})
+    put('stream_end', {'session_id': session.session_id})
+    return True
+
+
 def _is_casual_fresh_chat_message(msg_text):
     """Return True for short opener messages that should not resume old tasks."""
     text = _normalize_fresh_chat_text(msg_text)
@@ -7676,7 +7725,6 @@ def _run_agent_streaming(
         _bot_delegation_token = bot_delegation.bind_turn(
             s, str(execution_profile or getattr(s, 'profile', None) or 'default'),
             stream_id, continuation_ref)
-        bot_delegation.register_tool()
         # Conversation chat mode (Michael Ramirez, 28 Aug 2026), read once per
         # turn from the live session object rather than from the sidecar: a
         # brand-new conversation has no sidecar on disk yet (no write until the
@@ -7721,6 +7769,19 @@ def _run_agent_streaming(
                 _finalize_cancelled_turn(s, ephemeral=ephemeral, message='Task cancelled before start.')
             put('cancel', _cancel_event_payload('Cancelled before start'))
             return
+
+        # A literal greeting needs the authenticated chat binding and its journal only.
+        # Do not construct an agent, discover connectors or contact a provider for it.
+        from api.profiles import _is_root_profile
+        if (_bot_delegation_token is not None and not attachments and not continuation_ref
+                and not goal_related and not moa_config and not ephemeral
+                and (getattr(s, 'pending_user_source', None) or 'webui') in ('webui', 'watch')):
+            reply = _chief_conversation_reply(msg_text, has_history=False)
+            if reply and _is_root_profile(execution_profile or getattr(s, 'profile', None) or 'default'):
+                if _finish_chief_conversation_reply(s, stream_id, msg_text, reply, sender_email,
+                                                   execution_profile, _agent_lock, cancel_event, put):
+                    return
+        bot_delegation.register_tool()
 
         # Resolve profile home for this agent run — use the session's own profile
         # (stamped at new_session() time from the client's S.activeProfile) so that
@@ -9132,13 +9193,8 @@ def _run_agent_streaming(
                 )
             # Refreshed even for a cached agent; never persist the roster into
             # SOUL.md, memory, or the shared conversation transcript.
-            _human_chief_chat = (
-                _coordinator and not attachments and not continuation_ref and not goal_related and not moa_config
-                and not ephemeral and (getattr(s, 'pending_user_source', None) or 'webui') in ('webui', 'watch')
-            )
-            _local_reply = _chief_conversation_reply(msg_text, has_history=True) if _human_chief_chat else None
             with _run_timing_stage('bot_directory'):
-                _bot_awareness = '' if _local_reply else bot_delegation.awareness_prompt(
+                _bot_awareness = bot_delegation.awareness_prompt(
                     s, _turn_identity, execution_profile or getattr(s, 'profile', None) or 'default')
                 if _bot_awareness:
                     agent.ephemeral_system_prompt += '\n\n' + _bot_awareness
@@ -9228,10 +9284,7 @@ def _run_agent_streaming(
             )
             _ckpt_thread.start()
 
-            if _human_chief_chat and not _local_reply:
-                _local_reply = _chief_conversation_reply(msg_text, bool(_previous_context_messages or
-                    _drop_checkpointed_current_user_from_context(_previous_messages, msg_text)))
-            _process_notifications = [] if _local_reply else _drain_webui_process_notifications(session_id)
+            _process_notifications = _drain_webui_process_notifications(session_id)
             _agent_msg_text = msg_text
             if _process_notifications:
                 _agent_msg_text = "\n\n".join([*_process_notifications, msg_text]).strip()
@@ -9281,13 +9334,7 @@ def _run_agent_streaming(
                 _run_conversation_kwargs["moa_config"] = moa_config
             _preparation_phase('conversation_ready')
             with _run_timing_stage('agent_run'):
-                if _local_reply:
-                    on_token(_local_reply)
-                    result = {'final_response': _local_reply, 'completed': True, 'api_calls': 0,
-                              'messages': [*_previous_context_messages, {'role': 'user', 'content': msg_text},
-                                           {'role': 'assistant', 'content': _local_reply}]}
-                else:
-                    result = agent.run_conversation(**_run_conversation_kwargs)
+                result = agent.run_conversation(**_run_conversation_kwargs)
             # #4729: the run is done — flush any reasoning tail still in the coalescing
             # buffer (the agent never calls reasoning_callback(None), and a turn can end on
             # reasoning with no trailing token/tool boundary to trigger a flush) so the last
@@ -9940,7 +9987,7 @@ def _run_agent_streaming(
                 _looks_provisional = _is_provisional_title(s.title, s.messages)
                 _invalid_existing_title = _looks_invalid_generated_title(s.title)
                 _should_bg_title = (
-                    not _local_reply and (_looks_default or _looks_provisional or _invalid_existing_title)
+                    (_looks_default or _looks_provisional or _invalid_existing_title)
                     and (not getattr(s, 'llm_title_generated', False) or _invalid_existing_title)
                 )
                 _u0 = ''
@@ -10647,8 +10694,7 @@ def _run_agent_streaming(
                 # every N exchanges (when enabled in settings). Runs after stream_end
                 # so it doesn't block the stream; its title travels on the
                 # per-session channel because the chat stream is closed by then.
-                if not _local_reply:
-                    _maybe_schedule_title_refresh(s, _session_channel_put(s.session_id), agent)
+                _maybe_schedule_title_refresh(s, _session_channel_put(s.session_id), agent)
         finally:
             # Join even when preparation fails/cancels before the normal barrier.
             # This finally runs before credential-recovery model calls too.

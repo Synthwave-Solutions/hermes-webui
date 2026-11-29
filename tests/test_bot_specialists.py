@@ -494,6 +494,37 @@ def test_chief_only_answers_literal_openers_locally():
     assert _chief_conversation_reply('Hallo, controleer mijn planning', False) is None
 
 
+def test_local_greeting_appends_once_and_leaves_a_real_followup_for_the_agent(monkeypatch):
+    import threading
+    from api import streaming
+    from api.models import Session
+    session = Session(session_id='testchief')
+    session.title = 'Planning'
+    history = [{'role': 'user', 'content': 'Check the schedule'}, {'role': 'assistant', 'content': 'Reviewed'}]
+    session.messages = [*history, {'role': 'user', 'content': 'Hallo'}]
+    session.context_messages = list(history)
+    session.pending_user_message = 'Hallo'
+    session.active_stream_id = 'turn'
+    saved = []
+    events = []
+    monkeypatch.setattr(session, 'save', lambda: saved.append(True))
+    monkeypatch.setattr(streaming, 'get_state_db_session_messages', lambda _: [])
+    monkeypatch.setattr(streaming, 'reconciled_state_db_messages_for_session',
+                        lambda s, prefer_context=False, **kw: s.context_messages if prefer_context else s.messages)
+    monkeypatch.setattr(streaming, 'append_turn_journal_event_for_stream', lambda *a: None)
+    monkeypatch.setattr(streaming, '_redacted_session_payload_with_full_messages', lambda s, **kw: {'messages': s.messages})
+    def finish(text):
+        return streaming._finish_chief_conversation_reply(
+            session, 'turn', text, streaming._chief_conversation_reply(text, False), None, None,
+            threading.Lock(), threading.Event(), lambda event, data: events.append(event))
+    assert finish('Hallo')
+    assert [m['content'] for m in session.messages] == [m['content'] for m in history] + ['Hallo','Hallo! Waar kan ik je mee helpen?']
+    assert session.title == 'Planning' and events == ['token', 'done', 'stream_end']
+    session.active_stream_id = 'turn'
+    assert not finish('Ga verder')
+    assert saved == [True]
+
+
 def test_coordinator_schema_cannot_restore_execution_tools_or_bridge(monkeypatch):
     import model_tools
     def schema(name):
