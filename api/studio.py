@@ -325,6 +325,10 @@ def update(view, body: dict, *, expected_revision=None, matrix_origin=None) -> d
             raise ValueError("Change the quickscan audience to move this case")
         if "roadmap_settings" in body:
             studio_portfolio.set_settings(doc, body["roadmap_settings"])
+        if "option_schedule" in body:
+            if not uc_id or body.get("revision") is None:
+                raise ValueError("A current case revision is required")
+            studio_portfolio.set_option_start(doc, body["option_schedule"])
         if "questions" in body:
             doc["questions"] = _brief_lines(body["questions"])
         if "automation_plan" in body:
@@ -346,6 +350,9 @@ def update(view, body: dict, *, expected_revision=None, matrix_origin=None) -> d
             doc["goals"] = clean_goals(body.get("goals"))
         if "opportunities" in body:
             doc["opportunities"] = clean_opportunities(body.get("opportunities"))
+            if doc.get("option_starts"):
+                keys = studio_portfolio.option_keys(doc)
+                doc["option_starts"] = {k: v for k, v in doc["option_starts"].items() if k in keys}
         if "voice_session" in body:
             if view.email != doc["owner"]:
                 raise PermissionError("Only the owner can link an interview")
@@ -405,6 +412,8 @@ def fork_matrix(view, body):
                    "goals": [g for g in source.get("goals") or [] if g.get("name") == opp.get("goal")] or (source.get("goals") or [])[:1],
                    "notes": [n for n in source.get("notes") or [] if n.get("role") == "user"],
                    "roadmap_settings": {"workstream": (source.get("roadmap_settings") or {}).get("workstream", "")}}
+        if start := (source.get("option_starts") or {}).get(target):
+            payload["roadmap_settings"]["start"] = start
         if source.get("scan_scope"):
             payload.update(scan_scope=source["scan_scope"], department=source.get("department", ""))
         return update(view, payload, matrix_origin=origin)
@@ -717,8 +726,19 @@ def handle_get(handler, parsed) -> bool:
         return True
     try:
         if path == "/api/studio/usecases":
-            if (parse_qs(parsed.query or "").get("view") or [""])[0] == "roadmap":
-                j(handler, {"items": studio_portfolio.items_for(view, matrix=(parse_qs(parsed.query or "").get("matrix") == ["all"]))})
+            query = parse_qs(parsed.query or "")
+            if query.get("view") == ["roadmap"]:
+                matrix = query.get("matrix") == ["all"]
+                if "level" in query:
+                    try:
+                        result = studio_portfolio.projection(view, level=query["level"][0],
+                                                             target=query.get("target", [""])[0], matrix=matrix)
+                    except PermissionError as exc:
+                        j(handler, {"error": str(exc)}, status=403)
+                        return True
+                else:
+                    result = {"items": studio_portfolio.items_for(view, matrix=matrix)}
+                j(handler, result)
                 return True
             j(handler, {"usecases": list_for(view), "audiences": studio_portfolio.audiences(view), "viewer": view.to_dict(),
                         "teams": [{"key": k, "name": (t or {}).get("name") or k}
