@@ -531,3 +531,21 @@ button.rm-bar{cursor:pointer}
 .st-pilot section ul{padding-inline-start:20px;line-height:1.6}
 .st-exceptions{padding:0;list-style:none}.st-exceptions li{border-inline-start:3px solid var(--accent);padding:6px 12px;margin:.5rem 0}.st-exceptions span{display:block}
 @media(max-width:680px){.st-workshop-entry{align-items:stretch;flex-direction:column}.st-workshop-path{gap:.3rem}.st-interview-actions button,.st-workshop-entry button{min-height:44px}.st-interview{padding:16px}}
+
+/* Studio shares its desktop width with two resizable sidebars. */
+#mainStudio .main-view-body{container:studio-workspace / inline-size}
+.st-canvas{container:studio-canvas / inline-size}
+.st-tree,.st-node,.st-tree-goal,.st-tree-children,.st-tree-sols{min-width:0;overflow-wrap:anywhere}
+.st-node.goal{box-sizing:border-box;min-width:min(240px,100%);max-width:100%}
+@container studio-workspace (max-width:840px){
+  .st-layout{grid-template-columns:minmax(0,1fr);gap:20px}
+  .st-conv{position:static;max-height:none}
+  .st-interview{align-items:flex-start;flex-wrap:wrap}
+}
+@container studio-canvas (max-width:560px){
+  .st-tree-opp{grid-template-columns:minmax(0,1fr)}
+  .st-tree-sols{border-left:2px solid var(--border);padding-inline-start:10px}
+  .st-node+.st-node::before{display:none}
+  .st-pilot>ol{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:900px){#mainStudio [data-st-conv-toggle]{display:inline-flex!important}}

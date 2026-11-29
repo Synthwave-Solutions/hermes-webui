@@ -465,6 +465,12 @@ test.describe('Studio workshop', () => {
   await expect(page.locator('.st-interview-question')).toHaveText('Wie controleert de afwijkingen?');
   await live.click();
   await expect.poll(async()=>(await provider(page,id)).ended).toBe(true);
+  // The desktop rail and organisation panel can leave less room than the window suggests.
+  const body=page.locator('#mainStudio .main-view-body');
+  await body.evaluate(el=>(el as HTMLElement).style.maxWidth='600px');
+  const columns=await page.locator('.st-layout').evaluate(el=>getComputedStyle(el).gridTemplateColumns);
+  expect(columns.trim().split(/\s+/)).toHaveLength(1);
+  await body.evaluate(el=>(el as HTMLElement).style.removeProperty('max-width'));
   await page.locator('[data-st-select="o1s1"]').click();
   await page.locator('[data-st-goto="design"]').click();
   await page.locator('[data-st-answer]').click();
