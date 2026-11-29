@@ -6678,7 +6678,7 @@ def _last_resort_sync_from_core(session, stream_id, agent_lock):
         )
 
 
-def _build_session_db_for_stream(state_db_path, *, cached_agent=None):
+def _build_session_db_for_stream(state_db_path, *, cached_agent=None, shared=False):
     """Reuse the matching cached agent database, or open a new session-search handle.
 
     Returns ``None`` if the helper module or constructor fails so callers can
@@ -6700,6 +6700,16 @@ def _build_session_db_for_stream(state_db_path, *, cached_agent=None):
         guard()
         return existing
     try:
+        if shared:
+            try:
+                from hermes_state_registry import acquire
+            except ModuleNotFoundError as exc:
+                if exc.name != 'hermes_state_registry':
+                    raise
+            else:
+                # One reference per cached agent. Its existing close() releases
+                # that reference, while the engine checks the profile file's generation.
+                return acquire(state_db_path)
         from hermes_state import SessionDB
         return SessionDB(db_path=state_db_path)
     except Exception as _db_err:
@@ -9051,12 +9061,17 @@ def _run_agent_streaming(
                     if hasattr(agent, '_api_call_count'):
                         agent._api_call_count = 0
                 else:
-                    _session_db = _build_session_db_for_stream(_state_db_path)
+                    _session_db = _build_session_db_for_stream(_state_db_path, shared=True)
                     _agent_kwargs['session_db'] = _session_db
-                    with _run_timing_stage('agent_constructor'):
-                        agent = _AIAgent(**_agent_kwargs)
-                        from api.personal_mnemosyne import attach as _attach_personal_memory
-                        agent = _attach_personal_memory(agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
+                    try:
+                        with _run_timing_stage('agent_constructor'):
+                            agent = _AIAgent(**_agent_kwargs)
+                            from api.personal_mnemosyne import attach as _attach_personal_memory
+                            agent = _attach_personal_memory(agent, _turn_identity, s, msg_text, bot=execution_profile or _resolved_profile_name or 'default')
+                    except BaseException:
+                        if _session_db is not None:
+                            _session_db.close()
+                        raise
                     # Register the new agent with the memory lifecycle so
                     # its commit_memory_session() can be found later.
                     try:
