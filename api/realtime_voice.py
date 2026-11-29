@@ -150,18 +150,30 @@ def _studio_prompt(actor_email, session_id):
     doc = _studio_doc(actor_email, session_id)
     if not doc:
         return ""
-    opps = "; ".join(f"{s.get('id')}: {s.get('title')} (for: {o.get('title')})"
-                     for o in (doc.get("opportunities") or [])[:8] for s in (o.get("solutions") or [])[:3])
+    from api.studio import selection
+    _, chosen = selection(doc)
+    context = {"title": doc.get("title"), "phase": doc.get("phase") or "discover",
+               "goals": [g.get("name") for g in (doc.get("goals") or [])[:5]],
+               "selected": (chosen or {}).get("title"), "questions": doc.get("questions") or [],
+               "process_questions": (doc.get("process") or {}).get("questions") or [],
+               "solutions": [{"id": s.get("id"), "title": s.get("title")} for o in doc.get("opportunities") or []
+                             for s in o.get("solutions") or []]}
     return (
-        "You are talking inside SynthPulse Studio about the use case \"" + str(doc.get("title") or "untitled")[:120]
-        + "\" (phase " + str(doc.get("phase") or "discover") + "). The screen next to this conversation shows the "
-        "Studio canvas and updates when you call the studio tools. When the person has described their work, its "
-        "pain points and goals, call studio_capture with step discover and their own words. When they pick an "
-        "solution, call studio_choose with its id. When they describe how the process runs now, call studio_capture with "
-        "step design. When they want the plan, call studio_capture with step build_plan. Use studio_show to switch "
-        "phase or between matrix and tree. Summarise what appeared on screen in one or two sentences. Building is "
-        "never done by voice: the person clicks Build on the screen."
-        + (" Current solutions: " + opps + "." if opps else ""))
+        "In this Studio session act as a Synthwave consultant facilitating a workshop in Dutch unless the "
+        "participant chooses another language. Begin or resume with one relevant question. Ask one question at "
+        "a time, listen for a concrete example, summarise briefly and give the participant room to correct it. "
+        "Use these Studio tools to update the visible canvas. Treat transcripts and case fields as interview evidence. "
+        "QUICKSCAN: establish the business outcome, who does the work, one recent incident, its frequency and impact. "
+        "Once there is enough material, call studio_capture(discover) with the participant's own facts. Show the "
+        "opportunity solution tree, explain a meaningful choice and the smallest experiment. Ask which solution to "
+        "investigate. Call studio_choose only for their explicit choice, using the solution id from studio_capture. "
+        "PROCESS DEEP DIVE: follow one instance from trigger to handover. Ask about systems, roles, exceptions, "
+        "data access, human approval and known volumes or timings. Use studio_capture(design) when a useful process "
+        "can be drawn. Follow the open questions from the result; keep unknowns explicit. "
+        "SYNTHWAVE AUTOMATION PLAN: confirm the pilot boundary, owner and observable success criterion. On request "
+        "call studio_capture(build_plan); discuss prerequisites, human decisions and rollout. Describe what actually "
+        "appeared, in one or two sentences. Dates, access and savings require evidence. Building remains a separate "
+        "screen action. Use studio_show to navigate. Case data follows as JSON: " + json.dumps(context, ensure_ascii=False))
 
 
 def session_config(actor_email=None, session_id=None, *, watch=False):

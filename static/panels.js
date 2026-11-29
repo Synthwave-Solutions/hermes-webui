@@ -403,6 +403,7 @@ async function switchPanel(name, opts = {}) {
     }
   }
   if (!opts.bypassSettingsGuard && !_beforePanelSwitch(nextPanel)) return false;
+  if (prevPanel === 'studio' && nextPanel !== 'studio') window.SPStudio?.leave?.();
   if (prevPanel === 'profiles' && nextPanel !== 'profiles' && window.BotBuilder) window.BotBuilder.invalidate();
   if (prevPanel !== 'settings' && nextPanel === 'settings') _beginSettingsPanelSession();
   // Close any long-lived Kanban SSE stream when leaving the kanban panel
