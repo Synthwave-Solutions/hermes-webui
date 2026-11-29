@@ -85,3 +85,28 @@ def test_replaced_generation_fails_closed(tmp_path, monkeypatch):
             streaming._build_session_db_for_stream(db.db_path, cached_agent=SimpleNamespace(_session_db=db))
     finally:
         db.close()
+
+
+def test_persistent_agents_acquire_from_engine_registry(tmp_path, monkeypatch):
+    import sys
+    from unittest.mock import Mock
+    from api import streaming
+
+    acquire = Mock(return_value=object())
+    monkeypatch.setitem(sys.modules, 'hermes_state_registry', SimpleNamespace(acquire=acquire))
+    path = tmp_path / 'profile' / 'state.db'
+    assert streaming._build_session_db_for_stream(path, shared=True) is acquire.return_value
+    acquire.assert_called_once_with(path)
+
+
+def test_registry_failure_does_not_open_an_unguarded_replacement(tmp_path, monkeypatch):
+    import sys
+    from unittest.mock import Mock
+    from api import streaming
+
+    acquire = Mock(side_effect=RuntimeError('database quarantined'))
+    monkeypatch.setitem(sys.modules, 'hermes_state_registry', SimpleNamespace(acquire=acquire))
+    private_open = Mock()
+    monkeypatch.setitem(sys.modules, 'hermes_state', SimpleNamespace(SessionDB=private_open))
+    assert streaming._build_session_db_for_stream(tmp_path / 'state.db', shared=True) is None
+    private_open.assert_not_called()

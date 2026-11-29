@@ -131,7 +131,7 @@ def stream_fixture(monkeypatch, tmp_path):
     monkeypatch.setattr(streaming, "get_session", lambda _sid: session)
     monkeypatch.setattr(streaming, "_get_ai_agent", lambda: LegacyAgent if state.legacy else Agent)
     monkeypatch.setattr(streaming, "resolve_model_provider", lambda *args, **kwargs: (MODEL, state.route, URL))
-    monkeypatch.setattr(streaming, "_build_session_db_for_stream", lambda *args: None)
+    monkeypatch.setattr(streaming, "_build_session_db_for_stream", lambda *args, **kwargs: None)
     monkeypatch.setattr(model_metadata, "get_model_context_length", lambda *args, **kwargs: 256000)
     monkeypatch.setattr(streaming, "_maybe_schedule_title_refresh", lambda *args, **kwargs: None)
     monkeypatch.setattr(streaming, "bind_governed_agent_turn", lambda *args, **kwargs: None)
