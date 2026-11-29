@@ -220,7 +220,7 @@ if(typeof document!=='undefined') (function(){
         const renderKey=JSON.stringify([task,index,controller.pendingApprovals.has(key),controller.resolvedApprovals.has(key)]);
         if(row.dataset.renderKey===renderKey)continue;
         row.dataset.renderKey=renderKey;
-        const state=['starting','running','waiting_approval','done','error'].includes(task.status)?task.status:'unknown';
+        const state=['starting','running','waiting_input','waiting_approval','done','error'].includes(task.status)?task.status:'unknown';
         row.dataset.state=state;title.replaceChildren();body.replaceChildren();
         const number=document.createElement('span');number.className='realtime-voice-step-number';number.textContent=String(index+1);number.setAttribute('aria-hidden','true');
         const name=document.createElement('span');name.className='realtime-voice-task-title';name.textContent=task.title||text('task');

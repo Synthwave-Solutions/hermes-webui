@@ -433,7 +433,11 @@
         if(!/^[a-zA-Z0-9_-]+$/.test(task.session_id||''))continue;
         const link=document.createElement('a');
         link.className='action';link.href=library.threadUrl(task.session_id);
-        link.textContent=({waiting_approval:'Goedkeuring nodig',done:'Resultaat',error:'Taak gestopt'})[task.status]||'Taak bekijken';
+        if(task.status==='waiting_input'){
+          const question=new URL(link.href);
+          question.searchParams.set('view','attention');question.searchParams.set('first','1');link.href=question.href;
+        }
+        link.textContent=({waiting_input:'Beantwoord de vraag',waiting_approval:'Goedkeuring nodig',done:'Resultaat',error:'Taak gestopt'})[task.status]||'Taak bekijken';
         list.append(link);
       }
     }
@@ -539,7 +543,7 @@
   window.watchMainReady=true;
   if(window.WatchCapture?.hasEarly())record();
   else if(shortcut) center.launchPin(shortcut);
-  else if(initial==='attention') center.openAttention(url.searchParams.get('first')==='1');
+  else if(initial==='attention') center.openAttention(url.searchParams.get('first')==='1',routeSid);
   else if(initial==='brief') center.openBrief();
   else if(initial==='inbox') library.inbox();
   else if(routeSid && (initial==='chat' || !run && !get('watch-result:'+sid))) library.thread();

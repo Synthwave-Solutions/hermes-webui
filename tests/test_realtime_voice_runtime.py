@@ -341,3 +341,20 @@ def test_task_completion_uses_durable_run_and_delegation_state(pending, progress
     assert result["status"] == expected
     assert bool(read_results) == (expected == "done")
     if expected != "done": assert result["result"] == ""
+
+
+def test_voice_reports_the_pending_question_in_its_work_chat():
+    bridge = make_bridge()
+    bridge.check = lambda: {}
+    replies = {
+        "/api/session/status": {"agent_running": True, "progress": {"status": "waiting", "reason": "clarify"}},
+        "/api/approval/pending": {"pending": None},
+        "/api/clarify/pending": {"pending": {"question": "Voor welk team?"}},
+    }
+    def lookup(method, path):
+        resource, query = path.split("?")
+        assert method == "GET" and query == "session_id=child"
+        return replies[resource]
+    bridge.request = lookup
+    status = bridge.task_status("child")
+    assert status == {"status": "waiting_input", "approval": None, "result": "Voor welk team?", "error": ""}

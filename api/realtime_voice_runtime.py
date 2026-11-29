@@ -234,7 +234,13 @@ class LoopbackBridge:
                 "approval_id", "request_id", "command", "description", "governance_action", "required_approver",
                 "allow_session", "allow_permanent", "reason") if key in approval}
             return {"status": "waiting_approval", "approval": safe, "result": "", "error": ""}
-        progress = (status.get("progress") or {}).get("status")
+        progress_data = status.get("progress") or {}
+        progress = progress_data.get("status")
+        if progress == "waiting" and progress_data.get("reason") == "clarify":
+            pending = self.request("GET", "/api/clarify/pending?" + query).get("pending") or {}
+            if pending.get("question"):
+                return {"status": "waiting_input", "approval": None,
+                        "result": str(pending["question"])[:1200], "error": ""}
         if status.get("agent_running") or progress in {"running", "queued"} or status.get("delegation_pending") is True:
             return {"status": "running", "approval": None, "result": "", "error": ""}
         if status.get("delegation_pending") is None:
@@ -561,7 +567,7 @@ class VoiceController:
                 self.check()
                 with self.lock:
                     active = [(key, dict(task)) for key, task in self.tasks.items()
-                              if task.get("session_id") and task["status"] in {"running", "waiting_approval"}]
+                              if task.get("session_id") and task["status"] in {"running", "waiting_approval", "waiting_input"}]
                 for key, task in active:
                     try:
                         current = self.bridge.task_status(task["session_id"])
@@ -572,7 +578,8 @@ class VoiceController:
                     self.check()
                     with self.lock:
                         self.tasks[key].update(current)
-                    if current["status"] != task["status"]:
+                    if (current["status"] != task["status"] or
+                            (current["status"] == "waiting_input" and current["result"] != task.get("result"))):
                         self.persist()
                         self.check()
                         update = {"session_id": task["session_id"], "title": task["title"], **current}
