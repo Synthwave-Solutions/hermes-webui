@@ -155,3 +155,30 @@ def test_reuse_needs_a_real_fit():
     assert studio._reuse_score(words, "concept offertes maken huisstijl") > 0
     assert studio._reuse_score(studio._stems("debiteurenlijst maandag"), "Debiteurenlijst") > 0
     assert studio._reuse_score(studio._stems("Agent maakt lijst en concept-mails"), "manage agent") == 0
+
+
+def test_workshop_persists_followups_exceptions_and_pilot_without_inventing_time(env, monkeypatch):
+    owner = _view(OWNER, env)
+    uc = studio.update(owner, {"title": "Offertes"})
+    stages = iter([
+        {"questions": ["Wie controleert afwijkingen?"], "opportunities": [{"title": "Wachten op controle"}]},
+        {"as_is": [{"step": "Lees aanvraag", "minutes": 10}, {"step": "Controleer prijs"}],
+         "to_be": [{"step": "Beoordeel concept"}], "frequency": {"count": 8, "per": "week"},
+         "exceptions": [{"when": "Prijs ontbreekt", "action": "Vraag handmatige controle", "owner": "Inkoop"}]},
+        {"automation_plan": {"outcome": "Offertes op tijd", "stages": [
+            {"name": "Pilot", "action": "Toets concepten aan het dossier", "owner": "Inkoop", "ready_when": "Elke afwijking beoordeeld"}],
+            "dependencies": ["Toegang bevestigen"], "pilot_criteria": ["Iedere offerte gecontroleerd"]},
+         "components": [{"type": "human", "name": "Controle", "who": "Inkoop"}]},
+    ])
+    monkeypatch.setattr(studio, "_ask_json", lambda *_: next(stages))
+    def run(step):
+        return studio.run_step(owner, {"id": uc["id"], "step": step, "input": "Een praktijkvoorbeeld"})
+    assert run("discover")["questions"] == ["Wie controleert afwijkingen?"]
+    studio.update(owner, {"id": uc["id"], "selected": "o1s1"})
+    process = run("design")["process"]
+    assert process["exceptions"][0]["owner"] == "Inkoop"
+    assert process["baseline"]["minutes_before"] is None
+    assert "hours_week_before" not in process["baseline"]
+    plan = run("playbook")["automation_plan"]
+    assert plan["stages"][0]["ready_when"] == "Elke afwijking beoordeeld"
+    assert studio.update(owner, {"id": uc["id"], "components": []})["automation_plan"] == plan

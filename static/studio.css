@@ -455,3 +455,25 @@ button.rm-bar{cursor:pointer}
 .rm-now{display:inline-block;width:2px;height:14px;background:var(--error);opacity:.7}
 @media (max-width:700px){.rm{--rm-left:150px;--rm-col:22px}.rm-left{padding-left:10px;padding-right:8px}.rm-title{font-size:12.5px}}
 @media (prefers-reduced-motion:reduce){.rm-bar{transition:none}}
+
+.st-workshop-entry,.st-interview,.st-pilot{box-sizing:border-box;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text);overflow-wrap:anywhere}
+.st-workshop-entry,.st-interview{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:clamp(18px,3vw,36px);margin-bottom:22px;background:linear-gradient(115deg,var(--surface) 44%,color-mix(in srgb,var(--accent) 9%,var(--surface)))}
+.st-workshop-entry h2,.st-interview h2{margin:0;font-size:clamp(21px,2vw,32px);line-height:1.2;color:var(--strong,var(--text))}
+.st-workshop-entry p,.st-interview-question{max-width:55ch;line-height:1.55;margin:.6rem 0 1rem;color:var(--text)}
+.st-workshop-path{list-style:none;position:relative;display:grid;gap:.65rem;margin:0;padding:0 0 0 1.1rem;border-left:2px solid var(--accent);min-width:11rem}
+.st-workshop-path li{font-size:.9rem;font-weight:600}
+.st-interview{flex-wrap:wrap;gap:12px 24px;border-inline-start:4px solid var(--accent)}
+.st-interview h2{font-size:clamp(18px,1.5vw,24px)}
+.st-interview-question{margin-bottom:0}
+.st-interview-actions{display:flex;flex-wrap:wrap;gap:8px}
+.st-interview-actions button,.st-workshop-entry button{min-height:42px}
+.st-interview-status{flex-basis:100%;margin:0;color:var(--muted)}
+.st-live-note p{white-space:pre-line;line-height:1.5;margin:.3rem 0}
+.st-pilot{padding:clamp(14px,2vw,26px);margin-bottom:18px}
+.st-pilot>ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:10px;padding:0;list-style:none}
+.st-pilot>ol>li{padding:14px;background:var(--surface-subtle);border-top:2px solid var(--accent);border-radius:6px}
+.st-pilot>ol p,.st-pilot h4{margin:6px 0}
+.st-pilot>div{display:flex;flex-wrap:wrap;gap:16px 32px}.st-pilot section{min-width:0;flex:1 1 180px}
+.st-pilot section ul{padding-inline-start:20px;line-height:1.6}
+.st-exceptions{padding:0;list-style:none}.st-exceptions li{border-inline-start:3px solid var(--accent);padding:6px 12px;margin:.5rem 0}.st-exceptions span{display:block}
+@media(max-width:680px){.st-workshop-entry{align-items:stretch;flex-direction:column}.st-workshop-path{gap:.3rem}.st-interview-actions button,.st-workshop-entry button{min-height:44px}.st-interview{padding:16px}}

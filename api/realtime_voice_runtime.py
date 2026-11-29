@@ -414,28 +414,26 @@ class VoiceController:
             if not isinstance(text, str) or not text.strip() or len(text) > 6000:
                 raise ValueError("Say what to capture in 1 to 6000 characters")
             step = "playbook" if args["step"] == "build_plan" else args["step"]
-            if step != "discover":
-                self.bridge.studio("POST", "/api/studio/usecase", {"id": uc_id, "phase": "design" if step == "design" else "playbook"}, timeout=20)
             doc = self.bridge.studio("POST", "/api/studio/step", {"id": uc_id, "step": step, "input": text.strip()})
             if step == "discover":
-                return {"shown": "opportunities", "goals": [g.get("name") for g in doc.get("goals") or []],
+                return {"shown": "opportunities", "questions": doc.get("questions", []), "goals": [g.get("name") for g in doc.get("goals") or []],
                         "opportunities": [{"id": o.get("id"), "title": o.get("title"),
                                            "solutions": [{"id": s.get("id"), "title": s.get("title"), "impact": s.get("impact"),
                                                           "effort": s.get("effort")} for s in o.get("solutions") or []]}
                                           for o in doc.get("opportunities") or []]}
             if step == "design":
-                return {"shown": "process", "to_be": [s.get("step") for s in (doc.get("process") or {}).get("to_be") or []]}
-            return {"shown": "build plan", "components": [c.get("name") for c in (doc.get("playbook") or {}).get("components") or []],
+                return {"shown": "process", "questions": (doc.get("process") or {}).get("questions", []), "to_be": [s.get("step") for s in (doc.get("process") or {}).get("to_be") or []]}
+            return {"shown": "build plan", "automation_plan": doc.get("automation_plan", {}), "components": [c.get("name") for c in (doc.get("playbook") or {}).get("components") or []],
                     "note": "Building happens when the person clicks Build on the screen."}
         if name == "studio_choose":
             if set(args) != {"opportunity_id"} or not isinstance(args["opportunity_id"], str):
                 raise ValueError("Invalid choice")
-            doc = self.bridge.studio("POST", "/api/studio/usecase", {"id": uc_id, "selected": args["opportunity_id"][:20], "phase": "design"}, timeout=20)
+            doc = self.bridge.studio("POST", "/api/studio/usecase", {"id": uc_id, "selected": args["opportunity_id"][:24], "phase": "design"}, timeout=20)
             from api.studio import selection
             opp, sol = selection(doc)
             if not sol:
                 raise ValueError("Unknown opportunity or solution")
-            return {"chosen": sol.get("title"), "opportunity": opp.get("title"), "next": "Ask how the process runs now."}
+            return {"chosen": sol.get("title"), "id": sol.get("id"), "opportunity": opp.get("title"), "next": "Ask how the process runs now."}
         if set(args) - {"phase", "view"}:
             raise ValueError("Invalid show request")
         body = {"id": uc_id}

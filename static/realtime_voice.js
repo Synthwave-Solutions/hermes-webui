@@ -14,7 +14,7 @@ class SynPulseVoice {
     if(this.dc?.readyState!=='open'){this.status('connecting');return;}
     this.status(this.userSpeaking?'listening':this.modelSpeaking?'speaking':this.responseActive?'thinking':this.muted?'muted':'listening');
   }
-  async start(sid) {
+  async start(sid, {interview=false}={}) {
     this.stop();const epoch=++this.epoch;this.sid=sid;this.status('connecting');
     try {
       const media=await this.d.media();media.getTracks().forEach(t=>{t.enabled=false;});
@@ -31,7 +31,15 @@ class SynPulseVoice {
       };
       const dc=pc.createDataChannel('oai-events');this.dc=dc;
       dc.onmessage=e=>{if(!active()||this.dc!==dc)return;try{this.event(JSON.parse(e.data));}catch(_){this.d.error('Voice event could not be processed');}};
-      dc.onopen=()=>{if(active()&&this.dc===dc)this.refreshState();};
+      dc.onopen=()=>{
+        if(!active()||this.dc!==dc)return;
+        if(interview){
+          this.muted=false;
+          this.media.getTracks().forEach(track=>{track.enabled=true;});
+          this.emit({type:'response.create'});
+        }
+        this.refreshState();
+      };
       const offer=await pc.createOffer();if(!active())return;
       await pc.setLocalDescription(offer);if(!active())return;
       const answer=await this.d.connect(sid,offer.sdp);

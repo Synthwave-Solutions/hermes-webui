@@ -105,7 +105,7 @@ def _txt(value, limit=400) -> str:
 def _int(value, lo=0, hi=6000) -> int:
     try:
         return max(lo, min(hi, int(round(float(value)))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return lo
 
 
@@ -144,7 +144,7 @@ def clean_opportunities(items) -> list:
                 s["id"] = f"{opp_id}s{j + 1}"
             seen.add(s["id"])
         out.append({"id": opp_id, "title": _txt(o.get("title"), 140), "goal": _txt(o.get("goal"), 120),
-                    "pain": _txt(o.get("pain") or o.get("title"), 200), "cause": _txt(o.get("cause"), 200),
+                    "evidence": _txt(o.get("evidence"), 240), "pain": _txt(o.get("pain") or o.get("title"), 200), "cause": _txt(o.get("cause"), 200),
                     "solutions": solutions})
     return out
 
@@ -166,6 +166,39 @@ DATA_LEVELS = ("public", "internal", "confidential", "personal")
 PER_WEEK = {"day": 5, "week": 1, "month": 12 / 52}
 
 
+def _brief_lines(items, limit=3):
+    if not isinstance(items, list):
+        return []
+    return [line for item in items if isinstance(item, str) and (line := _txt(item, 240))][:limit]
+
+
+def _workshop_rows(items, columns, required):
+    if not isinstance(items, list):
+        return []
+    return [{k: _txt(item.get(k), 240) for k in columns}
+            for item in items[:6] if isinstance(item, dict) and _txt(item.get(required))]
+
+
+def _automation_plan(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    return {"outcome": _txt(raw.get("outcome"), 240),
+            "stages": _workshop_rows(raw.get("stages"), ("name", "action", "owner", "ready_when"), "action"),
+            "dependencies": _brief_lines(raw.get("dependencies"), 5),
+            "pilot_criteria": _brief_lines(raw.get("pilot_criteria"), 5)}
+
+
+def _step_minutes(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        minutes = float(value)
+        if not 0 <= minutes < float("inf"):
+            return None
+        return _int(minutes)
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
 def clean_process(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
 
@@ -175,7 +208,7 @@ def clean_process(raw) -> dict:
             if not isinstance(s, dict) or not _txt(s.get("step")):
                 continue
             row = {"step": _txt(s.get("step"), 160), "actor": _txt(s.get("actor"), 40) or "mens",
-                   "minutes": _int(s.get("minutes"), 0, 6000)}
+                   "minutes": _step_minutes(s.get("minutes"))}
             if to_be:
                 row["building_block"] = s.get("building_block") if s.get("building_block") in BLOCKS else "human"
                 row["note"] = _txt(s.get("note"), 240)
@@ -199,19 +232,22 @@ def clean_process(raw) -> dict:
     as_is, to_be = steps(raw.get("as_is")), steps(raw.get("to_be"), True)
     return {"as_is": as_is, "to_be": to_be, "metrics": metrics, "frequency": frequency,
             "data_sensitivity": data, "data_note": _txt(raw.get("data_note"), 240) if data else "",
-            "questions": [q for q in (_txt(q, 200) for q in (raw.get("questions") or [])[:3]) if q],
+            "questions": _brief_lines(raw.get("questions")),
+            "exceptions": _workshop_rows(raw.get("exceptions"), ("when", "action", "owner"), "when"),
             "baseline": baseline(as_is, to_be, frequency),
             "description": str(raw.get("description") or "")[:MAX_TEXT]}
 
 
 def baseline(as_is, to_be, frequency) -> dict:
     """Minutes per run before and after, and hours per week when the frequency is known."""
-    before = sum(s.get("minutes") or 0 for s in as_is)
-    after = sum(s.get("minutes") or 0 for s in to_be)
+    def total(steps):
+        return sum(s["minutes"] for s in steps) if steps and all(s.get("minutes") is not None for s in steps) else None
+    before, after = total(as_is), total(to_be)
     runs = (frequency.get("count") or 0) * PER_WEEK.get(frequency.get("per") or "week", 1)
     out = {"minutes_before": before, "minutes_after": after, "runs_per_week": round(runs, 2)}
-    if runs and before:
+    if runs and before is not None:
         out["hours_week_before"] = round(before * runs / 60, 1)
+    if runs and after is not None:
         out["hours_week_after"] = round(after * runs / 60, 1)
     return out
 
@@ -250,17 +286,23 @@ def clean_components(items) -> list:
     return out
 
 
-def update(view, body: dict) -> dict:
+def update(view, body: dict, *, expected_revision=None) -> dict:
     uc_id = str(body.get("id") or "")
     with _LOCK:
         if not uc_id:
             doc = {"id": "uc_" + secrets.token_hex(6), "owner": view.email, "created_at": time.time(),
                    "title": "", "team": "", "phase": "discover", "notes": [], "goals": [], "opportunities": [],
-                   "selected": "", "process": {}, "playbook": {"version": 0, "components": []}, "build_log": []}
+                   "selected": "", "ui_view": "tree", "process": {}, "playbook": {"version": 0, "components": []}, "build_log": []}
         else:
             doc = _load(uc_id)
             if not _editable(view, doc):
                 raise PermissionError("Only the owner can change this use case")
+            if expected_revision is not None and doc.get("updated_at") != expected_revision:
+                raise ValueError("This use case changed during generation. Review the latest canvas and retry.")
+        if "questions" in body:
+            doc["questions"] = _brief_lines(body["questions"])
+        if "automation_plan" in body:
+            doc["automation_plan"] = _automation_plan(body["automation_plan"])
         if "title" in body:
             doc["title"] = _txt(body.get("title"), 120)
         if "team" in body:
@@ -315,10 +357,12 @@ beleid (noem systemen die ze al gebruiken) zonder er iets bij te verzinnen. Bouw
    zonder een getal of termijn die de persoon niet zelf noemde. Nulmeting en doelwaarde zijn kort: een getal
    met eenheid ("3 dagen", "15 per week"), geen zin.
    Een doel is nooit een oplossing ("minder openstaande facturen", niet "een bot die aanmaant").
-2. KANSEN (2 tot 5): behoeften, knelpunten of wensen die het doel in de weg staan, geformuleerd vanuit de
+2. KANSEN (alleen onderbouwde kansen, maximaal 5): behoeften, knelpunten of wensen die het doel in de weg staan, geformuleerd vanuit de
    medewerker of klant ("ik verlies elke maandag twee uur aan nabellen"). Nog GEEN oplossing. Elke kans hoort
-   bij precies één doel (veld goal = naam van dat doel) en heeft een korte oorzaak.
-3. OPLOSSINGEN (1 tot 3 per kans): concreet wat de Super Agent, een bot of een geplande taak doet.
+   bij precies één doel (veld goal = naam van dat doel) en heeft een korte oorzaak. Zet in evidence een korte letterlijke passage uit het interview die het knelpunt onderbouwt, of een lege tekst.
+Vraag naar een recent concreet voorbeeld, de betrokkene, frequentie, uitzonderingen en het gevolg voor de klant.
+Werk met de beschikbare notities, post-its of transcripties als brongegevens. Leid geen rechten af uit een systeemnaam.
+3. OPLOSSINGEN (1 tot 3 voorstellen per kans): concreet wat de Super Agent, een bot of een geplande taak doet.
    - building_block: task (geplande taak), skill (werkwijze), bot (vaste AI-collega), connection (koppeling),
      human (blijft mens), custom (maatwerksoftware).
    - impact 1-5: bijdrage aan de KPI van het doel. effort 1-5: bouwen plus verandering voor het team.
@@ -327,7 +371,7 @@ beleid (noem systemen die ze al gebruiken) zonder er iets bij te verzinnen. Bouw
 Verzin geen feiten. Ontbreekt informatie die de keuze verandert, zet dan 1 tot 3 korte vragen in "questions".
 Antwoord in het Nederlands, alleen JSON:
 {"title": "korte titel", "goals": [{"name": "...", "kpi": "...", "baseline": "...", "target": "..."}],
- "opportunities": [{"id": "o1", "goal": "<name van het doel>", "title": "...", "cause": "...",
+ "opportunities": [{"id": "o1", "goal": "<name van het doel>", "title": "...", "cause": "...", "evidence": "...",
    "solutions": [{"id": "o1s1", "title": "...", "building_block": "task", "impact": 4, "effort": 2,
                   "how": "...", "test": "..."}]}],
  "questions": ["..."]}"""
@@ -338,11 +382,11 @@ Je krijgt het doel, de kans, de gekozen oplossing en wat de persoon vertelt over
 1. NULMETING: hoe vaak loopt dit proces (frequency: count plus per day/week/month). Gebruik alleen wat de persoon
    noemt; weet je het niet, zet count op 0 en stel er een vraag over.
 2. ZOALS HET NU GAAT (as_is, 3 tot 10 stappen, in volgorde): per stap step (werkwoord vooraan), actor (mens of
-   systeem), minutes per keer (schatting mag, wees realistisch), tools (systemen of bestanden die erbij gebruikt
+   systeem), minutes per keer (alleen een genoemde duur, anders null), tools (systemen of bestanden die erbij gebruikt
    worden, zoals Excel, Outlook, Exact), pain (het knelpunt in die stap, leeg als er geen is) en decision (true als
    er in die stap een menselijke beslissing valt).
 3. ZOALS HET WORDT (to_be): per stap step, actor (agent, mens of systeem), building_block (task, skill, bot,
-   human, connection, custom), minutes (handwerk dat per keer overblijft, ook controle), replaces (nummers van de
+   human, connection, custom), minutes (genoemd handwerk per keer inclusief controle, anders null), replaces (nummers van de
    as_is-stappen die deze stap vervangt) en een korte note. Beslissingen blijven bij de mens: een stap met
    decision in as_is komt terug als stap voor een mens (human). De agent maakt concepten en verstuurt nooit zelf.
 4. DATA: data_sensitivity is public, internal, confidential of personal (persoonsgegevens) met data_note (waarom,
@@ -350,16 +394,19 @@ Je krijgt het doel, de kans, de gekozen oplossing en wat de persoon vertelt over
 5. METRICS (1 tot 3): sluit aan op de KPI van het doel; baseline en target kort, een getal met eenheid
    ("50 min", "3 dagen") of "nog bepalen", geen zin. Een target alleen als de persoon het noemde of als het
    volgt uit de minuten van to_be; anders "nog bepalen".
-6. QUESTIONS (0 tot 3): wat je nog moet weten om het ontwerp te kunnen bouwen.
+6. EXCEPTIONS: bij welke afwijking stopt de automatisering, wie beslist en welke herstelactie volgt? Verzin geen rollen.
+7. QUESTIONS (0 tot 3): wat je nog moet weten om het ontwerp te kunnen bouwen.
 
 Nederlands, eenvoudige woorden. Alleen JSON:
 {"frequency": {"count": 15, "per": "week"},
  "as_is": [{"step": "...", "actor": "mens", "minutes": 20, "tools": ["Word"], "pain": "...", "decision": false}],
  "to_be": [{"step": "...", "actor": "agent", "building_block": "task", "minutes": 5, "replaces": [1, 2], "note": "..."}],
+ "exceptions": [{"when": "...", "action": "...", "owner": "..."}],
  "data_sensitivity": "internal", "data_note": "...",
  "metrics": [{"name": "...", "baseline": "...", "target": "..."}], "questions": ["..."]}"""
 
-PLAYBOOK = """Maak van het nieuwe proces een uitvoerbaar Playbook voor SynthPulse. Componenten:
+PLAYBOOK = """Maak van het nieuwe proces een uitvoerbaar Playbook voor SynthPulse. Geef elke component een
+type (bot, task, skill, human of connection) en een korte name, plus de velden hieronder:
 - bot: alleen als het team een vaste AI-collega voor dit werk nodig heeft. Velden: name (bijv. "Debiteuren Bot"),
   description, instructions (de rol in de jij-vorm, wat hij wel en niet doet, verstuurt nooit zelf iets).
   Een task die door deze bot gedaan wordt, krijgt bot: <de name van de bot>.
@@ -371,7 +418,14 @@ PLAYBOOK = """Maak van het nieuwe proces een uitvoerbaar Playbook voor SynthPuls
 - connection: een benodigde koppeling. Velden: name, provider, why.
 Gebruik de nulmeting voor before_minutes en review_minutes. Bij persoonsgegevens of vertrouwelijke data: de prompt
 en de instructies zeggen dat de gegevens binnen SynthPulse blijven en alleen in concepten voor een mens staan.
-Maximaal 7 componenten, alleen wat nodig is. Alleen JSON: {"components": [{"type": "task", "name": "...", ...}]}"""
+Geef ook een Synthwave Automation Plan voor deze use case. Begin bij de gewenste uitkomst. Orden de voorgestelde
+stappen van fundament (data, rechten en afhankelijkheden) via een begrensde pilot tot overdracht en borging.
+Vermeld per stap de concrete actie, de verantwoordelijke rol als bekend en wanneer de stap klaar is.
+Geef de pilot 1 tot 3 controleerbare acceptatiecriteria. Neem de uitzonderingsroute en de menselijke beslissing mee.
+Houd de planning indicatief. Onbevestigde toegang, uren, budgetten, datums of besparingen zijn geen feiten.
+Zet dit in het JSON-object naast components als "automation_plan": {"outcome": "...", "stages": [{"name": "...",
+"action": "...", "owner": "...", "ready_when": "..."}], "dependencies": ["..."], "pilot_criteria": ["..."]}.
+Maximaal 7 componenten, alleen wat nodig is. Antwoord uitsluitend met het JSON-object met automation_plan en components."""
 
 
 def _ask_json(system: str, user: str) -> dict:
@@ -505,17 +559,23 @@ def run_step(view, body: dict) -> dict:
     person = studio_library.person_context_text(doc.get("owner") or view.email)
     if person:
         org_block += f"Over de persoon die dit vertelt:\n{person}\n\n"
+    previous_questions = (doc.get("process") or {}).get("questions") if step == "design" else doc.get("questions")
+    if previous_questions:
+        org_block += "Open vragen uit de vorige ronde (geen bronfeiten): " + json.dumps(previous_questions, ensure_ascii=False) + "\n"
     if step == "discover":
         answer = _ask_json(DISCOVER, f"{org_block}Team: {team_name or 'onbekend'}\nWat de persoon vertelt:\n{history}")
         opps = clean_opportunities(answer.get("opportunities"))
+        for opp in opps:
+            if opp["evidence"] not in history:
+                opp["evidence"] = ""
         n_sol = sum(len(o["solutions"]) for o in opps)
-        questions = [_txt(q, 200) for q in (answer.get("questions") or []) if _txt(q, 200)][:3]
+        questions = _brief_lines(answer.get("questions"))
         text = f"{len(opps)} kansen met {n_sol} oplossingen. Kies een oplossing in de matrix of de boom."
         if questions:
             text += "\nOm het scherper te maken:\n" + "\n".join("• " + q for q in questions)
-        update(view, {"id": doc["id"], "goals": answer.get("goals"), "opportunities": opps, "selected": "",
+        update(view, {"id": doc["id"], "goals": answer.get("goals"), "opportunities": opps, "phase": "discover", "questions": questions, "selected": "",
                       "title": doc.get("title") or answer.get("title") or "",
-                      "notes": notes + [{"role": "agent", "text": text, "at": time.time()}]})
+                      "notes": notes + [{"role": "agent", "text": text, "at": time.time()}]}, expected_revision=doc.get("updated_at"))
     elif step == "design":
         opp, sol = selection(doc)
         if not opp or not sol:
@@ -535,13 +595,15 @@ def run_step(view, body: dict) -> dict:
         msg = "Proces zoals het nu gaat en zoals het wordt staan klaar."
         if b.get("hours_week_before") is not None:
             nl = lambda v: f"{v:g}".replace(".", ",")
-            msg += f" Nu {nl(b['hours_week_before'])} uur per week, straks {nl(b['hours_week_after'])} uur."
+            msg += f" Nu {nl(b['hours_week_before'])} uur per week."
+            if b.get("hours_week_after") is not None:
+                msg += f" Voorgesteld proces: {nl(b['hours_week_after'])} uur per week."
         if process["questions"]:
             msg += "\nNog nodig voor het bouwen:\n" + "\n".join("• " + q for q in process["questions"])
         else:
             msg += " Pas aan en ga door naar het bouwplan."
         update(view, {"id": doc["id"], "process": process, "phase": "design", "notes": notes + [
-            {"role": "agent", "text": msg, "at": time.time()}]})
+            {"role": "agent", "text": msg, "at": time.time()}]}, expected_revision=doc.get("updated_at"))
     elif step == "playbook":
         process = doc.get("process") or {}
         opp, sol = selection(doc)
@@ -553,16 +615,18 @@ def run_step(view, body: dict) -> dict:
         data = process.get("data_sensitivity") or "onbekend"
         answer = _ask_json(PLAYBOOK, f"{org_block}Kans: {opp.get('title')}\nOplossing: {sol.get('title')} (test: {sol.get('test') or '-'})\n"
                                      f"Team: {team_name or 'onbekend'}\nNieuw proces:\n{to_be}\n"
-                                     f"Nulmeting: {b.get('minutes_before') or '?'} minuten handwerk per keer, straks "
-                                     f"{b.get('minutes_after') or '?'}; {freq.get('count') or '?'} keer per {freq.get('per') or 'week'}\n"
+                                     f"Nulmeting: {b['minutes_before'] if b.get('minutes_before') is not None else '?'} minuten handwerk per keer, straks "
+                                     f"{b['minutes_after'] if b.get('minutes_after') is not None else '?'}; {freq.get('count') or '?'} keer per {freq.get('per') or 'week'}\n"
                                      f"Gevoeligheid van de data: {data} ({process.get('data_note') or '-'})\n"
+                                     f"Uitzonderingen en meetpunten: {json.dumps([process.get('exceptions'), process.get('metrics')], ensure_ascii=False)}\n"
+                                     f"Doelen en eerder vertelde context: {json.dumps(doc.get('goals') or [], ensure_ascii=False)}\n{history}\n"
                                      f"Extra wensen: {text or 'geen'}")
         components = answer.get("components") or []
         for c in components:
             if isinstance(c, dict) and c.get("type") in ("task", "skill"):
                 c["reuse"] = (_reuse_candidates(str(c.get("name") or "")) or [""])[0]
-        update(view, {"id": doc["id"], "components": components, "phase": "playbook", "notes": notes + [
-            {"role": "agent", "text": f"Bouwplan met {len(components)} onderdelen. Controleer en kies Droogrun.", "at": time.time()}]})
+        update(view, {"id": doc["id"], "components": components, "automation_plan": answer.get("automation_plan"), "phase": "playbook", "notes": notes + [
+            {"role": "agent", "text": f"Bouwplan met {len(components)} onderdelen. Controleer en kies Droogrun.", "at": time.time()}]}, expected_revision=doc.get("updated_at"))
     else:
         raise ValueError("Unknown step")
     return _load(doc["id"])

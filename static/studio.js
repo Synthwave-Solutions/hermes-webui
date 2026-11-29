@@ -12,12 +12,40 @@
 (function(){
   'use strict';
   const NL = {
+    workshop_start: "Start een quickscan",
+    workshop_title: "Vind de volgende use case",
+    workshop_intro: "Breng een knelpunt uit het dagelijks werk in kaart. Bespreek het met de AI-consultant of werk het in tekst uit.",
+    quickscan: "Quickscan",
+    deepdive: "Proces-deepdive",
+    plan_title: "Synthwave Automation Plan",
+    ask_discover: "Welk terugkerend werk kost je team tijd? Neem me mee in de laatste keer dat het gebeurde.",
+    ask_chosen: "Welke oplossing wil je met het team in het klein testen?",
+    ask_design: "Hoe verliep het laatste concrete geval, van aanvraag tot overdracht?",
+    ask_playbook: "Wat moet de pilot aantonen, en wie beslist of de werkwijze door kan?",
+    type_answer: "Antwoord typen",
+    start_interview: "Start spraakinterview",
+    end_interview: "Beëindig gesprek",
+    connecting: "Verbinden…",
+    mute_mic: "Microfoon uit",
+    unmute_mic: "Microfoon aan",
+    unavailable: "Spraak is nu niet beschikbaar. Je kunt het interview in tekst voortzetten.",
+    captions: "Live gesprek",
+    exception_h: "Uitzonderingen en overdracht",
+    pilot_h: "Pilot en acceptatie",
+    requirements: "Eerst regelen",
+    ready_when: "Klaar als",
+    open_owner: "Eigenaar te bevestigen",
+    unknown_time: "Nog te meten",
+    compare: "Vergelijk oplossingen",
+    visual_goal: "Gewenste uitkomst",
+    visual_opportunity: "Knelpunt",
+    visual_solution: "Oplossing en praktijktest",
     n_goal: 'Gewenst doel', n_pain: 'Knelpunt', n_opp: 'Kans', n_sol: 'Oplossing', untitled: 'Naamloze use case', cause: 'Oorzaak', test: 'Kleinste test',
     q_quick: 'Snelle winst', q_big: 'Grote inzet', q_fill: 'Opvulling', q_pit: 'Geldput',
-    tab_uc: 'Use cases', tab_backlog: 'Backlog', tab_pb: 'Playbooks', nav_work: 'Werk', nav_home: 'Overzicht', setup_h: 'Nog even instellen', none_in_view: 'Niets in deze weergave', none_in_view_p: 'Kies een andere weergave om meer use cases te zien.', nav_me: 'Over jou', nav_prompts: 'Prompts', nav_profile: 'Organisatieprofiel', nav_org: 'Organisatie', nav_chart: 'Organigram', nav_teams: 'Teams beheren', nav_mgmt: 'Management', nav_recent: 'Recent', nav_help: 'Uitleg over dit scherm', conv_hide: 'Gesprek verbergen', conv_show: 'Gesprek tonen', view_matrix: 'Matrix', view_tree: 'Boom', to_backlog: 'Naar backlog', in_backlog: 'In backlog', all_to_backlog: 'Alle kansen naar de backlog', make_pb: 'Maak er een Playbook van', no_goal: 'Overig',
+    tab_uc: 'Use cases', tab_backlog: 'Backlog', tab_pb: 'Playbooks', nav_work: 'Werk', nav_home: 'Overzicht', setup_h: 'Nog even instellen', none_in_view: 'Niets in deze weergave', none_in_view_p: 'Kies een andere weergave om meer use cases te zien.', nav_me: 'Over jou', nav_prompts: 'Prompts', nav_profile: 'Organisatieprofiel', nav_org: 'Organisatie', nav_chart: 'Organigram', nav_teams: 'Teams beheren', nav_mgmt: 'Management', nav_recent: 'Recent', nav_help: 'Uitleg over dit scherm', conv_hide: 'Gesprek verbergen', conv_show: 'Gesprek tonen', view_matrix: 'Matrix', view_tree: 'Kansenboom', to_backlog: 'Naar backlog', in_backlog: 'In backlog', all_to_backlog: 'Alle kansen naar de backlog', make_pb: 'Maak er een Playbook van', no_goal: 'Overig',
     studio: 'Studio', intro: 'Ontdek waar AI je werk overneemt, richt het proces in en laat de Super Agent het bouwen.',
-    new_uc: 'Nieuwe use case', team: 'Team', none: 'Geen team', title_ph: 'Naam van deze use case', back: 'Use cases',
-    p_discover: 'Ontdekken', p_design: 'Inrichten', p_playbook: 'Bouwplan', p_build: 'Bouwen', p_measure: 'Meten',
+    new_uc: 'Nieuwe quickscan', team: 'Team', none: 'Geen team', title_ph: 'Naam van deze use case', back: 'Use cases',
+    p_discover: 'Quickscan', p_design: 'Proces-deepdive', p_playbook: 'Automationplan', p_build: 'Bouwen', p_measure: 'Meten',
     conv: 'Gesprek', send: 'Verstuur', speak: 'Praten', listening: 'Luistert…', thinking: 'De Super Agent denkt na…',
     ph_discover: 'Vertel over je werk: wat doe je elke week, wat kost veel tijd, wat gaat er mis?',
     ph_design: 'Beschrijf hoe het proces nu loopt, stap voor stap: wie doet wat, in welk systeem, hoe lang?',
@@ -47,12 +75,40 @@
     chat_prompt: 'Ik werk in Studio aan de use case "{t}". Help me verder: {s}'
   };
   const EN = {
+    workshop_start: "Start a quickscan",
+    workshop_title: "Find your next use case",
+    workshop_intro: "Explore a bottleneck from daily work. Talk it through with the AI consultant or work through the interview in writing.",
+    quickscan: "Quickscan",
+    deepdive: "Process deep dive",
+    plan_title: "Synthwave Automation Plan",
+    ask_discover: "Which recurring task takes your team time? Walk me through the last time it happened.",
+    ask_chosen: "Which solution would you like to test on a small scale?",
+    ask_design: "What happened in the most recent case, from request to handover?",
+    ask_playbook: "What should the pilot demonstrate, and who decides whether to proceed?",
+    type_answer: "Type an answer",
+    start_interview: "Start voice interview",
+    end_interview: "End interview",
+    connecting: "Connecting…",
+    mute_mic: "Mute microphone",
+    unmute_mic: "Unmute microphone",
+    unavailable: "Voice is currently unavailable. You can continue the interview in writing.",
+    captions: "Live conversation",
+    exception_h: "Exceptions and handover",
+    pilot_h: "Pilot acceptance criteria",
+    requirements: "Prerequisites",
+    ready_when: "Ready when",
+    open_owner: "Owner to confirm",
+    unknown_time: "To be measured",
+    compare: "Compare solutions",
+    visual_goal: "Desired outcome",
+    visual_opportunity: "Bottleneck",
+    visual_solution: "Solution and experiment",
     n_goal: 'Desired outcome', n_pain: 'Pain point', n_opp: 'Opportunity', n_sol: 'Solution', untitled: 'Untitled use case', cause: 'Cause', test: 'Smallest test',
     q_quick: 'Quick wins', q_big: 'Big bets', q_fill: 'Fill-ins', q_pit: 'Money pit',
-    tab_uc: 'Use cases', tab_backlog: 'Backlog', tab_pb: 'Playbooks', nav_work: 'Work', nav_home: 'Overview', setup_h: 'Finish setting up', none_in_view: 'Nothing in this view', none_in_view_p: 'Choose another view to see more use cases.', nav_me: 'About you', nav_prompts: 'Prompts', nav_profile: 'Organisation profile', nav_org: 'Organisation', nav_chart: 'Org chart', nav_teams: 'Manage teams', nav_mgmt: 'Management', nav_recent: 'Recent', nav_help: 'How this screen works', conv_hide: 'Hide conversation', conv_show: 'Show conversation', view_matrix: 'Matrix', view_tree: 'Tree', to_backlog: 'To backlog', in_backlog: 'In backlog', all_to_backlog: 'All opportunities to the backlog', make_pb: 'Turn it into a Playbook', no_goal: 'Other',
+    tab_uc: 'Use cases', tab_backlog: 'Backlog', tab_pb: 'Playbooks', nav_work: 'Work', nav_home: 'Overview', setup_h: 'Finish setting up', none_in_view: 'Nothing in this view', none_in_view_p: 'Choose another view to see more use cases.', nav_me: 'About you', nav_prompts: 'Prompts', nav_profile: 'Organisation profile', nav_org: 'Organisation', nav_chart: 'Org chart', nav_teams: 'Manage teams', nav_mgmt: 'Management', nav_recent: 'Recent', nav_help: 'How this screen works', conv_hide: 'Hide conversation', conv_show: 'Show conversation', view_matrix: 'Matrix', view_tree: 'Opportunity tree', to_backlog: 'To backlog', in_backlog: 'In backlog', all_to_backlog: 'All opportunities to the backlog', make_pb: 'Turn it into a Playbook', no_goal: 'Other',
     studio: 'Studio', intro: 'Discover where AI takes work off your hands, design the process and let the Super Agent build it.',
-    new_uc: 'New use case', team: 'Team', none: 'No team', title_ph: 'Name of this use case', back: 'Use cases',
-    p_discover: 'Discover', p_design: 'Design', p_playbook: 'Build plan', p_build: 'Build', p_measure: 'Measure',
+    new_uc: 'New quickscan', team: 'Team', none: 'No team', title_ph: 'Name of this use case', back: 'Use cases',
+    p_discover: 'Quickscan', p_design: 'Process deep dive', p_playbook: 'Automation plan', p_build: 'Build', p_measure: 'Measure',
     conv: 'Conversation', send: 'Send', speak: 'Speak', listening: 'Listening…', thinking: 'The Super Agent is thinking…',
     ph_discover: 'Tell about your work: what do you do every week, what takes a lot of time, what goes wrong?',
     ph_design: 'Describe how the process runs now, step by step: who does what, in which system, how long?',
@@ -91,7 +147,7 @@
   const errMsg = e => (e && e.message) || String(e);
   const PHASES = ['discover', 'design', 'playbook', 'build', 'measure'];
 
-  const St = { list: null, teams: [], doc: null, busy: false, listening: false, rec: null, draft: '', building: false, presetTeam: '', tab: 'home', backTab: '', scope: null, oppView: 'matrix', backlogged: new Set(), counts: {}, me: null,
+  const St = { list: null, teams: [], doc: null, busy: false, listening: false, rec: null, draft: '', building: false, presetTeam: '', tab: 'home', backTab: '', scope: null, oppView: 'tree', backlogged: new Set(), counts: {}, me: null,
     convOpen: (() => { try { return localStorage.getItem('sp-studio-conv') !== '0'; } catch (_e) { return true; } })() };
 
   function root(){ return $id('mainStudio'); }
@@ -126,19 +182,33 @@
     St.me = me;
   }
   async function open(id){
-    try { St.doc = await call('/api/studio/usecase?id=' + encodeURIComponent(id)); St.draft = ''; if (St.doc.ui_view) St.oppView = St.doc.ui_view; }
+    if (St.live || St.voiceStarting) await stopLive(false);
+    St.voiceError = false;
+    try { St.doc = await call('/api/studio/usecase?id=' + encodeURIComponent(id)); St.draft = ''; St.oppView = St.doc.ui_view || 'tree'; }
     catch (e) { toast(errMsg(e)); St.doc = null; }
     render();
   }
   async function save(fields, quiet){
-    try { St.doc = Object.assign(await post('/api/studio/usecase', Object.assign({ id: St.doc.id }, fields)), {}); if (!quiet) toast(w('saved')); }
+    const id = St.doc.id;
+    try {
+      const result = await post('/api/studio/usecase',{id,...fields});
+      if (St.doc?.id !== id) return;
+      St.doc = result;
+      if (!quiet) toast(w('saved'));
+    }
     catch (e) { toast(errMsg(e)); }
     if ('title' in fields || 'phase' in fields) { await loadList(); renderSide(); }
   }
   async function step(name, input){
     if (St.busy) return;
+    const id = St.doc.id;
     St.busy = true; render();
-    try { St.doc = await post('/api/studio/step', { id: St.doc.id, step: name, input: input || '' }); St.draft = ''; if (St.doc.ui_view) St.oppView = St.doc.ui_view; }
+    try {
+      const result = await post('/api/studio/step', {id,step:name,input:input || ''});
+      if (St.doc?.id !== id) return;
+      St.doc = result; St.oppView = result.ui_view || 'tree';
+      if (St.draft.trim() === (input || '').trim()) St.draft = '';
+    }
     catch (e) { toast(errMsg(e)); }
     finally { St.busy = false; render(); }
     await loadList(); renderSide();
@@ -185,7 +255,7 @@
       if (body) window.SPLibrary.render(body, St.tab, St.teams);
       return;
     }
-    const body = head(`<button type="button" class="sm-btn primary" data-st-new>${H(w('new_uc'))}</button>`, w('tab_uc'));
+    const body = head('', w('tab_uc'));
     if (!body) return;
     const rows = St.list || [];
     // The lens (mine, my team, organisation) and the grouping per team need the structure;
@@ -205,9 +275,11 @@
     const cards = groups.length > 1
       ? groups.map(g => `<div class="st-group"><div class="st-group-label">${g.department && g.department !== g.name ? `<span>${H(g.department)}</span>` : ''}<strong>${H(g.name)}</strong><span class="om-side-count">${g.items.length}</span></div><div class="st-cards">${g.items.map(it => cardHtml(it.row, sc)).join('')}</div></div>`).join('')
       : `<div class="st-cards">${shown.map(it => cardHtml(it.row, sc)).join('')}</div>`;
-    body.innerHTML = `<p class="om-intro">${H(w('intro'))}</p>
+    body.innerHTML = `<section class="st-workshop-entry"><div><h2>${H(w('workshop_title'))}</h2><p>${H(w('workshop_intro'))}</p>
+        <button type="button" class="sm-btn primary" data-st-new>${H(w('workshop_start'))}</button></div>
+        <ol class="st-workshop-path">${['visual_goal','visual_opportunity','visual_solution'].map(k => '<li>'+H(w(k))+'</li>').join('')}</ol></section>
       ${setupHtml()}${bar}
-      ${!rows.length ? `<div class="om-empty" data-tour="studio-usecases"><h3>${H(w('new_uc'))}</h3><p>${H(w('empty_list'))}</p><div class="om-actions"><button type="button" class="sm-btn primary" data-st-new>${H(w('new_uc'))}</button></div></div>`
+      ${!rows.length ? ''
       : shown.length ? `<div class="st-list" data-tour="studio-usecases">${cards}</div>`
       : `<div class="om-empty" data-tour="studio-usecases"><h3>${H(w('none_in_view'))}</h3><p>${H(w('none_in_view_p'))}</p></div>`}`;
   }
@@ -217,6 +289,20 @@
     const cur = PHASES.indexOf(doc.phase || 'discover');
     return `<ol class="st-stepper" data-tour="studio-steps">${PHASES.map((p, i) => `<li><button type="button" data-st-phase="${p}" aria-current="${i === cur ? 'step' : 'false'}" class="${i < cur ? 'done' : ''}" ${i > cur + 1 ? 'disabled' : ''}><span>${i + 1}</span>${H(w('p_' + p))}</button></li>`).join('')}</ol>`;
   }
+  function interviewHtml(doc){
+    if (!St.live && !['discover','design','playbook'].includes(doc.phase || 'discover')) return '';
+    const design = doc.phase === 'design', plan = doc.phase === 'playbook';
+    const question = design ? doc.process?.questions?.[0] || w('ask_design') : plan ? w('ask_playbook')
+      : doc.questions?.[0] || w(doc.opportunities?.length ? 'ask_chosen' : 'ask_discover');
+    const voice = doc.owner === window.__GOV_ME__?.email ? window.synPulseVoice : null;
+    return `<section class="st-interview"><div><h2>${H(w(design ? 'deepdive' : plan ? 'plan_title' : 'quickscan'))}</h2>
+      <p class="st-interview-question">${H(question)}</p></div>
+      ${doc.editable === false ? '' : `<div class="st-interview-actions">
+      ${voice ? `<button type="button" class="sm-btn primary" data-st-live aria-pressed="${!!St.live}" ${St.voiceStarting ? 'disabled' : ''}>${li('mic',16)} ${H(w(St.voiceStarting ? 'connecting' : St.live ? 'end_interview' : 'start_interview'))}</button>` : ''}
+      ${St.live ? `<button type="button" class="sm-btn" data-st-voice-mic>${H(w(voice.muted ? 'unmute_mic' : 'mute_mic'))}</button>` : ''}
+      <button type="button" class="sm-btn" data-st-answer>${H(w('type_answer'))}</button></div>`}
+      ${St.voiceError ? `<p class="st-interview-status" role="status">${H(w('unavailable'))}</p>` : ''}</section>`;
+  }
   function convHtml(doc){
     const notes = doc.notes || [];
     const ph = doc.phase === 'design' ? 'ph_design' : doc.phase === 'playbook' ? 'ph_playbook' : 'ph_discover';
@@ -224,12 +310,11 @@
     const hasSpeech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
     return `<section class="st-conv" data-tour="studio-conversation" aria-label="${H(w('conv'))}">
       <div class="st-notes" aria-live="polite">${notes.map(n => `<div class="st-note ${n.role}">${H(n.text)}</div>`).join('')}${St.busy ? `<div class="st-note agent st-thinking">${H(w('thinking'))}</div>` : ''}</div>
-      ${St.live ? `<p class="om-small st-live-note">${H(w('live_on'))}</p>` : ''}
+      ${St.live ? `<div class="st-live-note"><strong>${H(w('captions'))}</strong><p data-st-caption></p></div>` : ''}
       ${St.live && St.live.tasks.length ? `<div class="st-live-tasks">${St.live.tasks.map(tk => `<div class="om-row"><span class="om-dot ${tk.status === 'done' ? 'ok' : tk.status === 'error' ? 'error' : 'new'}"></span><div class="om-row-main"><div class="om-row-title">${H(tk.title || '')}</div><div class="om-row-sub">${H(tk.status || '')}</div></div>${tk.session_id ? `<button type="button" class="sm-btn" data-st-open-session="${H(tk.session_id)}">${H(w('open_work'))}</button>` : ''}</div>`).join('')}</div>` : ''}
       ${canSend ? `<form class="st-compose" data-st-send>
         <textarea name="input" rows="4" placeholder="${H(w(ph))}" aria-label="${H(w(ph))}">${H(St.draft)}</textarea>
         <div class="st-compose-actions">
-          ${window.synPulseVoice ? `<button type="button" class="sm-btn" data-st-live aria-pressed="${!!St.live}">🎧 ${H(St.live ? w('live_stop') : w('live'))}</button>` : ''}
           ${hasSpeech ? `<button type="button" class="sm-btn" data-st-mic aria-pressed="${St.listening}">🎙 ${H(St.listening ? w('listening') : w('speak'))}</button>` : ''}
           <button type="button" class="sm-btn" data-st-chat>${H(w('discuss'))}</button>
           <button type="submit" class="sm-btn primary" ${St.busy ? 'disabled' : ''}>${H(w('send'))}</button>
@@ -262,12 +347,12 @@
         <span class="st-axis y" style="top:auto;bottom:50%;left:4px;writing-mode:vertical-rl;transform:rotate(180deg)">${H(w('impact'))} ↑</span><span class="st-axis x" style="bottom:4px;right:50%;transform:translateX(50%)">${H(w('effort'))} →</span>
         ${sols.map(s => `<button type="button" class="st-dot ${doc.selected === s.id ? 'sel' : ''}" style="${pos(s)}" data-st-select="${H(s.id)}" title="${H(s.title + ' (' + s.opp.title + ')')}">${H(s.label)}</button>`).join('')}
       </div>
-      <div class="st-opp-list">${(doc.opportunities || []).map((o, i) => `<div class="om-card st-opp-card"><div class="st-opp-head"><span class="st-node-kind">${H(w('n_opp'))} ${i + 1}</span><strong>${H(o.title)}</strong>${o.cause ? `<span class="om-small om-muted">${H(w('cause'))}: ${H(o.cause)}</span>` : ''}</div>
+      <div class="st-opp-list">${(doc.opportunities || []).map((o, i) => `<div class="om-card st-opp-card"><div class="st-opp-head"><span class="st-node-kind">${H(w('n_opp'))} ${i + 1}</span><strong>${H(o.title)}</strong>${o.evidence ? `<q>${H(o.evidence)}</q>` : ''}${o.cause ? `<span class="om-small om-muted">${H(w('cause'))}: ${H(o.cause)}</span>` : ''}</div>
         ${allSolutions(doc).filter(s => s.opp.id === o.id).map(s => solRow(doc, s)).join('')}</div>`).join('')}</div>`;
   }
   function treeHtml(doc){
     const goals = (doc.goals || []).map(g => g.name);
-    const groups = {};
+    const groups = Object.create(null);
     for (const o of doc.opportunities || []) {
       const g = goals.includes(o.goal) ? o.goal : (goals.length === 1 ? goals[0] : w('no_goal'));
       (groups[g] = groups[g] || []).push(o);
@@ -278,7 +363,7 @@
       const goal = (doc.goals || []).find(x => x.name === g) || {};
       return `<div class="st-tree-goal" role="treeitem" aria-expanded="true"><div class="st-node goal"><span class="st-node-kind">${H(w('n_goal'))}</span><strong>${H(g)}</strong>${goal.kpi ? `<span class="om-small om-muted">${H(goal.kpi)}${goal.baseline || goal.target ? ' · ' + H(goal.baseline || '?') + ' → ' + H(goal.target || '?') : ''}</span>` : ''}</div>
         <div class="st-tree-children" role="group">${groups[g].map(o => `<div class="st-tree-opp">
-          <div class="st-node pain"><span class="st-node-kind">${H(w('n_opp'))}</span><strong>${H(o.title)}</strong>${o.cause ? `<span class="om-small om-muted">${H(w('cause'))}: ${H(o.cause)}</span>` : ''}</div>
+          <div class="st-node pain"><span class="st-node-kind">${H(w('n_opp'))}</span><strong>${H(o.title)}</strong>${o.evidence ? `<q>${H(o.evidence)}</q>` : ''}${o.cause ? `<span class="om-small om-muted">${H(w('cause'))}: ${H(o.cause)}</span>` : ''}</div>
           <div class="st-tree-sols">${sols.filter(s => s.opp.id === o.id).map(s => `<div class="st-node sol bb-${H(s.building_block)} ${doc.selected === s.id ? 'sel' : ''}">
             <span class="st-node-kind">${H(w('n_sol'))} ${H(s.label)}</span><strong>${H(s.title)}</strong>
             <span class="st-node-meta"><span class="om-badge">${H(w('b_' + s.building_block))}</span><span>${H(w('impact'))} ${s.impact}</span><span>${H(w('effort'))} ${s.effort}</span></span>
@@ -289,8 +374,8 @@
   }
   function discoverHtml(doc){
     if (!(doc.opportunities || []).length) return guideHtml();
-    return `<h3>${H(w('goals'))}</h3><div class="st-goals">${(doc.goals || []).map(g => `<div class="om-card st-goal"><span class="st-node-kind">${H(w('n_goal'))}</span><strong>${H(g.name)}</strong><span class="om-muted om-small">${H(g.kpi)}</span>${g.baseline || g.target ? `<span class="st-kpi"><b>${H(g.baseline || '?')}</b> → <b>${H(g.target || '?')}</b></span>` : ''}</div>`).join('')}</div>
-      <div class="om-section-head" style="margin-top:20px" data-tour="studio-opportunities"><h3>${H(w('opps'))}</h3><div class="om-seg" style="margin-left:auto">${['matrix', 'tree'].map(v => `<button type="button" aria-pressed="${St.oppView === v}" data-st-oppview="${v}">${H(w('view_' + v))}</button>`).join('')}</div></div>
+    return `${St.oppView === 'matrix' ? `<h3>${H(w('goals'))}</h3><div class="st-goals">${(doc.goals || []).map(g => `<div class="om-card st-goal"><span class="st-node-kind">${H(w('n_goal'))}</span><strong>${H(g.name)}</strong><span class="om-muted om-small">${H(g.kpi)}</span>${g.baseline || g.target ? `<span class="st-kpi"><b>${H(g.baseline || '?')}</b> → <b>${H(g.target || '?')}</b></span>` : ''}</div>`).join('')}</div>` : ''}
+      <div class="om-section-head" style="margin-top:20px" data-tour="studio-opportunities"><h3>${H(w('compare'))}</h3><div class="om-seg" style="margin-left:auto">${['matrix', 'tree'].map(v => `<button type="button" aria-pressed="${St.oppView === v}" data-st-oppview="${v}">${H(w('view_' + v))}</button>`).join('')}</div></div>
       ${St.oppView === 'tree' ? treeHtml(doc) : matrixHtml(doc)}
       <div class="om-value-actions" style="margin-top:8px"><button type="button" class="sm-btn" data-st-backlog-all>${H(w('all_to_backlog'))}</button></div>
       <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-goto="design" ${doc.selected ? '' : 'disabled'}>${H(w('next_design'))}</button></div>`;
@@ -307,13 +392,13 @@
   const num = v => Number(v || 0).toLocaleString(lang() === 'en' ? 'en-GB' : 'nl-NL', {maximumFractionDigits: 1});
   function baselineHtml(p){
     const b = p.baseline || {}, f = p.frequency || {};
-    if (!b.minutes_before && !p.data_sensitivity) return '';
+    if (!(p.as_is || []).length && !p.data_sensitivity) return '';
     const freq = f.count ? `${f.count} ${w('freq_' + (f.per || 'week'))}` : w('bl_freq_unknown');
     const cell = (label, before, after) => `<div class="om-card st-bl"><span class="st-node-kind">${H(label)}</span><span class="st-kpi"><b>${H(before)}</b>${after !== undefined ? ` → <b>${H(after)}</b>` : ''}</span></div>`;
     return `<h3>${H(w('bl_title'))}</h3><div class="st-bl-row" data-tour="studio-baseline">
       ${cell(w('bl_freq'), freq)}
-      ${b.minutes_before ? cell(w('bl_min'), b.minutes_before + ' min', (b.minutes_after || 0) + ' min') : ''}
-      ${b.hours_week_before != null ? cell(w('bl_hours'), num(b.hours_week_before) + ' u', num(b.hours_week_after) + ' u') : ''}
+      ${cell(w('bl_min'), b.minutes_before != null ? b.minutes_before + ' min' : w('unknown_time'), b.minutes_after != null ? b.minutes_after + ' min' : w('unknown_time'))}
+      ${b.hours_week_before != null ? cell(w('bl_hours'), num(b.hours_week_before) + ' u', b.hours_week_after != null ? num(b.hours_week_after) + ' u' : w('unknown_time')) : ''}
       ${p.data_sensitivity ? `<div class="om-card st-bl st-data-${H(p.data_sensitivity)}"><span class="st-node-kind">${H(w('data'))}</span><b>${H(w('d_' + p.data_sensitivity))}</b>${p.data_note ? `<span class="om-small om-muted">${H(p.data_note)}</span>` : ''}</div>` : ''}
     </div>`;
   }
@@ -323,6 +408,7 @@
     const head = chosen ? `<div class="st-chosen"><span class="st-node-kind">${H(w('n_opp'))}</span> ${H(chosen.opp.title)}<br><span class="st-node-kind">${H(w('n_sol'))}</span> <strong>${H(chosen.title)}</strong> <span class="om-badge">${H(w('b_' + chosen.building_block))}</span></div>` : '';
     if (!(p.to_be || []).length) return `${head}<p class="om-muted">${H(w('ph_design'))}</p>`;
     return `${head}${baselineHtml(p)}<h3 style="margin-top:18px">${H(w('as_is'))}</h3>${laneHtml(p.as_is)}<h3 style="margin-top:18px">${H(w('to_be'))}</h3>${laneHtml(p.to_be, true)}
+      ${p.exceptions?.length ? `<h3>${H(w('exception_h'))}</h3><ul class="st-exceptions">${p.exceptions.map(e => `<li><strong>${H(e.when)}</strong><span>${H([e.owner,e.action].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : ''}
       ${(p.metrics || []).length ? `<h3 style="margin-top:18px">${H(w('metrics'))}</h3><div class="st-goals">${p.metrics.map(m => `<div class="om-card st-goal"><strong>${H(m.name)}</strong><span class="om-small om-muted">${H(m.baseline)} → ${H(m.target)}</span></div>`).join('')}</div>` : ''}
       ${(p.questions || []).length ? `<div class="om-card st-questions"><strong>${H(w('open_q'))}</strong><ul>${p.questions.map(q => `<li>${H(q)}</li>`).join('')}</ul></div>` : ''}
       <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook>${H(w('next_playbook'))}</button></div>`;
@@ -344,8 +430,15 @@
   }
   function playbookHtml(doc){
     const comps = (doc.playbook || {}).components || [];
-    if (!comps.length) return `<p class="om-muted">${H(w('ph_playbook'))}</p><div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook>${H(w('next_playbook'))}</button></div>`;
-    return `<p class="om-small om-muted">v${H((doc.playbook || {}).version)}</p><div class="st-comps" data-tour="studio-plan">${comps.map(compHtml).join('')}</div>
+    const plan = doc.automation_plan || {};
+    const list = (label,items) => items?.length ? `<section><h4>${H(w(label))}</h4><ul>${items.map(item => '<li>'+H(item)+'</li>').join('')}</ul></section>` : '';
+    const summary = plan.outcome || plan.stages?.length || plan.pilot_criteria?.length || plan.dependencies?.length ? `<section class="st-pilot">
+      ${plan.outcome ? `<h3>${H(plan.outcome)}</h3>` : ''}
+      <ol>${(plan.stages || []).map(stage => `<li><strong>${H(stage.name)}</strong><p>${H(stage.action)}</p><small>${H(stage.owner || w('open_owner'))}</small>
+      ${stage.ready_when ? `<p><b>${H(w('ready_when'))}</b> · ${H(stage.ready_when)}</p>` : ''}</li>`).join('')}</ol>
+      <div>${list('requirements',plan.dependencies)}${list('pilot_h',plan.pilot_criteria)}</div></section>` : '';
+    if (!comps.length) return `${summary}<p class="om-muted">${H(w('ph_playbook'))}</p><div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook>${H(w('next_playbook'))}</button></div>`;
+    return `${summary}<p class="om-small om-muted">v${H((doc.playbook || {}).version)}</p><div class="st-comps" data-tour="studio-plan">${comps.map(compHtml).join('')}</div>
       <div class="om-value-actions"><button type="button" class="sm-btn" data-st-save-playbook>${H(w('save'))}</button><button type="button" class="sm-btn" data-st-make-playbook>${H(w('regenerate'))}</button><button type="button" class="sm-btn primary" data-st-goto="build">${H(w('next_build'))}</button></div>`;
   }
   function buildHtml(doc){
@@ -377,8 +470,10 @@
     const canvas = { discover: discoverHtml, design: designHtml, playbook: playbookHtml, build: buildHtml, measure: measureHtml }[doc.phase || 'discover'](doc);
     body.innerHTML = `<div class="st-top">${stepper(doc)}
         <label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label></div>
-      <div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${canvas}</section></div>`;
+      ${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${canvas}</section></div>`;
     const notes = body.querySelector('.st-notes');
+    const caption = body.querySelector('[data-st-caption]');
+    if (caption) caption.textContent = St.live?.caption || '';
     if (notes) notes.scrollTop = notes.scrollHeight;
   }
   function section(){
@@ -515,75 +610,95 @@
     root().querySelectorAll('[data-st-include]').forEach(el => { const c = comps[Number(el.dataset.stInclude)]; if (c) c.include = el.checked; });
     return comps;
   }
-  // Live: the realtime voice agent (static/realtime_voice.js) in a chat
-  // session of its own for this use case. What the person says flows into the
-  // compose box; sending stays a click, so the model steps run on purpose.
+  // Each interview uses a dedicated chat. The sideband saves confirmed findings to its case.
+  let interviewEpoch = 0;
   async function toggleLive(){
-    const voice = window.synPulseVoice;
-    if (!voice) return;
+    const voice = window.synPulseVoice, id = St.doc?.id;
+    if (!voice || !id || St.voiceStarting) return;
     if (St.live) { await stopLive(); return; }
-    let sid = St.doc.voice_session;
-    if (!sid) {
-      const data = await post('/api/session/new', {});
-      sid = data && data.session && data.session.session_id;
-      if (!sid) { toast('Voice session could not start'); return; }
-      try { await post('/api/session/rename', { session_id: sid, title: 'Studio · ' + (St.doc.title || 'use case') }); } catch (_e) {}
-      await save({ voice_session: sid }, true);
+    const epoch = ++interviewEpoch;
+    const current = () => epoch === interviewEpoch && St.doc?.id === id && _currentPanel === 'studio';
+    St.voiceStarting = true; St.voiceError = false; render();
+    const previous = S.session?.session_id;
+    try {
+      if (voice.state !== 'off' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Error();
+      const cap = await call('/api/voice/realtime/capability');
+      if (!current()) return;
+      if (!cap.available) throw Error();
+      let sid = St.doc.voice_session;
+      if (!sid) {
+        const data = await post('/api/session/new', {});
+        sid = data.session?.session_id;
+        if (!current()) return;
+        if (!sid) throw Error();
+        const linked = await post('/api/studio/usecase', {id, voice_session:sid});
+        if (!current()) return;
+        if (linked.voice_session !== sid) throw Error();
+        St.doc = linked;
+        try { await post('/api/session/rename',{session_id:sid,title:'Studio · '+(linked.title || w('quickscan'))}); } catch (_) {}
+      }
+      if (!current()) return;
+      if (previous !== sid) await loadSession(sid);
+      if (!current()) return;
+      if (S.session?.session_id !== sid) throw Error();
+      const original = {status:voice.d.status, tasks:voice.d.tasks, transcript:voice.d.transcript};
+      const live = {sid, previous, original, seen:St.doc.updated_at, tasks:[], caption:''};
+      St.live = live;
+      voice.d.status = (state,muted) => {
+        original.status(state,muted);
+        if (St.live !== live) return;
+        const mic = root()?.querySelector('[data-st-voice-mic]');
+        if (mic) { mic.disabled = state === 'connecting'; mic.textContent = w(muted ? 'unmute_mic' : 'mute_mic'); }
+        if (state === 'off') queueMicrotask(() => {
+          if (St.live === live && voice.state === 'off') { St.voiceError = true; void stopLive(); }
+        });
+      };
+      voice.d.transcript = entries => {
+        original.transcript?.(entries);
+        if (St.live !== live) return;
+        live.caption = (entries || []).slice(-2).map(e => e.text).join('\n');
+        const el = root()?.querySelector('[data-st-caption]');
+        if (el) el.textContent = live.caption;
+      };
+      voice.d.tasks = (tasks,controller) => {
+        original.tasks?.(tasks,controller);
+        const next = (tasks || []).slice(-6);
+        if (St.live === live && JSON.stringify(live.tasks) !== JSON.stringify(next)) { live.tasks = next; render(); }
+      };
+      let polling = false;
+      live.poll = setInterval(async () => {
+        if (!current() || St.live !== live) { clearInterval(live.poll); return; }
+        if (polling) return;
+        polling = true;
+        try {
+          const fresh = await call('/api/studio/usecase?id='+encodeURIComponent(id));
+          if (!current() || St.live !== live || fresh.updated_at <= live.seen) return;
+          live.seen = fresh.updated_at; St.doc = fresh; St.oppView = fresh.ui_view || 'tree';
+          render(); root()?.querySelector('.st-canvas')?.classList.add('st-flash');
+        } catch (_) {} finally { polling = false; }
+      },2500);
+      render();
+      await voice.start(sid,{interview:true});
+      if (current() && voice.state === 'off') throw Error();
+    } catch (_) {
+      if (current()) { St.voiceError = true; if (St.live) await stopLive(); }
+    } finally {
+      if (epoch === interviewEpoch) { St.voiceStarting = false; render(); }
     }
-    const base = (root().querySelector('[data-st-send] textarea') || {}).value || '';
-    // The voice client only runs for the conversation that is open in the chat
-    // (d.current()), so open this use case's voice conversation in the
-    // background and put the previous one back when live talking stops.
-    const state = typeof S !== 'undefined' ? S : null;
-    const previous = state && state.session && state.session.session_id;
-    if (typeof loadSession === 'function' && previous !== sid) {
-      try { await loadSession(sid); } catch (_e) {}
-      if (typeof switchPanel === 'function') await switchPanel('studio');
-    }
-    const original = voice.d.transcript;
-    const originalTasks = voice.d.tasks;
-    St.live = { original, originalTasks, base, previous, tasks: [], seen: St.doc.updated_at };
-    voice.d.tasks = (tasks, controller) => {
-      try { if (originalTasks) originalTasks(tasks, controller); } catch (_e) {}
-      if (St.live) { St.live.tasks = (tasks || []).slice(-6); render(); }
-    };
-    // The voice agent's Studio tools change the use case on the server; follow along.
-    St.live.poll = setInterval(async () => {
-      if (!St.live || !St.doc) return;
-      try {
-        const fresh = await call('/api/studio/usecase?id=' + encodeURIComponent(St.doc.id));
-        if (fresh.updated_at !== St.live.seen) {
-          St.live.seen = fresh.updated_at;
-          if (fresh.title !== St.doc.title) loadList().then(renderSide).catch(() => {});
-          const draft = St.draft;
-          St.doc = fresh; St.draft = draft;
-          if (fresh.ui_view) St.oppView = fresh.ui_view;
-          render();
-          const canvas = root() && root().querySelector('.st-canvas');
-          if (canvas) { canvas.classList.remove('st-flash'); void canvas.offsetWidth; canvas.classList.add('st-flash'); }
-        }
-      } catch (_e) {}
-    }, 2500);
-    voice.d.transcript = entries => {
-      try { if (original) original(entries); } catch (_e) {}
-      const said = (entries || []).filter(e => e.role === 'user').map(e => e.text).join(' ').trim();
-      St.draft = (base ? base + ' ' : '') + said;
-      const ta = root() && root().querySelector('[data-st-send] textarea');
-      if (ta) ta.value = St.draft;
-    };
-    render();
-    try { await voice.start(sid); } catch (e) { toast(errMsg(e)); stopLive(); }
   }
-  async function stopLive(){
-    const voice = window.synPulseVoice;
-    const previous = St.live && St.live.previous;
-    if (St.live) clearInterval(St.live.poll);
-    if (voice && St.live) { voice.d.transcript = St.live.original; voice.d.tasks = St.live.originalTasks; try { voice.stop(); } catch (_e) {} }
-    St.live = null; render();
-    if (previous && typeof loadSession === 'function') {
-      try { await loadSession(previous); } catch (_e) {}
-      if (typeof switchPanel === 'function') await switchPanel('studio');
+  async function stopLive(restore = true){
+    ++interviewEpoch;
+    St.voiceStarting = false;
+    const voice = window.synPulseVoice, live = St.live;
+    St.live = null;
+    if (!live) return;
+    clearInterval(live.poll);
+    Object.assign(voice.d,live.original);
+    if (voice.sid === live.sid) voice.stop();
+    if (restore && live.previous && live.previous !== live.sid && S.session?.session_id === live.sid) {
+      try { await loadSession(live.previous); } catch (_) {}
     }
+    if (_currentPanel === 'studio') render();
   }
 
   function dictate(){
@@ -621,8 +736,8 @@
       if (!b) return;
       if (b.dataset.stHubGo) { St.tab = b.dataset.stHubGo; St.doc = null; render(); return; }
       if (b.hasAttribute('data-st-conv-toggle')) { St.convOpen = !St.convOpen; try { localStorage.setItem('sp-studio-conv', St.convOpen ? '1' : '0'); } catch (_e) {} render(); return; }
-      if (b.dataset.stTab) { St.tab = b.dataset.stTab; St.doc = null; if (St.tab === 'usecases') await loadList(); render(); return; }
-      if (b.dataset.stOppview) { St.oppView = b.dataset.stOppview; render(); if (St.doc) await save({ ui_view: St.oppView }, true); return; }
+      if (b.dataset.stTab) { if (St.live || St.voiceStarting) await stopLive(false); St.tab = b.dataset.stTab; St.doc = null; if (St.tab === 'usecases') await loadList(); render(); return; }
+      if (b.dataset.stOppview) { St.oppView = b.dataset.stOppview; render(); if (St.doc?.editable !== false) await save({ ui_view: St.oppView }, true); return; }
       if (b.dataset.stBacklog || b.hasAttribute('data-st-backlog-all')) {
         const sols = allSolutions(St.doc).filter(s => b.dataset.stBacklog ? s.id === b.dataset.stBacklog : !St.backlogged.has(St.doc.id + ':' + s.id));
         for (const s of sols) {
@@ -638,23 +753,27 @@
         return;
       }
       if (b.hasAttribute('data-st-new')) {
+        if (St.live || St.voiceStarting) await stopLive(false);
+        St.voiceError = false; St.oppView = 'tree'; St.draft = '';
         if (St.tab === 'home') { St.backTab = 'home'; St.tab = 'usecases'; }
         try { St.doc = await post('/api/studio/usecase', { team: St.presetTeam || '' }); St.presetTeam = ''; } catch (e) { toast(errMsg(e)); }
         render(); return;
       }
       if (b.dataset.stOpen) { await open(b.dataset.stOpen); return; }
-      if (b.hasAttribute('data-st-back')) { if (St.live) stopLive(); St.doc = null; if (St.backTab) { St.tab = St.backTab; St.backTab = ''; } if (window.SPWorkplace) window.SPWorkplace.invalidate(); await loadList(); render(); return; }
-      if (b.hasAttribute('data-st-delete')) { if (confirm(w('confirm_delete'))) { try { await post('/api/studio/delete', { id: St.doc.id }); } catch (e) { toast(errMsg(e)); } St.doc = null; await loadList(); render(); } return; }
-      if (b.dataset.stPhase) { await save({ phase: b.dataset.stPhase }, true); render(); return; }
+      if (b.hasAttribute('data-st-back')) { if (St.live || St.voiceStarting) await stopLive(); St.doc = null; if (St.backTab) { St.tab = St.backTab; St.backTab = ''; } if (window.SPWorkplace) window.SPWorkplace.invalidate(); await loadList(); render(); return; }
+      if (b.hasAttribute('data-st-delete')) { if (confirm(w('confirm_delete'))) { if (St.live || St.voiceStarting) await stopLive(); try { await post('/api/studio/delete', { id: St.doc.id }); } catch (e) { toast(errMsg(e)); return; } St.doc = null; await loadList(); render(); } return; }
+      if (b.dataset.stPhase) { if (St.doc.editable === false) St.doc.phase = b.dataset.stPhase; else await save({phase:b.dataset.stPhase},true); render(); return; }
       if (b.dataset.stGoto) {
         if (b.dataset.stGoto === 'build' && St.doc.phase === 'playbook') await save({ components: collectComponents() }, true);
         await save({ phase: b.dataset.stGoto }, true); render(); return;
       }
       if (b.dataset.stTopic) { const ta = r.querySelector('[data-st-send] textarea'); if (ta) { ta.value = (ta.value ? ta.value + '\n' : '') + b.dataset.stTopic + ': '; ta.focus(); St.draft = ta.value; } return; }
       if (b.dataset.stSelect) { await save({ selected: b.dataset.stSelect }, true); render(); return; }
-      if (b.hasAttribute('data-st-make-playbook')) { if (St.doc.phase !== 'playbook') await save({ phase: 'playbook' }, true); await step('playbook', St.draft); return; }
+      if (b.hasAttribute('data-st-make-playbook')) { await step('playbook', St.draft); return; }
       if (b.hasAttribute('data-st-save-playbook')) { await save({ components: collectComponents() }); render(); return; }
       if (b.hasAttribute('data-st-build')) { if (!St.building) await runBuild(); return; }
+      if (b.hasAttribute('data-st-answer')) { St.convOpen = true; render(); r.querySelector('[data-st-send] textarea')?.focus(); return; }
+      if (b.hasAttribute('data-st-voice-mic')) { const v=window.synPulseVoice; v.mic(v.muted); b.textContent=w(v.muted ? 'unmute_mic' : 'mute_mic'); return; }
       if (b.hasAttribute('data-st-mic')) { dictate(); return; }
       if (b.hasAttribute('data-st-live')) { await toggleLive(); return; }
       if (b.dataset.stOpenSession) { if (typeof switchPanel === 'function') await switchPanel('chat'); if (typeof loadSession === 'function') await loadSession(b.dataset.stOpenSession); return; }
@@ -676,7 +795,8 @@
 
   window.SPStudio = {
     openUseCase: async (id) => { St.backTab = St.tab === 'home' && _currentPanel === 'studio' ? 'home' : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
-    setTab: (tab) => { St.tab = tab; St.doc = null; render(); },
+    leave: () => { if (St.live || St.voiceStarting) void stopLive(false); },
+    setTab: (tab) => { if (St.live || St.voiceStarting) void stopLive(false); St.tab = tab; St.doc = null; render(); },
     load: async () => {
       bind(); loadScope();
       const home = St.tab === 'home' && !St.doc && window.SPWorkplace;
@@ -689,6 +809,6 @@
     },
     renderSide: async () => { if (St.list === null) await Promise.all([loadList(), loadCounts()]); renderSide(); },
     refreshCounts: async () => { await loadCounts(); renderSide(); },
-    newForTeam: async (team) => { St.presetTeam = team || ''; St.doc = null; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', { team: St.presetTeam }); St.presetTeam = ''; } catch (e) { toast(errMsg(e)); } render(); }
+    newForTeam: async (team) => { if (St.live || St.voiceStarting) await stopLive(false); St.voiceError = false; St.oppView = 'tree'; St.draft = ''; St.presetTeam = team || ''; St.doc = null; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', { team: St.presetTeam }); St.presetTeam = ''; } catch (e) { toast(errMsg(e)); } render(); }
   };
 })();
