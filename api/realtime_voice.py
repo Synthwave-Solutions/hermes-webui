@@ -151,8 +151,9 @@ def _studio_prompt(actor_email, session_id):
     if not doc:
         return ""
     from api.studio import selection
+    from api.studio_portfolio import interview_context
     _, chosen = selection(doc)
-    context = {"title": doc.get("title"), "phase": doc.get("phase") or "discover",
+    context = {"audience": interview_context(doc), "title": doc.get("title"), "phase": doc.get("phase") or "discover",
                "goals": [g.get("name") for g in (doc.get("goals") or [])[:5]],
                "selected": (chosen or {}).get("title"), "questions": doc.get("questions") or [],
                "process_questions": (doc.get("process") or {}).get("questions") or [],

@@ -102,7 +102,7 @@
   }
   function paintBacklog(){
     const items = L.items.filter(i => (!L.team || i.team === L.team) && (!L.status || i.status === L.status));
-    const viewSeg = window.SPRoadmap ? `<div class="om-seg bl-view" role="group" aria-label="${H(w('view'))}" data-tour="studio-backlog-view">${['list', 'plan'].map(v => `<button type="button" aria-pressed="${L.view === v}" data-bl-view="${v}">${H(w('view_' + v))}</button>`).join('')}</div>` : '';
+    const viewSeg = window.SPRoadmap ? `<div class="om-seg bl-view" role="group" aria-label="${H(w('view'))}" data-tour="studio-backlog-view">${['list', 'plan'].map(v => `<button type="button" aria-pressed="${L.view === v}" data-bl-view="${v}">${H(w('view_' + v))}</button>`).join('')}<button type="button" data-st-hub-go="roadmap">${H(SPPortfolio.t('roadmap'))}</button></div>` : '';
     clearTimeout(L.poll);
     if (L.view === 'plan' && window.SPRoadmap) {
       // The same ideas on a time axis: who does what in which weeks.
