@@ -44,23 +44,28 @@ def dutch_audio(handler, text):
     model = folder / "nl_NL-pim-medium.onnx"
     if len(text) > 1600:
         return bad(handler, "Watch speech accepts up to 1600 characters per part", 400)
-    if not (binary.is_file() and model.is_file()):
-        return bad(handler, "Local Dutch voice is unavailable", 503)
     if not _slots.acquire(blocking=False):
         return bad(handler, "Dutch voice is busy", 429)
     try:
-        with TemporaryDirectory(prefix="watch-voice-") as tmp:
-            wav = Path(tmp) / "answer.wav"
-            subprocess.run([str(binary), "-m", str(model), "-f", str(wav)],
-                           input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=55, check=True)
-            audio = wav.read_bytes()
+        from api import watch_speech
+        audio = watch_speech.read_aloud(handler, text)
+        provider = "openai" if audio else "local"
+        if not audio:
+            if not (binary.is_file() and model.is_file()):
+                return bad(handler, "Local Dutch voice is unavailable", 503)
+            with TemporaryDirectory(prefix="watch-voice-") as tmp:
+                wav = Path(tmp) / "answer.wav"
+                subprocess.run([str(binary), "-m", str(model), "-f", str(wav)],
+                               input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=55, check=True)
+                audio = wav.read_bytes()
     except (OSError, subprocess.SubprocessError):
         return bad(handler, "Dutch speech could not be generated", 503)
     finally:
         _slots.release()
     handler.send_response(200)
     handler.send_header("Content-Type", "audio/wav")
+    handler.send_header("X-SynthPulse-Speech", provider)
     handler.send_header("Cache-Control", "private, no-store")
     handler.send_header("Content-Length", str(len(audio)))
     handler.end_headers()

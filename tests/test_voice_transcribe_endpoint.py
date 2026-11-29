@@ -232,3 +232,17 @@ def test_watch_pcm_fragments_reach_local_recognizer_as_one_wav(monkeypatch):
     assert post('append', 1, bytes([2, 0])).status == 200
     assert post('finish', 2).payload()['transcript'] == 'test'
     assert post('finish', 2).status == 400
+
+
+def test_watch_file_uses_cloud_result_including_silence_or_local_fallback(monkeypatch):
+    from api import watch_speech
+    fake = types.SimpleNamespace(transcribe_audio=lambda p: {"success": True, "transcript": "lokaal"})
+    _install_fake_transcription_tools(monkeypatch, fake)
+    body, content_type = _multipart_body(fields={"surface": "watch"},
+        files={"file": ("audio.wav", b"RIFFfakeaudio", "audio/wav")})
+    for received, expected in (("cloud", "cloud"), ("", ""), (None, "lokaal")):
+        monkeypatch.setattr(watch_speech, "transcribe", lambda *args: received)
+        handler = _FakeHandler(body, content_type)
+        handle_transcribe(handler)
+        assert handler.status == 200
+        assert handler.payload()["transcript"] == expected

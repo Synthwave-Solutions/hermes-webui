@@ -62,15 +62,23 @@ def actor_for(handler):
     return str(identity.get("email") or identity.get("sub") or "").strip().lower()
 
 
-def voice_access(handler):
+def select_transcriber(handler, route):
+    from api.governance.resource_scope import access_for, model_allowed
+    from api.realtime_voice import LIVE_TRANSCRIBE, LEGACY_TRANSCRIBE
+    access = access_for(handler)
+    choices = (LEGACY_TRANSCRIBE,) if route.kind == "gateway" else (LIVE_TRANSCRIBE, LEGACY_TRANSCRIBE)
+    return next((m for m in choices if model_allowed(access, m, "openai")), None)
+
+
+def voice_access(handler, *, transcriber=None):
     from api.governance.enforce import _request_identity, evaluate_request
     from api.governance.resource_scope import access_for, model_allowed
-    from api.realtime_voice import MODEL, configured
+    from api.realtime_voice import MODEL, configured, realtime_route
     decision = evaluate_request(_request_identity(handler), "POST", "/api/voice/realtime/call")
     access = access_for(handler)
     return (configured() and (decision.allow or decision.mode == "report_only")
             and model_allowed(access, MODEL, "openai")
-            and model_allowed(access, "gpt-4o-mini-transcribe", "openai"))
+            and (model_allowed(access, transcriber, "openai") if transcriber else bool(select_transcriber(handler, realtime_route()))))
 
 
 class _PinnedLoopbackTLSAdapter(requests.adapters.HTTPAdapter):
@@ -118,6 +126,7 @@ class LoopbackBridge:
             self.tls_context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             self.tls_context.load_verify_locations(cafile=self.tls_cert)
         self.watch = False
+        self.transcriber = None
         self.actor, self.session_id = actor, session_id
         names = ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site",
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
@@ -169,7 +178,8 @@ class LoopbackBridge:
         return match["id"]
 
     def check(self):
-        if actor_for(self.identity_handler) != self.actor or not voice_access(self.identity_handler):
+        if (actor_for(self.identity_handler) != self.actor
+                or not voice_access(self.identity_handler, transcriber=self.transcriber)):
             raise PermissionError("Voice access expired or was revoked")
         # Actual GET reinstates fresh profile, group, project, owner and route checks.
         return self.request("GET", "/api/session?" + urlencode({
@@ -191,6 +201,8 @@ class LoopbackBridge:
             created = self.request("POST", "/api/session/new", body)
         sid = created["session"]["session_id"]
         self.check()  # Revocation during session creation must prevent execution.
+        from api.chat_connectors import inherit_disabled
+        inherit_disabled({"email": self.actor}, self.session_id, sid)
         prompt = request
         if mode == "subagents":
             prompt = ("The user requested delegated parallel work. Use the available delegate_task tool for "

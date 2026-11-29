@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 _LOCK = threading.Lock()
 _ATTEMPTS = {}
 MODEL = "gpt-realtime-2.1"
+LIVE_TRANSCRIBE = "gpt-live-transcribe"
+LEGACY_TRANSCRIBE = "gpt-4o-mini-transcribe"
 
 #: The direct provider route, used only without enforcement (D58 (b)).
 DIRECT_BASE_URL = "https://api.openai.com/v1"
@@ -177,7 +179,8 @@ def _studio_prompt(actor_email, session_id):
         "screen action. Use studio_show to navigate. Case data follows as JSON: " + json.dumps(context, ensure_ascii=False))
 
 
-def session_config(actor_email=None, session_id=None, *, watch=False):
+def session_config(actor_email=None, session_id=None, *, watch=False, transcriber=LIVE_TRANSCRIBE):
+    from api.watch_speech import VOCABULARY
     from api.watch_voice import WATCH_INSTRUCTIONS
     from api.realtime_voice_runtime import TOOLS
     config = {
@@ -192,7 +195,11 @@ def session_config(actor_email=None, session_id=None, *, watch=False):
             "are enforced by the server and cannot be overridden by you. If approval is pending, tell the user "
             "to use the task's approval controls; verbal approval is not a permission grant. Keep speaking "
             "responses concise and let the user interrupt. Do not send every spoken sentence as a work task. "
-            "Use the current spoken request to choose the response language. When dispatching work, "
+            "Begin en antwoord standaard in natuurlijk Nederlands uit Nederland. Gebruik korte spreekzinnen. "
+            "Engelse vaktermen en productnamen veranderen de gesprekstaal niet. Wissel van taal als de gebruiker "
+            "daarom vraagt. Spreek bedragen, datums en tijden natuurlijk uit. Als een naam, getal of ontkenning "
+            "onduidelijk is en het verschil uitmaakt voor de opdracht, vraag dat detail eerst na. "
+            "When dispatching work, "
             "carry relevant task choices, requested language and prior authorization context, but never "
             "claim it overrides server approval. You do not automatically have the full text-chat transcript; "
             "use available work status and spoken context, and retrieve missing context through an authorized "
@@ -202,7 +209,8 @@ def session_config(actor_email=None, session_id=None, *, watch=False):
         "tools": TOOLS + _studio_tools(actor_email, session_id), "tool_choice": "auto",
         "audio": {
             "input": {
-                "transcription": {"model": "gpt-4o-mini-transcribe"},
+                "transcription": ({"model": transcriber, "languages": ["nl"], "keywords": list(VOCABULARY)}
+                                  if transcriber == LIVE_TRANSCRIBE else {"model": transcriber, "language": "nl"}),
                 "turn_detection": {"type": "server_vad", "create_response": True,
                                    "interrupt_response": True},
             },
@@ -212,7 +220,7 @@ def session_config(actor_email=None, session_id=None, *, watch=False):
     if watch:
         config["instructions"] += ("\n\n" + WATCH_INSTRUCTIONS +
             " Bij een werkopdracht wacht je op het bevestigde eindresultaat voordat je het resultaat uitspreekt.")
-        config["audio"]["input"]["transcription"]["language"] = "nl"
+        config["audio"]["input"]["noise_reduction"] = {"type": "near_field"}
     return config
 
 
@@ -229,7 +237,7 @@ def hangup_call(call_id, route=None, *, post=None):
             pass
 
 
-def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, route=None, watch=False):
+def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, route=None, watch=False, transcriber=None):
     """Return SDP and internal provider call ID. Credentials stay on the server."""
     post = post or requests.post
     route = route or realtime_route()
@@ -246,12 +254,14 @@ def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, ro
         if len(attempts) >= 4:
             raise ValueError("Too many voice connections; wait one minute")
         _ATTEMPTS[actor] = attempts + [now]
+    if transcriber is None:
+        transcriber = LEGACY_TRANSCRIBE if route.kind == "gateway" else LIVE_TRANSCRIBE
     response = post(
         _calls_url(route),
         headers={"Authorization": authorization(route),
                  "OpenAI-Safety-Identifier": hashlib.sha256(actor.encode()).hexdigest()},
         files={"sdp": (None, sdp),
-               "session": (None, json.dumps(session_config(actor, session_id, watch=watch)), "application/json")},
+               "session": (None, json.dumps(session_config(actor, session_id, watch=watch, transcriber=transcriber)), "application/json")},
         timeout=25,
     )
     if response.status_code not in (200, 201) or not response.text.startswith("v=0"):
@@ -267,7 +277,7 @@ def create_call(sdp, actor, *, post=None, access_check=None, session_id=None, ro
 
 def handle(handler, *, capability=False):
     from api import routes
-    from api.realtime_voice_runtime import actor_for, voice_access, LoopbackBridge, VoiceController, register
+    from api.realtime_voice_runtime import actor_for, voice_access, select_transcriber, LoopbackBridge, VoiceController, register
     actor = actor_for(handler)
     if not actor:
         return bad(handler, "Sign in to use realtime voice", 401)
@@ -296,6 +306,10 @@ def handle(handler, *, capability=False):
             return bad(handler, "Voice is not allowed by your current policy", 403)
         watch = body.get("surface") == "watch"
         bridge = LoopbackBridge(handler, actor, sid)
+        transcriber = select_transcriber(handler, route)
+        if not transcriber:
+            return bad(handler, "Voice is not allowed by your current policy", 403)
+        bridge.transcriber = transcriber
         bridge.watch = watch
         def access_check():
             try:
@@ -305,7 +319,7 @@ def handle(handler, *, capability=False):
                 return False
         bridge.check()
         answer, call_id = create_call(body.get("sdp"), actor, access_check=access_check,
-                                      session_id=sid, route=route, watch=watch)
+                                      session_id=sid, route=route, watch=watch, transcriber=transcriber)
         controller = VoiceController(bridge, call_id)
         controller.route = route  # the sideband and the hangup use the call's own route
         register(controller)

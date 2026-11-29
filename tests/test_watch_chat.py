@@ -29,8 +29,10 @@ def test_realtime_watch_language_and_prompt_are_per_call(monkeypatch):
     monkeypatch.setattr(voice, "_studio_tools", lambda *a: [])
     ordinary = voice.session_config()
     watch = voice.session_config(watch=True)
-    assert watch["audio"]["input"]["transcription"]["language"] == "nl"
-    assert "language" not in ordinary["audio"]["input"]["transcription"]
+    for config in (watch, ordinary):
+        assert config["audio"]["input"]["transcription"]["languages"] == ["nl"]
+        assert "Nederlands uit Nederland" in config["instructions"]
+    assert watch["audio"]["input"]["noise_reduction"] == {"type": "near_field"}
     assert "zelfstandig" in watch["instructions"] and "zelfstandig" not in ordinary["instructions"]
     assert watch["tools"] == ordinary["tools"]
 

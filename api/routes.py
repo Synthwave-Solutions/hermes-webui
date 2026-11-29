@@ -12550,10 +12550,12 @@ def handle_get(handler, parsed) -> bool:
             if watch_page(parsed.path, parse_qs(parsed.query), handler.headers.get("User-Agent", "")):
                 watch = _INDEX_HTML_PATH.with_name("watch.html").read_text(encoding="utf-8")
                 from api.watch_center import reader_key
+                from api.watch_speech import opted_in
+                watch = watch.replace("__WATCH_CLOUD_VOICE__", "1" if opted_in(handler) else "0")
                 watch = watch.replace("__WATCH_READER__", reader_key(handler)).replace("__WATCH_BASE__", watch_base(parsed.path))
                 return t(handler, watch.replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token)),
                          content_type="text/html; charset=utf-8",
-                         extra_headers={"Vary": "User-Agent", "X-SynthPulse-Surface": "watch"})
+                         extra_headers={"Vary": "User-Agent, Cookie", "Cache-Control": "private, no-store", "X-SynthPulse-Surface": "watch"})
             html = _render_index_shell_base().replace(
                 "__CSRF_TOKEN_JSON__", json.dumps(csrf_token)
             )

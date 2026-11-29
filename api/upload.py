@@ -482,6 +482,11 @@ def handle_transcribe(handler):
                     wav.writeframes(file_bytes)
             else:
                 tmp.write(file_bytes)
+        if fields.get('surface') == 'watch' and action != 'preview':
+            from api import watch_speech
+            transcript = watch_speech.transcribe(handler, temp_path)
+            if transcript is not None:
+                return j(handler, {'ok': True, 'transcript': transcript, 'provider': 'openai'})
         try:
             from tools.transcription_tools import transcribe_audio
         except ImportError:

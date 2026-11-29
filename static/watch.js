@@ -89,6 +89,7 @@
     }
     return blob?res.blob():res.json();
   }
+  const cloudVoice = $('face').dataset.cloudVoice === '1';
   let ttsAbort;
   function stopAudio() {
     ttsAbort?.abort();ttsAbort=null;
@@ -99,7 +100,9 @@
   function speak(text) {
     stopAudio();const seq=audioSeq;
     const plain=text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/[*_`#]/g,'').trim();
-    const phrases=plain.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)|\S+/g)||[plain];
+    const phrases=typeof Intl.Segmenter==='function'
+      ? Array.from(new Intl.Segmenter('nl',{granularity:'sentence'}).segment(plain), part=>part.segment)
+      : (plain.match(/[\s\S]+?(?:[.!?](?=\s|$)|\n|$)/g)||[]);
     const chunks=[];
     for(const phrase of phrases){
       for(const part of phrase.trim().match(/[\s\S]{1,600}(?:\s+|$)|[\s\S]{1,600}/g)||[]){
@@ -122,12 +125,18 @@
         catch(e){if(e.status!==429 || tries>=2)throw e;await wait(2050);}
       }
     }
-    async function next(i,local=false) {
+    function onDevice(i,serverTried){
+      if(seq!==audioSeq)return;
+      utter=new SpeechSynthesisUtterance(chunks[i]);utter.lang='nl-NL';utter.voice=voice;
+      utter.onend=()=>next(i+1);
+      utter.onerror=()=>serverTried?failed():next(i,true);
+      window.speechSynthesis.speak(utter);
+    }
+    async function next(i,serverOnly=false) {
       if(seq!==audioSeq)return;
       if(!chunks[i]){stopAudio();return;}
-      if(voice && !local && window.SpeechSynthesisUtterance) {
-        utter=new SpeechSynthesisUtterance(chunks[i]);utter.lang='nl-NL';utter.voice=voice;
-        utter.onend=()=>next(i+1);utter.onerror=()=>next(i,true);window.speechSynthesis.speak(utter);return;
+      if(!cloudVoice && voice && !serverOnly && window.SpeechSynthesisUtterance) {
+        onDevice(i,false);return;
       }
       try {
         const data=await (buffered||synth(i));
@@ -139,7 +148,12 @@
         if(seq!==audioSeq)return;
         if(i===0)performance.mark('watch-answer-audible');
         if(i+1<chunks.length){buffered=synth(i+1);buffered.catch(()=>{});}
-      } catch {failed();}
+      } catch {
+        if(seq!==audioSeq)return;
+        buffered=null;
+        if(cloudVoice && voice && window.SpeechSynthesisUtterance)onDevice(i,true);
+        else failed();
+      }
     }
     function failed(){if(seq===audioSeq){stopAudio();$('feedback').textContent='Tik op Luister om de tekst af te spelen.';}}
     next(0);
@@ -503,7 +517,7 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden){closeFeed();cancelCapture();stopAudio();clearTimeout(timer);}else later(0);});
   addEventListener('pagehide',()=>{closeFeed();cancelCapture();stopAudio();clearTimeout(timer);});
   addEventListener('pageshow',()=>later(0));
-  api('transcribe/capability').then(data=>{serverStt=!!data.available;}).catch(()=>{});
+  api('transcribe/capability').then(data=>{serverStt=cloudVoice || !!data.available;}).catch(()=>{});
   $('bootHint').hidden=true;
   const initial=url.searchParams.get('view');
   if(window.requestIdleCallback)requestIdleCallback(warmLive,{timeout:1200});else setTimeout(warmLive,250);

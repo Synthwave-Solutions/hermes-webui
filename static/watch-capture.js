@@ -69,7 +69,7 @@
     }
     async function begin(){
       try{
-        stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false}});
+        stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
         if(aborted){release();return;}
         const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported?.(t));
         recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);

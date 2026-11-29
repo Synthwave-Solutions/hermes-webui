@@ -227,7 +227,7 @@ def test_governance_voice_and_transcriber_models_must_both_be_allowed(monkeypatc
     monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email": "alice"})
     monkeypatch.setattr(enforce, "evaluate_request", lambda *a: SimpleNamespace(allow=True, mode="enforce"))
     monkeypatch.setattr(resource_scope, "access_for", lambda h: object())
-    monkeypatch.setattr(resource_scope, "model_allowed", lambda access, model, provider: model != "gpt-4o-mini-transcribe")
+    monkeypatch.setattr(resource_scope, "model_allowed", lambda access, model, provider: "transcribe" not in model)
     assert not runtime.voice_access(SimpleNamespace())
 
 
