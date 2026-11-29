@@ -196,3 +196,20 @@
 @media(max-width:640px){.sp-update-count,.sp-org-updates select,.sp-feed-more{min-height:40px}}
 
 .sp-org-feed-picker{margin:0 16px 12px;max-width:calc(100% - 32px);flex-wrap:wrap}
+
+.sp-bot-bubble{position:fixed;z-index:10000;inset:auto max(12px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) auto;box-sizing:border-box;width:min(24rem,calc(100vw - 16px));display:grid;gap:10px;padding:14px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:20px 20px 6px 20px;box-shadow:0 12px 40px #0004;font:inherit;max-height:calc(100dvh - 16px)}
+.sp-bot-bubble[data-side]{right:auto;bottom:auto}
+.sp-bot-bubble::before{content:"";position:absolute;pointer-events:none;width:12px;height:12px;background:var(--surface);border:solid var(--border);transform:rotate(45deg);right:14px;bottom:-7px;border-width:0 1px 1px 0}
+.sp-bot-bubble[data-side]::before{left:calc(var(--tail) - 6px)}
+.sp-bot-bubble[data-side=below]::before{top:-7px;bottom:auto;border-width:1px 0 0 1px}
+.sp-bot-bubble>header,.sp-bot-bubble>footer,.sp-bot-bubble>nav{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.sp-bot-bubble time,.sp-bot-bubble small,.sp-bot-bubble nav{font-size:12px;color:var(--muted)}
+.sp-bot-bubble button{min-height:36px;cursor:pointer}
+.sp-bot-bubble button[data-close],.sp-bot-bubble nav button{display:grid;place-items:center;width:36px;background:transparent;border:0;border-radius:50%;color:var(--muted)}
+.sp-bot-bubble nav{justify-content:center;border-top:1px solid var(--border)}
+.sp-bot-bubble button:disabled{opacity:.35;cursor:default}
+.sp-bot-message{padding:12px 15px;border-radius:3px 16px 16px 16px;background:var(--accent-bg,var(--surface-subtle));overflow:auto;overscroll-behavior:contain;max-height:min(38dvh,18rem);overflow-wrap:anywhere;line-height:1.5}
+.sp-bot-message p{font-weight:600;margin:.2em 0}
+.sp-brief-points{font-size:14px;padding-inline-start:1.2em;margin:.6em 0 .2em}
+.sp-brief-points li+li{margin-top:.35em}
+@media(max-width:640px){.sp-bot-bubble button{min-height:44px}.sp-bot-bubble nav button,.sp-bot-bubble button[data-close]{width:44px}}

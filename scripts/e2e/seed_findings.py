@@ -30,7 +30,12 @@ def main():
         jobs[:] = [item for item in jobs if item.get("id") not in {job["id"], external["id"]}] + [job, external]
         store.write_text(json.dumps(data))
         sid, _ = ensure_job_chat(job, "default", job["owner_email"])
-        output = '# Cron Job: Supplier check\n\n**Job ID:** qa-org-task\n**Run Time:** now\n**Mode:** no_agent (script)\n\n---\n\n{"summary":"Two suppliers have confirmed stock.","records":2}'
+        output = '# Cron Job: Supplier check\n\n**Job ID:** qa-org-task\n**Run Time:** now\n**Mode:** no_agent (script)\n\n---\n\n'
+        summary = ("Two suppliers have confirmed stock.\n\n"
+                   "- Purchasing can reserve 20 units by Friday at the quoted price.\n"
+                   "- A draft reservation is ready for review.\n\n"
+                   "### Concept\nPlease hold 20 units at the quoted price until Friday.")
+        output += json.dumps({"summary":summary, "records":2}, separators=(",", ":"))
         text = build_update_text(job, body=output, run_ok=True, run_error=None)
         ok, error = deliver_update_to_session(sid, text, job, profile="default")
         assert ok, error

@@ -12,7 +12,7 @@
 (function(){
   'use strict';
   const NL = {
-    org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
+    bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
@@ -44,7 +44,7 @@
     hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
-    org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
+    bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
@@ -483,6 +483,23 @@
     return template.content;
   }
 
+  function findingBrief(body, rendered = findingDocument(body)) {
+    const headline = findingPreview(body), points = [];
+    // Keep the private draft behind "Read update". Its own lists are not action points.
+    for (const block of rendered.children) {
+      if (block.localName === 'hr' || /^(concept|draft)\b/i.test(block.textContent.trim()) && /^h[1-6]$/.test(block.localName)) break;
+      if (!['ol', 'ul'].includes(block.localName)) continue;
+      for (const item of block.children) {
+        const point = item.textContent.trim();
+        if (point && point !== headline) points.push(point);
+        if (points.length === 3) break;
+      }
+      break;
+    }
+    const bullets = points.length ? '<ul class="sp-brief-points">'+points.map(point => '<li>'+H(point)+'</li>').join('')+'</ul>' : '';
+    return '<p class="wp-finding-preview">'+H(headline)+'</p>'+bullets;
+  }
+
   function findingDate(row) {
     return new Intl.DateTimeFormat(lang(), {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}).format(row.at * 1000);
   }
@@ -506,9 +523,11 @@
   function chatReportHtml(report) {
     const section = document.createElement('div');
     section.className = 'wp-finding-body sp-chat-report-body';
-    section.append(findingDocument(report.body));
+    const rendered = findingDocument(report.body);
     const long = report.body.length > 320 || report.body.split('\n').length > 5;
-    const body = long ? `<p class="wp-finding-preview">${H(findingPreview(report.body))}</p><details><summary>${H(w('findings_read'))}</summary>${section.outerHTML}</details>` : section.outerHTML;
+    const brief = long ? findingBrief(report.body, rendered) : '';
+    section.append(rendered);
+    const body = long ? `${brief}<details><summary>${H(w('findings_read'))}</summary>${section.outerHTML}</details>` : section.outerHTML;
     return `<article class="wp-finding sp-chat-report"><header class="sp-report-heading">${report.intro ? '' : `<small>${H(reportLabel(report))}</small>`}<strong>${H(report.title)}</strong></header>${body}${reportDetails(report.details, report.intro)}</article>`;
   }
   function openReportDetails(inner, sid) {
@@ -792,6 +811,6 @@
     const setup = Wp.body?.querySelector('[data-wp-setup]');
     if (setup) setup.innerHTML = html;
   }
-  window.SPReportView = {card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
+  window.SPReportView = {author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
   window.SPWorkplace = { render, updateSetup, refreshRecent, title: () => w('title'), invalidate: () => { Wp.at = 0; ctxAt = 0; } };
 })();
