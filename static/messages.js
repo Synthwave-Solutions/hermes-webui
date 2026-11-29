@@ -7534,7 +7534,9 @@ function showApprovalCard(pending, pendingCount) {
   const sid = _rememberApprovalPending(pending, pendingCount);
   if (!_approvalPromptBelongsToActiveSession(sid)) return;
   if (pending && pending.approval_id && _isApprovalDismissed(sid, pending.approval_id)) return;
-  const keys = pending.pattern_keys || (pending.pattern_key ? [pending.pattern_key] : []);
+  // Internal keys of a governed change (governance_action:<id>) mean nothing to the reader.
+  const keys = (pending.pattern_keys || (pending.pattern_key ? [pending.pattern_key] : []))
+    .filter(k => !String(k || "").startsWith("governance_action:"));
   const desc = (pending.description || "") + (keys.length ? " [" + keys.join(", ") + "]" : "");
   const cmd = pending.command || "";
   const sig = JSON.stringify({desc, cmd, sid: pending._session_id || (S.session && S.session.session_id) || null, approval_id: pending.approval_id || null});

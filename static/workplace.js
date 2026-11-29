@@ -41,7 +41,7 @@
     hrs_closed: 'Maand afgesloten', hrs_cards: 'Strippenkaarten', hrs_card: '{l}: {r} van {p} uur over', hrs_card_until: 'geldig tot {d}', hrs_card_expired: 'verlopen op {d}', hrs_card_used: 'opgebruikt', hrs_card_voided: 'vervallen',
     hrs_as_of: 'Bijgewerkt tot', hrs_team: 'Team van Synthwave', hrs_week: 'uur per week', hrs_role: 'Rol', hrs_h: 'uur',
     hrs_off: 'De uren zijn in deze omgeving nog niet gekoppeld aan de Cloud.', hrs_down: 'De uren zijn nu niet op te halen. Probeer het later opnieuw.',
-    hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
+    hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_of: '{u} van {a} uur gebruikt', hrs_of_unknown: 'Maanduren {a} uur, verbruik nog niet bekend', hrs_more: 'Details per persoon en team', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
     visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
@@ -73,7 +73,7 @@
     hrs_closed: 'Month closed', hrs_cards: 'Hour cards', hrs_card: '{l}: {r} of {p} hours left', hrs_card_until: 'valid until {d}', hrs_card_expired: 'expired on {d}', hrs_card_used: 'used up', hrs_card_voided: 'withdrawn',
     hrs_as_of: 'Updated until', hrs_team: 'Synthwave team', hrs_week: 'hours per week', hrs_role: 'Role', hrs_h: 'hours',
     hrs_off: 'The hours are not linked to the Cloud in this environment yet.', hrs_down: 'The hours cannot be fetched right now. Try again later.',
-    hrs_none: 'No hours have been allocated for this month yet.', hrs_until: 'runs until', hrs_change: 'Package change planned'
+    hrs_none: 'No hours have been allocated for this month yet.', hrs_of: '{u} of {a} hours used', hrs_of_unknown: 'Monthly hours {a}, use not known yet', hrs_more: 'Details per person and team', hrs_until: 'runs until', hrs_change: 'Package change planned'
   };
   const lang = () => ((document.documentElement.lang || 'nl').toLowerCase().startsWith('en') ? 'en' : 'nl');
   const w = (k, v) => { let s = (lang() === 'en' ? EN : NL)[k] || NL[k] || k; if (v) for (const [a, b] of Object.entries(v)) s = s.replace('{' + a + '}', b); return s; };
@@ -249,23 +249,36 @@
     if (!d.available) return shell(`<p class="sp-hours-empty">${H(w('hrs_down'))}</p>`);
     const depts = (d.departments || []).filter(x => (x.roles || []).length || (x.team || []).length || (x.cards || []).length);
     if (!depts.length) return shell(`<p class="sp-hours-empty">${H(w('hrs_none'))}</p>`);
-    // Under a role: how the month is built up, what came from an hour card, and what nothing covers.
-    const notes = r => {
-      const out = [];
-      if (r.increment_minutes > 0) out.push(H(w('hrs_basis', { a: hm(r.base_minutes), b: hm(r.increment_minutes) })));
-      if (r.card_minutes_used > 0) out.push(H(w('hrs_from_card', { h: hm(r.card_minutes_used) })));
-      if (r.uncovered_minutes > 0) out.push(`<span data-sp-hours-uncovered>${H(w('hrs_uncovered', { h: hm(r.uncovered_minutes) }))}</span>`);
-      return out.length ? `<tr class="sp-hours-note"><td colspan="4">${out.join(' · ')}</td></tr>` : '';
-    };
     const cardLine = k => {
       const state = k.status === 'voided' ? w('hrs_card_voided') : k.status === 'used' ? w('hrs_card_used') : k.expires_at ? w(k.status === 'expired' ? 'hrs_card_expired' : 'hrs_card_until', { d: date(k.expires_at) }) : '';
       return `<span class="om-chip sp-hours-card ${k.status && k.status !== 'active' ? 'done' : ''}">${H(w('hrs_card', { l: roleName(k), r: hm(k.remaining_minutes), p: hm(k.purchased_minutes) }))}${state ? ' · ' + H(state) : ''}</span>`;
     };
+    // Under a role (in the details): how the month is built up and what came from an hour card.
+    // Remaining per role first, as a tile with a bar; the full table, the cards and the team fold open below.
+    const tile = r => {
+      const alloc = r.allocated_minutes, used = r.used_minutes, left = r.remaining_minutes;
+      const pct = alloc > 0 && used != null ? Math.min(100, Math.max(0, 100 * used / alloc)) : 0;
+      const over = left != null && left <= 0 && alloc != null;
+      const big = left == null ? `<span class="sp-hours-big om-muted">${H(w('hrs_unknown'))}</span>` : `<span class="sp-hours-big ${over ? 'sp-hours-over' : ''}">${H(hm(left))} <small>${H(w('hrs_h'))}</small></span>`;
+      const sub = alloc == null ? '' : used == null ? w('hrs_of_unknown', { a: hm(alloc) }) : w('hrs_of', { u: hm(used), a: hm(alloc) });
+      return `<div class="sp-hours-tile ${over ? 'over' : ''}" data-sp-hours-role="${H(r.role || r.resource || '')}"><span class="sp-hours-role">${H(roleName(r))}${r.closed ? ` <span class="om-badge sp-hours-closed">${H(w('hrs_closed'))}</span>` : ''}</span>
+        <span class="sp-hours-left-label">${H(w('hrs_left'))}</span>${big}
+        <span class="sp-hours-meter" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span>${sub ? `<span class="om-muted om-small">${H(sub)}</span>` : ''}
+        ${r.uncovered_minutes > 0 ? `<span class="sp-hours-warn" data-sp-hours-uncovered>${H(w('hrs_uncovered', { h: hm(r.uncovered_minutes) }))}</span>` : ''}</div>`;
+    };
+    const noteRow = r => {
+      const out = [];
+      if (r.increment_minutes > 0) out.push(H(w('hrs_basis', { a: hm(r.base_minutes), b: hm(r.increment_minutes) })));
+      if (r.card_minutes_used > 0) out.push(H(w('hrs_from_card', { h: hm(r.card_minutes_used) })));
+      return out.length ? `<tr class="sp-hours-note"><td colspan="4">${out.join(' · ')}</td></tr>` : '';
+    };
     return shell(depts.map(x => `<div class="sp-hours-dept">
         <div class="sp-hours-head"><strong>${H(x.name || '')}</strong>${x.tier_name || x.tier ? `<span class="om-badge">${H(w('hrs_package'))}: ${H(x.tier_name || x.tier)}</span>` : ''}${x.term_ends_at ? `<span class="om-muted om-small">${H(w('hrs_until'))} ${H(date(x.term_ends_at))}</span>` : ''}${x.planned_tier_change ? `<span class="om-badge warn">${H(w('hrs_change'))}</span>` : ''}</div>
-        ${(x.roles || []).length ? `<div class="om-table-wrap sp-hours-table"><table class="om-table"><thead><tr><th>${H(w('hrs_role'))}</th><th class="num">${H(w('hrs_allocated'))}</th><th class="num">${H(w('hrs_used'))}</th><th class="num">${H(w('hrs_left'))}</th></tr></thead><tbody>${x.roles.map(r => `<tr><td><strong>${H(roleName(r))}</strong>${r.closed ? ` <span class="om-badge sp-hours-closed">${H(w('hrs_closed'))}</span>` : ''}</td><td class="num">${cell(r.allocated_minutes)}</td><td class="num">${cell(r.used_minutes)}</td><td class="num">${cell(r.remaining_minutes)}</td></tr>${notes(r)}${(r.people || []).map(p => `<tr class="sp-hours-person"><td>${H(p.name)}</td><td></td><td class="num">${cell(p.used_minutes)}</td><td></td></tr>`).join('')}`).join('')}</tbody></table></div>` : ''}
+        ${(x.roles || []).length ? `<div class="sp-hours-tiles">${x.roles.map(tile).join('')}</div>` : ''}
         ${(x.cards || []).length ? `<div class="sp-hours-team sp-hours-cards"><span class="om-muted om-small">${H(w('hrs_cards'))}</span>${x.cards.map(cardLine).join('')}</div>` : ''}
-        ${(x.team || []).length ? `<div class="sp-hours-team"><span class="om-muted om-small">${H(w('hrs_team'))}</span>${x.team.map(t => `<span class="om-chip">${H(t.name)}${t.label || t.role ? ' · ' + H(Partners.short(t.role) || t.label) : ''}${t.hours_per_week != null ? ' · ' + H(Number(t.hours_per_week).toLocaleString(loc, { maximumFractionDigits: 1 })) + ' ' + H(w('hrs_week')) : ''}</span>`).join('')}</div>` : ''}</div>`).join(''));
+        ${(x.roles || []).length || (x.team || []).length ? `<details class="sp-hours-more"><summary>${H(w('hrs_more'))}</summary>
+        ${(x.roles || []).length ? `<div class="om-table-wrap sp-hours-table"><table class="om-table"><thead><tr><th>${H(w('hrs_role'))}</th><th class="num">${H(w('hrs_allocated'))}</th><th class="num">${H(w('hrs_used'))}</th><th class="num">${H(w('hrs_left'))}</th></tr></thead><tbody>${x.roles.map(r => `<tr><td><strong>${H(roleName(r))}</strong></td><td class="num">${cell(r.allocated_minutes)}</td><td class="num">${cell(r.used_minutes)}</td><td class="num">${cell(r.remaining_minutes)}</td></tr>${noteRow(r)}${(r.people || []).map(p => `<tr class="sp-hours-person"><td>${H(p.name)}</td><td></td><td class="num">${cell(p.used_minutes)}</td><td></td></tr>`).join('')}`).join('')}</tbody></table></div>` : ''}
+        ${(x.team || []).length ? `<div class="sp-hours-team"><span class="om-muted om-small">${H(w('hrs_team'))}</span>${x.team.map(t => `<span class="om-chip">${H(t.name)}${t.label || t.role ? ' · ' + H(Partners.short(t.role) || t.label) : ''}${t.hours_per_week != null ? ' · ' + H(Number(t.hours_per_week).toLocaleString(loc, { maximumFractionDigits: 1 })) + ' ' + H(w('hrs_week')) : ''}</span>`).join('')}</div>` : ''}</details>` : ''}</div>`).join(''));
   }
 
   // ── Workplace: the items ───────────────────────────────────────────────────

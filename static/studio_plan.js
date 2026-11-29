@@ -23,6 +23,8 @@
     import: 'Roadmap laden', import_h: 'Roadmap laden uit JSON', import_p: 'Plak het JSON-document van de roadmap of kies een bestand. Een bestaande roadmap wordt vervangen.',
     import_go: 'Laden', import_file: 'Kies bestand', import_bad: 'Dit is geen geldig JSON-document.', imported: 'Roadmap geladen', export: 'Download JSON', cancel: 'Annuleren',
     running: '{a} van {b} onderdelen draaien', built_n: '{n} gebouwd, nog niet gedraaid', planned_n: '{n} gepland',
+    sum_week: 'Week {a} van {b}:', sum_before: 'Start op {d}:', sum_after: 'Planning van {n} weken voorbij:', built_s: '{n} gebouwd', and: 'en',
+    measured_short: 'Gemeten besparing {h} uur per week',
     measured: 'Gemeten besparing per week', baseline: 'Volgens het ontwerp', hours: 'uur', version: 'Rapportversie', updated: 'bijgewerkt',
     wk: 'Week', today: 'Vandaag', steering: 'Stuurgroep', legend: 'Legenda', plan_of: 'Planning in {n} weken',
     k_fundament: 'Fundament', k_agent: 'Agent', k_werksessie: 'Werksessie', k_borging: 'Borging',
@@ -55,6 +57,8 @@
     import: 'Load roadmap', import_h: 'Load roadmap from JSON', import_p: 'Paste the JSON document of the roadmap or choose a file. An existing roadmap is replaced.',
     import_go: 'Load', import_file: 'Choose file', import_bad: 'This is not a valid JSON document.', imported: 'Roadmap loaded', export: 'Download JSON', cancel: 'Cancel',
     running: '{a} of {b} parts are running', built_n: '{n} built, not run yet', planned_n: '{n} planned',
+    sum_week: 'Week {a} of {b}:', sum_before: 'Starts on {d}:', sum_after: 'Planning of {n} weeks is over:', built_s: '{n} built', and: 'and',
+    measured_short: 'Measured saving {h} hours per week',
     measured: 'Measured saving per week', baseline: 'By design', hours: 'hours', version: 'Report version', updated: 'updated',
     wk: 'Week', today: 'Today', steering: 'Steering session', legend: 'Legend', plan_of: 'Planning in {n} weeks',
     k_fundament: 'Foundation', k_agent: 'Agent', k_werksessie: 'Team session', k_borging: 'Safeguarding',
@@ -118,13 +122,22 @@
   }
 
   // ── Top strip ──────────────────────────────────────────────────────────────
+  // One sentence that answers "how far are we", a bar with the same counts, and the quieter facts after it.
   function stripHtml(){
     const u = P.data.rollup, r = roadmap();
-    const tile = (label, value, unit, sub) => `<div class="rm-tile"><span class="rm-tile-label">${H(label)}</span><span class="rm-tile-value">${H(value)}${unit ? `<small>${H(unit)}</small>` : ''}</span>${sub ? `<span class="pl-tile-sub">${H(sub)}</span>` : ''}</div>`;
-    return `<div class="rm-tiles pl-strip" data-tour="studio-quickscan-strip">
-      ${tile(w('running', { a: String(u.rows_live), b: String(u.rows_total) }), String(u.rows_live), '/ ' + u.rows_total, w('built_n', { n: String(u.rows_built) }) + ' · ' + w('planned_n', { n: String(u.rows_planned) }))}
-      ${tile(w('measured'), num(u.measured_hours_week_saved), w('hours'), u.baseline_hours_week_saved ? w('baseline') + ': ' + num(u.baseline_hours_week_saved) + ' ' + w('hours') : '')}
-      ${tile(w('version'), r.report_version, '', r.updated_at ? w('updated') + ' ' + when(r.updated_at) : '')}</div>`;
+    const total = Math.max(0, u.rows_total || 0), live = u.rows_live || 0, built = u.rows_built || 0, planned = u.rows_planned || 0;
+    const first = day(r.start_date), today = day(P.data.today || new Date().toISOString());
+    const index = Math.floor((today - first) / DAY / 7);
+    const phase = index < 0 ? w('sum_before', { d: fmt(first, { day: 'numeric', month: 'long' }) })
+      : index >= r.weeks ? w('sum_after', { n: String(r.weeks) }) : w('sum_week', { a: String(index + 1), b: String(r.weeks) });
+    const sentence = `${phase} ${w('running', { a: String(live), b: String(total) })}, ${w('built_s', { n: String(built) })} ${w('and')} ${w('planned_n', { n: String(planned) })}.`;
+    const pct = n => total ? (100 * n / total).toFixed(2) + '%' : '0%';
+    const other = Math.max(0, total - live - built - planned);
+    const bar = `<div class="pl-progress" role="img" aria-label="${H(sentence)}"><span class="pl-pg s-live" style="width:${pct(live)}"></span><span class="pl-pg s-built" style="width:${pct(built)}"></span><span class="pl-pg s-in_progress" style="width:${pct(other)}"></span></div>`;
+    const facts = [w('measured_short', { h: num(u.measured_hours_week_saved) }) + (u.baseline_hours_week_saved ? ' (' + w('baseline').toLowerCase() + ' ' + num(u.baseline_hours_week_saved) + ' ' + w('hours') + ')' : ''),
+      w('version') + ' ' + r.report_version + (r.updated_at ? ', ' + w('updated') + ' ' + when(r.updated_at) : '')];
+    return `<div class="pl-strip pl-summary" data-tour="studio-quickscan-strip"><p class="pl-sentence">${H(sentence)}</p>${bar}
+      <p class="pl-facts">${facts.map(f => `<span>${H(f)}</span>`).join('')}</p></div>`;
   }
 
   // ── Gantt ──────────────────────────────────────────────────────────────────

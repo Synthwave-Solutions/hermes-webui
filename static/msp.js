@@ -147,33 +147,35 @@
  function renderLedger(root){
   const nl=lang()==='nl';if(ledger===undefined){loadLedger();return;}if(!ledger)return;
   const box=card(nl?'Betalingen en facturatie':'Payments and invoicing');box.id='mspLedger';
-  if(ledger.notice)box.append(el('p',ledger.notice,'msp-muted'));
   const day=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?'':new Intl.DateTimeFormat(nl?'nl-NL':'en-GB',{dateStyle:'medium'}).format(d);};
   const names={open:nl?'Openstaand':'Outstanding',paid:c().paid,credited:nl?'Gecrediteerd':'Credited',concept:nl?'Concept':'Draft'};
   const total=t=>t?.total_cents!=null?amount(t.total_cents)+(nl?' incl. btw':' incl. VAT'):t?.amount_ex_vat_cents!=null?amount(t.amount_ex_vat_cents)+(nl?' excl. btw':' ex VAT'):(nl?'Bedrag volgt':'Amount follows');
   const lines=(item,row)=>{if(!(row.lines||[]).length)return;const f=fold(nl?'Regels':'Lines');for(const l of row.lines)f.append(el('p',[l.description,l.department,l.quantity>1?l.quantity+' x':'',l.amount_ex_vat_cents==null?'':amount(l.amount_ex_vat_cents)+(nl?' excl. btw':' ex VAT')].filter(Boolean).join(' · ')));
    if(row.totals?.vat_cents!=null)f.append(el('p',(nl?'Btw: ':'VAT: ')+amount(row.totals.vat_cents)+(row.reverse_charge?(nl?' (btw verlegd)':' (reverse charge)'):''),'msp-muted'));item.append(f);};
+  // One calm list per kind, latest first: date, what, amount, status, and the PDF when there is one.
+  const newest=rows=>[...rows].sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+  const pill=(text,kind)=>el('span',text,'msp-pill msp-pill-'+kind);
+  const row=(r,title,sub,state,kind)=>{const item=el('article',undefined,'msp-order msp-ledger-row');
+   const when=el('div',day(r.date)||'','msp-ledger-date');const what=el('div',undefined,'msp-ledger-what');what.append(el('strong',title));if(sub)what.append(el('small',sub,'msp-muted'));
+   const money=el('div',total(r.totals),'msp-ledger-amount');const st=el('div',undefined,'msp-ledger-state');st.append(pill(state,kind));
+   item.append(when,what,money,st);return item;};
   box.append(el('h3',(nl?'Facturen':'Invoices')+' ('+ledger.invoices.length+')'));
-  if(!ledger.invoices.length)box.append(el('p',nl?'Nog geen facturen.':'No invoices yet.','msp-muted'));
-  for(const r of ledger.invoices){
-   const item=el('article',undefined,'msp-order');item.dataset.ledgerInvoice=r.id;
-   item.append(el('strong',r.number||r.description||r.id));if(r.number&&r.description)item.append(el('p',r.description,'msp-muted'));
-   item.append(el('p',total(r.totals)+' · '+(names[r.status]||status(r.status))));
-   const meta=[day(r.date),r.period?(nl?'periode ':'period ')+r.period:''].filter(Boolean).join(' · ');if(meta)item.append(el('small',meta,'msp-muted'));
-   lines(item,r);
-   if(r.pdf_available)item.append(button(nl?'Factuur (PDF)':'Invoice (PDF)',()=>run(async valid=>{const document=await api('/api/msp/invoice',{method:'POST',body:JSON.stringify({request_id:r.id})});if(valid())downloadInvoice(document);})));
-   box.append(item);
+  if(!ledger.invoices.length)box.append(el('p',nl?'Nog geen facturen. Ze verschijnen hier zodra ze verstuurd zijn.':'No invoices yet. They appear here once they are sent.','msp-muted'));
+  for(const r of newest(ledger.invoices)){
+   const sub=[r.number&&r.description?r.description:'',r.period?(nl?'periode ':'period ')+r.period:''].filter(Boolean).join(' · ');
+   const item=row(r,r.number||r.description||r.id,sub,names[r.status]||status(r.status),r.status==='paid'?'ok':r.status==='open'?'open':'muted');item.dataset.ledgerInvoice=r.id;
+   const act=el('div',undefined,'msp-ledger-act');
+   if(r.pdf_available)act.append(button('PDF',()=>run(async valid=>{const document=await api('/api/msp/invoice',{method:'POST',body:JSON.stringify({request_id:r.id})});if(valid())downloadInvoice(document);})));
+   item.append(act);lines(item,r);box.append(item);
   }
   box.append(el('h3',(nl?'Betalingen':'Payments')+' ('+ledger.payments.length+')'));
   if(!ledger.payments.length)box.append(el('p',nl?'Nog geen betalingen.':'No payments yet.','msp-muted'));
-  for(const r of ledger.payments){
-   const item=el('article',undefined,'msp-order');item.dataset.ledgerPayment=r.id;
-   item.append(el('strong',[r.description,r.department_name].filter(Boolean).join(' · ')||r.id));
-   item.append(el('p',total(r.totals)+' · '+c().paid+(r.under_review?(nl?' · in controle':' · under review'):'')));
+  for(const r of newest(ledger.payments)){
    const span=r.service_from&&r.service_until?(nl?'van ':'from ')+day(r.service_from)+(nl?' tot ':' until ')+day(r.service_until):'';
-   const meta=[day(r.date),span].filter(Boolean).join(' · ');if(meta)item.append(el('small',meta,'msp-muted'));
-   lines(item,r);box.append(item);
+   const item=row(r,[r.description,r.department_name].filter(Boolean).join(' · ')||r.id,span,c().paid+(r.under_review?(nl?', in controle':', under review'):''),r.under_review?'open':'ok');item.dataset.ledgerPayment=r.id;
+   item.append(el('div',undefined,'msp-ledger-act'));lines(item,r);box.append(item);
   }
+  if(ledger.notice)box.append(el('p',ledger.notice,'msp-muted msp-ledger-note'));
   root.append(box);
  }
  function renderBilling(root){

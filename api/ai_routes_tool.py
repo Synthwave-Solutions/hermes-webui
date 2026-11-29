@@ -256,7 +256,8 @@ def describe(a: dict) -> tuple[str, str]:
     if action == "place_in_route":
         detail = {"none": " (uit de route halen)", "primary": f" (als eerste, model {a.get('model')})",
                   "fallback": f" (als terugval, model {a.get('model')})"}[a["route"]]
-    return (f"AI-routes: verbinding {a['connection_id']} {what}", f"De verbinding {name} van deze omgeving {what}{detail}.")
+    shown = f"\"{a['connection_label']}\"" if a.get("connection_label") else a["connection_id"]
+    return (f"AI-routes: verbinding {shown} {what}", f"De verbinding {name} van deze omgeving {what}{detail}.")
 
 
 def request_approval(target: str, reason: str, operation_id: str) -> dict:
@@ -330,21 +331,30 @@ _BILLING_NL = {"prepaid_ledger": "AI-tegoed", "customer_own_key": "Eigen sleutel
                "subscription": "Abonnement", "mixed": "Gemengd"}
 
 
+def _place(position) -> str:
+    """Plain words for a place in the route: the first choice, then the fallbacks."""
+    try:
+        n = int(position)
+    except (TypeError, ValueError):
+        return str(position)
+    return "Eerste keus" if n <= 1 else ("Terugval" if n == 2 else f"Terugval {n - 1}")
+
+
 def overview_card(view: dict) -> str:
     """The overview as one compact table block that the chat draws itself (no model code)."""
-    rows = [[r["position"] or index, r["model"], r["provider_label"] or r["provider"],
+    rows = [[_place(r["position"] or index), r["model"], r["provider_label"] or r["provider"],
              _BILLING_NL.get(r["billing"] or "", "Onbekend"), "Ja" if r["available"] else "Nee"]
             for index, r in enumerate(view["active_route"], 1)]
     own = sum(1 for c in view["connections"] if c["editable"])
     waiting = len(view["connection_requests"])
-    parts = [("Via de modelrouter" if view["mode"] == "router" else "Rechtstreeks, nog niet via de modelrouter"),
+    parts = [("Loopt via de modelrouter" if view["mode"] == "router" else "Rechtstreeks, nog niet via de modelrouter"),
              f"{own} eigen verbinding" + ("" if own == 1 else "en")]
     if waiting:
         parts.append(f"{waiting} wacht op een sleutel")
     if view["stale"]:
         parts.append("overzicht ouder dan tien minuten")
     spec = {"title": "AI-routes van deze omgeving", "subtitle": ", ".join(parts), "lang": "nl",
-            "columns": ["Plek", "Model", "Aanbieder", "Afrekening", "Beschikbaar"], "rows": rows}
+            "columns": ["Volgorde", "Model", "Aanbieder", "Betaald via", "Beschikbaar"], "rows": rows}
     return "```table\n" + json.dumps(spec, ensure_ascii=False) + "\n```"
 
 

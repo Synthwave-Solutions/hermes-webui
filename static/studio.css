@@ -458,7 +458,11 @@ button.rm-bar{cursor:pointer}
 
 /* Quickscan roadmap (static/studio_plan.js): the Gantt reuses the .rm chart above. */
 .pl{--pl-planned:var(--muted);--pl-progress:var(--info,#0288A8);--pl-built:#1FA391;--pl-live:var(--success);--pl-parked:color-mix(in srgb,var(--muted) 55%,var(--surface))}
-.pl-strip{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.pl-summary{display:flex;flex-direction:column;gap:10px;padding:16px 18px;margin-bottom:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.pl-sentence{margin:0;font-size:16px;font-weight:600;line-height:1.45;color:var(--text)}
+.pl-progress{display:flex;height:8px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--muted) 18%,transparent)}
+.pl-pg{display:block;height:100%}.pl-pg.s-live{background:var(--success)}.pl-pg.s-built{background:color-mix(in srgb,var(--success) 45%,transparent)}.pl-pg.s-in_progress{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.pl-facts{margin:0;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:var(--muted)}
 .pl-tile-sub{font-size:12px;color:var(--muted)}
 .pl-actions{display:inline-flex;gap:8px;flex-wrap:wrap}
 .pl-bar.s-planned{--c:var(--pl-planned)}.pl-bar.s-in_progress{--c:var(--pl-progress)}.pl-bar.s-built{--c:var(--pl-built)}.pl-bar.s-live{--c:var(--pl-live)}.pl-bar.s-parked{--c:var(--pl-parked)}
@@ -616,3 +620,5 @@ button.rm-bar{cursor:pointer}
   .ucp-axis>div:has([data-ucp-span]){grid-template-columns:auto minmax(0,1fr) auto}
   .ucp-axis [data-ucp-span]{grid-column:1/-1}
 }
+.st-progress-sum{margin:0 0 12px;font-size:15px;font-weight:600;color:var(--text)}
+.st-progress+.sp-partners{margin-top:16px}

@@ -373,10 +373,12 @@ def main() -> int:
             page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
             mine = page.locator("#intgWhatsApp").inner_text()
             assert "WhatsApp koppelen" in mine and "Actief" in mine and "+31201234567" in mine and "Je hebt nog geen nummer gekoppeld." in mine, mine
+            assert page.locator('#intgWhatsApp .wa-step').count() == 3 and page.locator('[data-wa-step="1"][aria-current="step"]').count() == 1
             page.locator("#intgWhatsApp [data-wa-request]").click()
             page.wait_for_selector("#intgWhatsApp [data-wa-code-value]", timeout=10000)
             code_box = page.locator("[data-wa-code]").inner_text()
             assert "4827 1593" in code_box and "eigen WhatsApp" in code_box and "+31201234567" in code_box, code_box
+            assert page.locator('[data-wa-step="2"][aria-current="step"] [data-wa-code]').count() == 1 and page.locator('[data-wa-step="1"].wa-step-done').count() == 1
             assert page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('[data-wa-code-value]')).fontSize)") >= 34
             first = page.locator("[data-wa-left]").inner_text()
             assert re.fullmatch(r"Nog \d{1,2}:\d\d geldig", first), first
@@ -387,10 +389,16 @@ def main() -> int:
             page.wait_for_selector("#intgWhatsApp [data-wa-link]", timeout=15000)
             linked = page.locator("#intgWhatsApp .wa-links").inner_text()
             assert "+31•••••5678" in linked and "Ontkoppelen" in linked and page.locator("[data-wa-code]").count() == 0, linked
+            assert page.locator('[data-wa-step="3"].wa-step-done').count() == 1
             ok("WhatsApp koppelen: status, a large code with instruction and countdown, the masked number once the phone sent it")
 
             # 2. WhatsApp van de afdeling
             page.wait_for_selector('#intgWhatsAppAdmin [data-wa-row="wl_' + "c3" * 12 + '"]', timeout=15000)
+            # The status in one sentence; the technical facts, the pairing window and the refusals fold open.
+            assert "Alles werkt" in page.locator("#intgWhatsAppAdmin [data-wa-summary]").inner_text()
+            for fold in page.locator("#intgWhatsAppAdmin details > summary").all():
+                if not fold.evaluate("s => s.parentElement.open"):
+                    fold.click()
             admin = page.locator("#intgWhatsAppAdmin").inner_text()
             for part in ("WhatsApp van de afdeling", "Verbonden", "handhaven", "ingesteld", "Lisa", "+31•••••4410", "Recent geweigerd", "Onbekend nummer", "Groep of kanaal"):
                 assert part in admin, part

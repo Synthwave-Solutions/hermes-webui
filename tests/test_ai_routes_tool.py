@@ -169,9 +169,9 @@ def test_overview_for_an_organisation_admin_in_a_personal_session(env):
     # The compact card: one table block the chat draws itself.
     assert got["card"].startswith("```table\n") and got["card"].endswith("\n```")
     card = json.loads(got["card"].split("\n", 1)[1].rsplit("\n", 1)[0])
-    assert card["columns"] == ["Plek", "Model", "Aanbieder", "Afrekening", "Beschikbaar"]
-    assert card["rows"] == [[1, "regolo/model-a", "Regolo", "AI-tegoed", "Ja"], [2, "mistral/model-b", "Mistral", "Eigen sleutel", "Ja"]]
-    assert "Via de modelrouter" in card["subtitle"] and "1 eigen verbinding" in card["subtitle"]
+    assert card["columns"] == ["Volgorde", "Model", "Aanbieder", "Betaald via", "Beschikbaar"]
+    assert card["rows"] == [["Eerste keus", "regolo/model-a", "Regolo", "AI-tegoed", "Ja"], ["Terugval", "mistral/model-b", "Mistral", "Eigen sleutel", "Ja"]]
+    assert "Loopt via de modelrouter" in card["subtitle"] and "1 eigen verbinding" in card["subtitle"]
     text = json.dumps(got)
     assert "MUST-NOT-PASS" not in text and PROOF not in text and SECRET_HEX not in text
     for dash in (chr(0x2013), chr(0x2014)):

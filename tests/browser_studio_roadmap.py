@@ -284,7 +284,12 @@ def main() -> int:
 
             # 1. the assigned team and the hours of the month on the overview
             hub(page, "home")
-            page.wait_for_selector("#mainStudio .sp-hours .sp-hours-person", timeout=20000)
+            page.wait_for_selector("#mainStudio .sp-hours .sp-hours-person", state="attached", timeout=20000)
+            # Remaining per role comes first; the table per person sits in a fold.
+            tiles = page.locator("#mainStudio .sp-hours .sp-hours-tiles").first.inner_text()
+            assert "resterend" in tiles.lower() and tiles.index("Agentic Consultant") < tiles.index("8,9 uur") and "7,1 van 16 uur gebruikt" in tiles, tiles
+            for fold in page.locator("#mainStudio .sp-hours-more > summary").all():
+                fold.click()
             hours = page.locator("#mainStudio .sp-hours").inner_text()
             assert "Uren deze maand" in hours and "Bijgewerkt tot" in hours and "Nog niet bekend" in hours and "Maanduren" in hours, hours
             assert "Carla Jansen" in hours and "Noor de Wit" in hours and "Pakket twee" in hours and "Sales" in hours, hours
@@ -408,12 +413,12 @@ def main() -> int:
             page.evaluate("(id) => window.SPStudio.openUseCase(id)", uc)
             page.wait_for_selector("[data-st-consultant]", timeout=10000)
             options = page.locator("[data-st-consultant] option").all_inner_texts()
-            assert options == ["Nog niemand", "Carla Jansen (Agentic Consultant)", "Daan Visser (Agentic Developer)"], options
+            assert options == ["Nog niet toegewezen", "Carla Jansen (Agentic Consultant)", "Daan Visser (Agentic Developer)"], options
             page.locator("[data-st-consultant]").select_option(CONSULTANT)
             page.wait_for_function("() => document.querySelector('[data-st-consultant]') && document.querySelector('[data-st-consultant]').value.includes('@')", timeout=10000)
             hub(page, "usecases")
             page.wait_for_selector("#mainStudio .st-card .sp-partner", timeout=10000)
-            assert "Synthwave Agentic Consultant · Carla Jansen" in page.locator("#mainStudio .st-card").first.inner_text()
+            assert "Carla Jansen · Agentic Consultant" in page.locator("#mainStudio .st-card").first.inner_text()
             hub(page, "progress")
             page.wait_for_selector("#mainStudio .st-progress tbody tr", timeout=10000)
             assert "Carla Jansen" in page.locator("#mainStudio .st-progress tbody tr").first.inner_text()
