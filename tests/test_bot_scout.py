@@ -222,6 +222,8 @@ def test_built_in_prompt_when_the_bot_has_none(scout_env):
         assert word in job["prompt"]
     for word in ("python", "scout_ledger.py", "$HERMES_HOME"):
         assert word not in job["prompt"]
+    assert job["prompt"].endswith(bot_scout.EXECUTIVE_BRIEF)
+    assert "gebruiksklare inhoud" in job["prompt"] and "SMART" in job["prompt"]
     assert chr(0x2014) not in bot_scout.DEFAULT_PROMPT and chr(0x2013) not in bot_scout.DEFAULT_PROMPT
 
 
