@@ -90,6 +90,23 @@ class Handler(BaseHTTPRequestHandler):
             rules=str(review.get('administrator_rules',''))
             review_decision='approve' if 'QA_ALLOW_ONLY' in rules else 'deny' if 'QA_DENY_ONLY' in rules else 'manual'
             answer=json.dumps({'decision':review_decision,'reason':'Deterministic QA review for this synthetic access request.','confidence':.99})
+        elif data.get('model') == 'qa-studio':
+            if 'opportunity solution tree' in system_text:
+                result = {'title': 'Complete aanvragen', 'goals': [{'name': 'Minder navragen'}],
+                          'opportunities': [{'id': 'o1', 'goal': 'Minder navragen', 'title': 'Ontbrekende prijzen',
+                              'evidence': 'Prijzen ontbreken bij nieuwe aanvragen.', 'solutions': [{'id': 'o1s1',
+                              'title': 'Prijscheck bij ontvangst', 'test': 'Vergelijk vijf aanvragen.'}]}],
+                          'questions': ['Wie controleert de afwijkingen?']}
+            elif 'Deep Dive' in system_text:
+                result = {'as_is': [{'step': 'Controleer de prijs', 'actor': 'Verkoop', 'minutes': None}],
+                          'to_be': [{'step': 'Markeer het lege veld', 'actor': 'Agent', 'building_block': 'task'}],
+                          'exceptions': [{'when': 'Twee prijzen gevonden', 'owner': 'Verkoop', 'action': 'Controleer de offerte'}]}
+            else:
+                result = {'components': [{'type': 'human', 'name': 'Controle offerte', 'who': 'Verkoop'}],
+                          'automation_plan': {'outcome': 'Volledige aanvragen', 'stages': [{'name': 'Begrensde pilot',
+                              'action': 'Vergelijk vijf aanvragen', 'owner': 'Verkoop', 'ready_when': 'Vijf dossiers beoordeeld'}],
+                              'pilot_criteria': ['Elke afwijking gaat naar Verkoop'], 'dependencies': ['Leesrechten bevestigd']}}
+            answer = json.dumps(result)
         elif 'QA_BOT_HANDOFF_RECEIVER' in last:
             valid_profile = 'QA_BOT_RESEARCH' in system_text
             valid_history = any('QA_BOT_HANDOFF_START' in str(m.get('content', '')) for m in messages)

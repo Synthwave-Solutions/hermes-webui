@@ -426,3 +426,71 @@ test.describe('voice delegated continuation authority',()=>{
   await expect(page.locator('#realtimeVoiceTasks')).toContainText('done');await capture(page,'voice-continuation-denied',info);await end(page,callId);
  });
 });
+
+test.describe('Studio workshop', () => {
+ async function quickscan(page:any, denied=false) {
+  await syntheticAudio(page,denied);
+  await page.addInitScript(() => {
+   if (window === window.top) for (const user of ['local','admin@example.test'])
+    localStorage.setItem('synthpulse-help:'+user+':tour_offer:v1','shown');
+  });
+  await open(page);
+  await page.waitForFunction(()=>!!(window as any).__GOV_ME__?.email);
+  await page.evaluate(async()=>{
+   const w=window as any;
+   await w.switchPanel('studio');
+   w.SPStudio.setTab('usecases');
+  });
+  await page.locator('.st-workshop-entry [data-st-new]').click();
+  await expect(page.locator('.st-interview')).toBeVisible();
+ }
+ test('STUDIO WORKSHOP live interview generates an evidence tree, process and pilot',async({page},info)=>{
+  await quickscan(page);
+  const live=page.locator('[data-st-live]');
+  const call=page.waitForResponse(r=>r.url().endsWith('/api/voice/realtime/call')&&r.request().method()==='POST');
+  await live.click();
+  expect((await call).status()).toBe(200);
+  await expect(page.locator('[data-st-voice-mic]')).toBeEnabled();
+  const id=await page.evaluate(()=>(window as any).__qaVoiceTransport.callId);
+  const config=(await provider(page,id)).config;
+  expect(config.tools.map((t:any)=>t.name)).toContain('studio_capture');
+  expect(config.instructions).toContain('SYNTHWAVE AUTOMATION PLAN');
+  await expect.poll(async()=>(await provider(page,id)).client_events.some((e:any)=>e.type==='response.create')).toBe(true);
+  expect(await page.evaluate(()=>(window as any).__qaVoiceTransport.tracks[0].enabled)).toBe(true);
+  await events(page,id,[...spoken(1,'Prijzen ontbreken bij nieuwe aanvragen.','Wie controleert de afwijkingen?'),
+   {type:'response.done',response:{id:'capture',status:'completed',output:[{type:'function_call',name:'studio_capture',
+    call_id:'studio_discover',arguments:JSON.stringify({step:'discover',input:'Prijzen ontbreken bij nieuwe aanvragen.'})}]}}]);
+  await expect(page.locator('.st-tree')).toContainText('Prijscheck bij ontvangst',{timeout:30000});
+  await expect(page.locator('.st-tree')).toContainText('Prijzen ontbreken bij nieuwe aanvragen.');
+  await expect(page.locator('.st-interview-question')).toHaveText('Wie controleert de afwijkingen?');
+  await live.click();
+  await expect.poll(async()=>(await provider(page,id)).ended).toBe(true);
+  await page.locator('[data-st-select="o1s1"]').click();
+  await page.locator('[data-st-goto="design"]').click();
+  await page.locator('[data-st-answer]').click();
+  await page.locator('[data-st-send] textarea').fill('Verkoop controleert of de prijs op de offerte klopt.');
+  await page.locator('[data-st-send] button[type=submit]').click();
+  await expect(page.locator('.st-exceptions')).toContainText('Twee prijzen gevonden');
+  await page.locator('[data-st-make-playbook]').click();
+  await expect(page.locator('.st-pilot')).toContainText('Elke afwijking gaat naar Verkoop');
+  await expect(page.locator('.st-pilot')).toContainText('Vijf dossiers beoordeeld');
+  await expect(page.locator('[data-st-goto="build"]')).toBeVisible();
+  await page.locator('.st-pilot').screenshot({path:info.outputPath('studio-pilot.png')});
+  expect(await page.locator('.st-pilot').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ });
+ test('STUDIO WORKSHOP microphone refusal preserves a typed interview on mobile',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await quickscan(page,true);
+  await page.locator('[data-st-answer]').click();
+  const input=page.locator('[data-st-send] textarea');
+  await input.fill('Prijzen ontbreken bij nieuwe aanvragen.');
+  await page.locator('[data-st-live]').click();
+  await expect(page.locator('.st-interview-status')).toBeVisible();
+  await expect(input).toHaveValue('Prijzen ontbreken bij nieuwe aanvragen.');
+  await page.locator('[data-st-send] button[type=submit]').click();
+  await expect(page.locator('.st-tree')).toContainText('Prijscheck bij ontvangst');
+  const tree=page.locator('.st-tree');
+  await tree.screenshot({path:info.outputPath('studio-mobile-tree.png')});
+  expect(await tree.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ });
+});
