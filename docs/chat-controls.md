@@ -35,8 +35,11 @@ conversation model, select another provider or switch the API back on to continu
 The watch opens a Dutch, round-screen view automatically on wearable browsers and
 compact square touch screens. Add `?watch=1` to the WebUI or an existing conversation
 URL to open it explicitly. The dedicated /watch address loads the watch shell directly. **Meer → Volledige chat** opens the regular interface,
-including approvals. The view resumes the conversation in the URL or the last one
-opened in that browser. **Meer → Nieuwe chat** starts fresh on the next message.
+including approvals. Opening a conversation link resumes that chat. **Spreek**, **Typ**, and the double
+press on the Watch Home button start a new chat when the message is sent, even
+while earlier work continues. For a follow-up, open **Chats → Reageer** and use
+**Dicteer** to add speech to that reply. A new **Live** call has its own chat and
+keeps the conversation together until you hang up.
 
 Tap **Spreek**, speak, then tap **Klaar** to submit. Browser speech recognition can
 also submit at the end of an utterance. **Typ** supports the watch keyboard's

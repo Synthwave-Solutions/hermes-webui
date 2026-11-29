@@ -7,7 +7,7 @@
   const get = key => {try {return localStorage.getItem(key);} catch {return null;}};
   const save = (key,val) => {try {if(val)localStorage.setItem(key,val);else localStorage.removeItem(key);} catch {}};
   const shortcut=url.searchParams.get('shortcut');
-  let sid = routeSid || (shortcut && url.searchParams.has('fresh')?'':get('hermes-webui-session')) || '';
+  let sid = routeSid || '';
   let center, editingDecision=null, previousDraft='';
   let run = sid && get('watch-run:'+sid) || '', readyText = '';
   let view = 'home', busy = false, capture = null, captureSeq = 0, audioSeq = 0;
@@ -38,13 +38,13 @@
     $('workDecision').hidden=title!=='Actie nodig';
     $('taskPanel').hidden = !active; $('workFollow').hidden=!active;
     if(!active) renderTasks([]);
-    if(view==='home') setMic(run || busy ? 'Volg opdracht' : 'Spreek');
+    if(view==='home') setMic(busy ? 'Versturen…' : 'Spreek');
     $('doneMark').hidden=title!=='Klaar';
     $('state').textContent=title; $('note').textContent=note;
     const visibleAnswer=answer || (active && feedText) || '';
     $('answer').textContent=visibleAnswer; $('answer').hidden=!visibleAnswer;
     $('read').hidden=!answer; $('again').hidden=!!run || busy;
-    $('openChat').hidden=!sid; if(sid)$('openChat').href=title==='Actie nodig'?fullUrl():library.threadUrl(sid); $('newChat').disabled=busy || !!run;
+    $('openChat').hidden=!sid; if(sid)$('openChat').href=title==='Actie nodig'?fullUrl():library.threadUrl(sid); $('newChat').disabled=busy;
   }
   let lastTasks = '';
   function renderTasks(rows) {
@@ -178,14 +178,24 @@
     if(c){c.abort();}
     setMic('Spreek');editingVoice=false;
   }
-  function compose(message='') {
-    if(view!=='compose') composeFrom=view;
+  function newChat() {
+    generation++;
+    clearTimeout(timer);closeFeed();
+    // A previous run keeps its own watch-run entry so its chat can be reopened.
+    sid='';run='';readyText='';threadStreaming=false;
+    $('draft').value='';
+    history.replaceState(null,'',new URL('watch',document.baseURI));
+  }
+  function compose(message='',from=view) {
+    $('draftLabel').textContent=editingDecision?'Je antwoord':sid?'Je bericht':'Nieuwe chat';
+    if(view!=='compose' || from!==view)composeFrom=from;
     show('compose');$('dictationHint').textContent=message;
   }
   async function record(mode) {
-    if((busy || run) && !(editingDecision && mode==='draft')){show('work');return;}
     if(isRecording()){capture.finish();return;}
     const native=mode==='native', edit=native || mode==='draft';
+    if((busy || (run && mode==='draft')) && !(editingDecision && mode==='draft')){show('work');return;}
+    if(!edit && mode!=='liveFallback')newChat();
     const field=$('draft');
     const start=field.selectionStart,end=field.selectionEnd;
     stopAudio();
@@ -337,10 +347,10 @@
       else work('Verbinding herstellen','De agent werkt verder.');}}
     finally{polling=false;const soon=pollAgain;pollAgain=false;later(soon?0:undefined);}
   }
-  async function ensureSession() {
+  async function ensureSession(current=()=>true) {
     if(!sid){
       const data=await api('session/new',{body:{chat_mode:'super'}});
-      keepSession(data.session.session_id);
+      if(current())keepSession(data.session.session_id);
     }
   }
   async function submit(followChat) {
@@ -365,7 +375,7 @@
       busy=false;show('compose');$('feedback').textContent=e.status===409?'Deze chat is bezig. Open de volledige chat of probeer later opnieuw.':'Versturen is niet bevestigd. Controleer je chat voordat je opnieuw verstuurt.';
     }
   }
-  function idle(){show('home');setMic(run || busy ? 'Volg opdracht' : 'Spreek');}
+  function idle(){show('home');setMic(busy ? 'Versturen…' : 'Spreek');}
   const liveAudio=$('liveAudio');
   let liveEpoch=0, openingMic=false, liveConnected=false, liveTimeout;
   let liveVoice = null, liveModule = null;
@@ -446,12 +456,13 @@
     liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
   }
   async function localFallback(){
-    endLive();await record();
+    endLive();await record('liveFallback');
     if(view==='home')$('feedback').textContent='Live niet beschikbaar. Spreek je opdracht in.';
   }
   $('liveStart').onclick=async()=>{
-    if(busy||run){show('work');return;}
+    if(busy){show('work');return;}
     if(isRecording())return;
+    selectedApp=null;newChat();
     const epoch=++liveEpoch;stopAudio();liveConnected=false;$('live').dataset.state='connecting';show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
     try{
       const [capability]=await Promise.all([liveCapability(),loadLiveVoice()]);
@@ -460,7 +471,7 @@
         await localFallback();
         return;
       }
-      await ensureSession();if(epoch!==liveEpoch)return;
+      await ensureSession(()=>epoch===liveEpoch);if(epoch!==liveEpoch)return;
       openingMic=true;liveTimeout=setTimeout(()=>endLive('Verbinding te traag. Tik op Spreek.'),30000);
       await liveVoice.start(sid);
     }catch{if(epoch===liveEpoch)await localFallback();}
@@ -469,9 +480,19 @@
   $('liveEnd').onclick=()=>endLive();
   addEventListener('pagehide',()=>{if(view==='live')endLive();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='live')endLive();});
+  const replyDraftKey=()=>'watch-reply:'+ $('face').dataset.reader+':'+sid;
+  function reply(){
+    if(run || busy)return;
+    selectedApp=null;
+    try{
+      const pending=sessionStorage.getItem(replyDraftKey());
+      if(pending!==null){$('draft').value=pending;sessionStorage.removeItem(replyDraftKey());}
+    }catch{}
+    compose();
+  }
   const library=bindWatchLibrary({api,show,currentView:()=>view,sid:()=>sid,home:idle,
     seen:(id,n)=>center?.seen(id,n), live:id=>center?.live(id), finding:f=>center?.finding(f),
-    hasRun:()=>!!run, reply:()=>{selectedApp=null;if(!run && !busy)compose();}});
+    hasRun:()=>!!run, reply});
   center=bindWatchCenter({api,show,view:()=>view,sid:()=>sid,run:()=>run,library,
     composeDecision:q=>{previousDraft=$('draft').value;editingDecision=q;$('draft').value='';compose();},
     composePin:prompt=>{if(run || busy){show('work');work('Aan het werk','Deze chat heeft een lopende opdracht.');return;}
@@ -480,13 +501,16 @@
   $('workHome').onclick=idle;
   $('threadWork').onclick=()=>{show('work');if(run)later(0);};
   $('dictate').onclick=()=>record('draft');
-  $('mic').onclick=record;$('again').onclick=record;$('type').onclick=()=>{if(busy || run)show('work');else compose();};$('send').onclick=()=>submit(true);
+  $('mic').onclick=$('again').onclick=()=>{if(!isRecording())selectedApp=null;record();};
+  function newMessage(){if(busy){show('work');return;}newChat();compose();}
+  $('type').onclick=()=>{selectedApp=null;newMessage();};
+  $('send').onclick=()=>submit(true);
   $('read').onclick=()=>{if(audio||utter||$('read').textContent==='Stop audio')stopAudio();else speak(readyText);};
-  function settings(){selectedApp=null;stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy || !!run;}
+  function settings(){selectedApp=null;stopAudio();show('settings');$('full').href=fullUrl();$('newChat').disabled=busy;}
   $('appsBack').onclick=settings;
   $('appBack').onclick=()=>{selectedApp=null;show('apps');};
   $('appSpeak').onclick=record;
-  $('appType').onclick=()=>compose();
+  $('appType').onclick=newMessage;
 
   $('showApps').onclick=async()=>{
     show('apps');const list=$('appList');list.textContent='Apps ophalen…';
@@ -501,7 +525,7 @@
         button.onclick=()=>{
           selectedApp={name};show('appActions');
           $('appName').textContent=name;$('appOpen').href=u.href;
-          $('appSpeak').disabled=$('appType').disabled=!!run||busy;
+          $('appSpeak').disabled=$('appType').disabled=busy;
         };
         list.append(button);
       }
@@ -517,7 +541,7 @@
       if(composeFrom==='thread'){library.thread();return;}
     }
     if(run || readyText || busy){show('work');if(run)later(0);}else if(selectedApp)show('appActions');else idle();};
-  $('newChat').onclick=()=>{if(busy||run)return;generation++;sid='';readyText='';$('draft').value='';save('hermes-webui-session','');const u=new URL('./',document.baseURI);u.searchParams.set('watch','1');history.replaceState(null,'',u);idle();};
+  $('newChat').onclick=()=>{if(!busy){selectedApp=null;newChat();idle();}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){closeFeed();cancelCapture();stopAudio();clearTimeout(timer);}else later(0);});
   addEventListener('pagehide',()=>{closeFeed();cancelCapture();stopAudio();clearTimeout(timer);});
   addEventListener('pageshow',()=>later(0));
@@ -529,17 +553,22 @@
     if(typeof event.detail!=='string'||event.detail.length>2000000)return;
     const data=JSON.parse(event.detail);
     if(data.action==='start'){
-      if(document.hidden || capture || run || busy || editingDecision || view==='live'){
+      if(document.hidden || capture || busy || editingDecision || view==='live'){
         document.dispatchEvent(new Event('sp-watch-native-cancel'));return;
       }
-      if(view!=='compose')compose();
+      // The hardware shortcut starts a separate message. Additional dictation into an
+      // as-yet-unsent new message stays in that draft until the user presses Send.
+      if(view!=='compose' || sid){
+        if(view==='compose' && sid && $('draft').value){
+          try{sessionStorage.setItem(replyDraftKey(),$('draft').value);}catch{}
+        }
+        selectedApp=null;newChat();compose('','home');
+      }
       record('native');
     }else if(data.action==='chunk')capture?.chunk?.(data.audio);
     else if(data.action==='end')capture?.ended?.();
     else if(data.action==='cancel' && capture?.chunk)cancelCapture();
   });
-  document.documentElement.dataset.watchNative='1';
-  document.dispatchEvent(new Event('sp-watch-ready'));
   window.watchMainReady=true;
   if(window.WatchCapture?.hasEarly())record();
   else if(shortcut) center.launchPin(shortcut);
@@ -548,6 +577,8 @@
   else if(initial==='inbox') library.inbox();
   else if(routeSid && (initial==='chat' || !run && !get('watch-result:'+sid))) library.thread();
   else if(run){show('work');work('Status ophalen');}
+  document.documentElement.dataset.watchNative='1';
+  document.dispatchEvent(new Event('sp-watch-ready'));
   if(view==='home')center.refresh();
   if(run) later(0);
   else if(sid && view==='home'){

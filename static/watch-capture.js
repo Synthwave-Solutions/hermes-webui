@@ -103,8 +103,6 @@
   let early;
   document.addEventListener('click',e=>{
     if(window.watchMainReady || !e.target.closest('#mic') || !available())return;
-    let sid;
-    try{sid=localStorage.getItem('hermes-webui-session');if(sid&&localStorage.getItem('watch-run:'+sid))return;}catch{}
     e.preventDefault();e.stopImmediatePropagation();
     if(early){early.capture.finish();return;}
     const mic=document.getElementById('mic'),label=document.getElementById('micLabel');

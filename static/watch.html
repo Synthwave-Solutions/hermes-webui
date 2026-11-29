@@ -10,11 +10,11 @@
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
 <link rel="stylesheet" href="static/voice-wave.css?v=1">
 <link rel="stylesheet" href="static/watch.css?v=7">
-<script src="static/watch-capture.js?v=2"></script>
+<script src="static/watch-capture.js?v=3"></script>
 <script defer src="static/job-reports.js?v=1"></script>
 <script defer src="static/watch-library.js?v=8"></script>
 <script defer src="static/watch-center.js?v=4"></script>
-<script defer src="static/watch.js?v=11"></script>
+<script defer src="static/watch.js?v=12"></script>
 </head>
 <body>
 <main id="face" data-cloud-voice="__WATCH_CLOUD_VOICE__" data-view="home" data-reader="__WATCH_READER__">
@@ -48,7 +48,7 @@
     <audio id="liveAudio" autoplay playsinline></audio>
   </section>
   <section id="compose" hidden>
-    <div class="compose-heading"><button class="back" aria-label="Terug">‹</button><label for="draft">Je bericht</label></div>
+    <div class="compose-heading"><button class="back" aria-label="Terug">‹</button><label id="draftLabel" for="draft">Je bericht</label></div>
     <textarea id="draft" lang="nl" rows="2" placeholder="Typ of dicteer…" maxlength="20000"></textarea>
     <div class="compose-controls">
       <button id="dictate" data-phase="idle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg><span>Dicteer</span></button>
