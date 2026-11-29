@@ -170,7 +170,7 @@
   function match(c, it, lens){
     if (lens === 'mine') return !!it.owner && norm(it.owner) === c.email;
     if (lens === 'team') return !!it.team && c.myTeams.has(it.team);
-    if (lens === 'dept') return !!it.team && c.myDepts.has(deptKey(c, it.team));
+    if (lens === 'dept') return c.myDepts.has(it.department || (it.team && deptKey(c,it.team)));
     return true;
   }
   function getLens(c, surface, fallback){

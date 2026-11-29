@@ -316,3 +316,24 @@ def test_roadmap_selected_score_and_concurrent_schedule(env):
     with pytest.raises(ValueError):
         studio.update(view, {"id": case["id"], "revision": case["updated_at"], "roadmap_settings": {"workstream": "Oud"}})
     assert studio._load(case["id"])["updated_at"] == changed["updated_at"]
+
+
+def test_matrix_roadmap_all_options_and_reusable_independent_case(env):
+    from api import studio_portfolio as portfolio
+    owner = _view(OWNER, env)
+    src = studio.update(owner, {"title": "Quickscan", "scan_scope": "team", "team": "finance/debiteuren",
+        "goals": [{"name": "Minder correcties"}], "opportunities": [{"id": "o1", "title": "Handwerk",
+        "goal": "Minder correcties", "solutions": [{"id": "o1s1", "title": "Check", "impact": 5, "effort": 1},
+        {"id": "o1s2", "title": "Concept", "impact": 3, "effort": 3}]}], "selected": "o1s1"})
+    rows = portfolio.items_for(owner, matrix=True)
+    assert len(rows) == 2 and all(r["plan"] for r in rows)
+    alternate = next(r for r in rows if r.get("alternative"))
+    assert alternate["outcome"] == "Minder correcties"
+    body = {"from_matrix": src["id"], "solution_id": "o1s2", "revision": src["updated_at"]}
+    with pytest.raises((KeyError, PermissionError)):
+        studio.fork_matrix(_view(OTHER, env), body)
+    fork = studio.fork_matrix(owner, body)
+    assert studio.fork_matrix(owner, body)["id"] == fork["id"]
+    assert fork["id"] != src["id"] and fork["selected"] == "o1s2" and fork["team"] == src["team"]
+    assert studio._load(src["id"])["selected"] == "o1s1"
+    assert {r["id"] for r in portfolio.items_for(owner, matrix=True)} == {src["id"], fork["id"]}
