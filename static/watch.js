@@ -360,8 +360,10 @@
       liveModule = new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.src = new URL('static/realtime_voice.js?v=3', document.baseURI).href;
-        script.onload = resolve;
-        script.onerror = () => { script.remove(); reject(new Error('Live spraak laden mislukt')); };
+        const failed=()=>{clearTimeout(deadline);script.onload=script.onerror=null;script.remove();reject(new Error('Live spraak laden mislukt'));};
+        const deadline=setTimeout(failed,8000);
+        script.onload=()=>{clearTimeout(deadline);resolve();};
+        script.onerror=failed;
         document.head.append(script);
       }).then(() => { liveVoice = new window.SynPulseVoice(liveOptions); })
         .catch(() => { liveModule = null; });
@@ -372,9 +374,10 @@
   function liveCapability(){
     if(!liveCheck || Date.now()>=liveValidUntil){
       liveValidUntil=Infinity;
-      liveCheck=api('voice/realtime/capability').then(value=>{
+      const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),4500);
+      liveCheck=api('voice/realtime/capability',{signal:controller.signal}).then(value=>{
         liveValidUntil=Date.now()+(value.available?60000:12000);return value;
-      }).catch(error=>{liveCheck=null;liveValidUntil=0;throw error;});
+      }).catch(error=>{liveCheck=null;liveValidUntil=0;throw error;}).finally(()=>clearTimeout(timeout));
     }
     return liveCheck;
   }
