@@ -458,7 +458,7 @@ Geef de pilot 1 tot 3 controleerbare acceptatiecriteria. Neem de uitzonderingsro
 Houd de planning indicatief. Onbevestigde toegang, uren, budgetten, datums of besparingen zijn geen feiten.
 Zet dit in het JSON-object naast components als "automation_plan": {"outcome": "...", "stages": [{"name": "...",
 "action": "...", "owner": "...", "ready_when": "..."}], "dependencies": ["..."], "pilot_criteria": ["..."]}.
-Maximaal 7 componenten, alleen wat nodig is. Antwoord uitsluitend met het JSON-object met automation_plan en components."""
+Geef drie korte fasen en alleen de benodigde componenten (maximaal 7). Houd iedere instructie of skill onder 120 woorden. Antwoord uitsluitend met het JSON-object met automation_plan en components."""
 
 
 def _ask_json(system: str, user: str) -> dict:
@@ -469,7 +469,7 @@ def _ask_json(system: str, user: str) -> dict:
 
     url = os.environ.get("OMNIROUTE_URL", "http://127.0.0.1:20128/v1/chat/completions")
     model = os.environ.get("SP_STUDIO_MODEL", "synthwave-auto")
-    body = json.dumps({"model": model, "temperature": 0.2, "max_tokens": 3000, "stream": False,
+    body = json.dumps({"model": model, "temperature": 0.2, "max_tokens": 4800 if system == PLAYBOOK else 3000, "stream": False,
                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
     headers = {"Content-Type": "application/json"}
     key = _omniroute_key()
