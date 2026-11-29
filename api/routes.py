@@ -14291,6 +14291,11 @@ def handle_get(handler, parsed) -> bool:
         from api import cron_notifications
         return cron_notifications.handle_notifications_get(handler, parsed)
 
+    # Task scripts and the files they call: cron admins only (api/cron_scripts.py).
+    if parsed.path in ("/api/crons/script", "/api/crons/script/file"):
+        from api import cron_scripts
+        return cron_scripts.handle_get(handler, parsed, j)
+
     # The /api/crons/* GET detail routes below all serve the ACTIVE profile's
     # cron store, so one shared scope check on the active profile stops
     # direct-URL retrieval of jobs outside the caller's governance scope
@@ -16363,6 +16368,11 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/me/watch-push":
         from api import watch_push
         return watch_push.handle(handler, body)
+
+    # Task scripts: save, AI revision, syntax check (cron admins, api/cron_scripts.py).
+    if parsed.path in ("/api/crons/script/save", "/api/crons/script/ai", "/api/crons/script/check"):
+        from api import cron_scripts
+        return cron_scripts.handle_post(handler, parsed, body, j)
 
     # Set or clear the viewer's own mute for one job (plan 3.1).
     if parsed.path == "/api/crons/notifications":
