@@ -174,7 +174,7 @@
 
   async function loadList(){
     try {
-      const d = await call('/api/studio/usecases'); St.list = d.usecases || []; St.teams = d.teams || [];
+      const d = await call('/api/studio/usecases'); St.list = d.usecases || []; St.teams = d.teams || []; St.audiences = d.audiences || {};
       St.partners = d.partners || [];
       if (window.SPPartners) window.SPPartners.set(St.partners);
     }
@@ -218,18 +218,44 @@
   async function step(name, input){
     if (St.busy) return;
     const id = St.doc.id;
+    let saved = false;
     St.busy = name; render();
     try {
       // The model can retry once for malformed JSON. Keep the same request in flight.
       const result = await call('/api/studio/step', {method:'POST', retries:0, timeoutMs:390000,
-        body:JSON.stringify({id,step:name,input:input || ''})});
+        body:JSON.stringify({id,step:name,input:input || '',revision:St.doc.updated_at})});
       if (St.doc?.id !== id) return;
-      St.doc = result; St.oppView = result.ui_view || 'tree';
+      saved = true; St.doc = result; St.oppView = result.ui_view || 'tree';
       if (St.draft.trim() === (input || '').trim()) St.draft = '';
     }
     catch (e) { toast(errMsg(e)); }
     finally { St.busy = false; render(); }
     await loadList(); renderSide();
+    return saved;
+  }
+
+  async function prepare(id, solutionId, revision){
+    if (St.busy || St.preparing) return;
+    St.preparing = true;
+    try {
+      await window.SPStudio.openUseCase(id);
+      const doc = St.doc;
+      if (doc?.id !== id || doc.editable === false || _currentPanel !== 'studio') return;
+      if (revision != null && revision !== doc.updated_at) throw Error(SPPortfolio.t('scopeChanged'));
+      const active = () => St.doc?.id === id && _currentPanel === 'studio';
+      const match = allSolutions(doc).find(s => s.id === solutionId);
+      if (!match || (doc.selected && doc.selected !== match.id && doc.selected !== match.opp.id)) throw Error(SPPortfolio.t('scopeChanged'));
+      if (doc.selected && doc.playbook?.components?.length && (!doc.plan_solution || doc.plan_solution === match.id)) { await save({phase:'playbook'},true); if(active())render(); return; }
+      if (!doc.selected) {
+        const selected = await post('/api/studio/usecase',{id,selected:match.id,revision:doc.updated_at});
+        if (!active()) return;
+        St.doc = selected;
+      }
+      const needsDesign = !doc.selected || !St.doc.process?.to_be?.length || (St.doc.process_solution && St.doc.process_solution !== match.id);
+      if (needsDesign && !await step('design','')) return;
+      if (active() && St.doc.process?.to_be?.length) await step('playbook','');
+    } catch(e) { toast(errMsg(e)); }
+    finally { St.preparing = false; }
   }
 
   // ── Landing ────────────────────────────────────────────────────────────────
@@ -301,6 +327,11 @@
       if (body) window.SPIntake.render(body, St.tab === 'me' ? 'me' : 'org');
       return;
     }
+    if (St.tab === 'roadmap') {
+      const body = head('', SPPortfolio.t('roadmap'));
+      if (body) void SPPortfolio.render(body);
+      return;
+    }
     if (St.tab === 'prompts' && window.SPPrompts) {
       const body = head('', w('nav_prompts'));
       if (body) window.SPPrompts.render(body, 'prompts');
@@ -332,7 +363,7 @@
       ? groups.map(g => `<div class="st-group"><div class="st-group-label">${g.department && g.department !== g.name ? `<span>${H(g.department)}</span>` : ''}<strong>${H(g.name)}</strong><span class="om-side-count">${g.items.length}</span></div><div class="st-cards">${g.items.map(it => cardHtml(it.row, sc)).join('')}</div></div>`).join('')
       : `<div class="st-cards">${shown.map(it => cardHtml(it.row, sc)).join('')}</div>`;
     body.innerHTML = `<section class="st-workshop-entry"><div><h2>${H(w('workshop_title'))}</h2><p>${H(w('workshop_intro'))}</p>
-        <button type="button" class="sm-btn primary" data-st-new>${H(w('workshop_start'))}</button></div>
+        ${SPPortfolio.scanPicker(St.audiences,St.newAudience)}<div class="ucp-entry-actions"><button type="button" class="sm-btn primary" data-st-new>${H(w('workshop_start'))}</button><button type="button" class="sm-btn" data-st-hub-go="roadmap">${H(SPPortfolio.t('roadmap'))}</button></div></div>
         <ol class="st-workshop-path">${['visual_goal','visual_opportunity','visual_solution'].map(k => '<li>'+H(w(k))+'</li>').join('')}</ol></section>
       ${setupHtml()}${bar}
       ${!rows.length ? ''
@@ -349,7 +380,7 @@
     if (!St.live && !['discover','design','playbook'].includes(doc.phase || 'discover')) return '';
     const design = doc.phase === 'design', plan = doc.phase === 'playbook';
     const question = design ? doc.process?.questions?.[0] || w('ask_design') : plan ? w('ask_playbook')
-      : doc.questions?.[0] || w(doc.opportunities?.length ? 'ask_chosen' : 'ask_discover');
+      : doc.questions?.[0] || (doc.opportunities?.length ? w('ask_chosen') : SPPortfolio.opening(doc));
     const voice = doc.owner === window.__GOV_ME__?.email ? window.synPulseVoice : null;
     return `<section class="st-interview"><div><h2>${H(w(design ? 'deepdive' : plan ? 'plan_title' : 'quickscan'))}</h2>
       <p class="st-interview-question">${H(question)}</p></div>
@@ -435,7 +466,7 @@
       <div class="om-section-head" style="margin-top:20px" data-tour="studio-opportunities"><h3>${H(w('compare'))}</h3><div class="om-seg" style="margin-left:auto">${['matrix', 'tree'].map(v => `<button type="button" aria-pressed="${St.oppView === v}" data-st-oppview="${v}">${H(w('view_' + v))}</button>`).join('')}</div></div>
       ${St.oppView === 'tree' ? treeHtml(doc) : matrixHtml(doc)}
       <div class="om-value-actions" style="margin-top:8px"><button type="button" class="sm-btn" data-st-backlog-all>${H(w('all_to_backlog'))}</button></div>
-      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-goto="design" ${doc.selected ? '' : 'disabled'}>${H(w('next_design'))}</button></div>`;
+      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-goto="design" ${doc.selected ? '' : 'disabled'}>${H(w('next_design'))}</button>${doc.selected && doc.editable !== false ? `<button type="button" class="sm-btn" data-st-prepare="${H(allSolutions(doc).find(x=>x.id===doc.selected||x.opp.id===doc.selected)?.id || '')}">${H(SPPortfolio.t('action'))}</button>` : ''}<button type="button" class="sm-btn" data-st-hub-go="roadmap">${H(SPPortfolio.t('roadmap'))}</button></div>`;
   }
   function laneHtml(steps, toBe){
     return `<div class="st-lane">${(steps || []).map((s, i) => `<div class="st-step ${toBe ? 'bb-' + (s.building_block || 'human') : ''} ${!toBe && s.pain ? 'has-pain' : ''}">
@@ -535,7 +566,7 @@
     if (!body) return;
     const canvas = { discover: discoverHtml, design: designHtml, playbook: playbookHtml, build: buildHtml, measure: measureHtml }[doc.phase || 'discover'](doc);
     body.innerHTML = `<div class="st-top">${stepper(doc)}
-        <div class="st-picks"><label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team ${doc.editable === false ? 'disabled' : ''}><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label>
+        <div class="st-picks">${doc.scan_scope ? `<span class="ucp-scope">${H(SPPortfolio.t(doc.scan_scope))}${doc[doc.scan_scope] ? ' · '+H(St.audiences?.[doc.scan_scope]?.[doc[doc.scan_scope]] || doc[doc.scan_scope]) : ''}</span>` : `<label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team ${doc.editable === false ? 'disabled' : ''}><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label>`}
         ${consultantPick(doc)}</div></div>
       ${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${St.busy ? `<p class="st-generation" role="status">${H(w('generating_'+St.busy))}</p>` : ''}${canvas}</section></div>`;
     const notes = body.querySelector('.st-notes');
@@ -560,7 +591,8 @@
         if (!b) return;
         const go = b.dataset.stHub;
         if ((go || b.dataset.stSideOpen || b.hasAttribute('data-st-side-new')) && typeof _isDesktopWidth === 'function' && !_isDesktopWidth() && typeof closeMobileSidebar === 'function') closeMobileSidebar();
-        if (go === 'home' || go === 'usecases' || go === 'backlog' || go === 'playbooks' || go === 'prompts' || go === 'profile' || go === 'me' || go === 'progress' || go === 'plan') {
+        if (go === 'home' || go === 'roadmap' || go === 'usecases' || go === 'backlog' || go === 'playbooks' || go === 'prompts' || go === 'profile' || go === 'me' || go === 'progress' || go === 'plan') {
+          if (St.live || St.voiceStarting) await stopLive(false);
           St.tab = go; St.doc = null;
           if (go === 'progress') { St.progress = null; void loadProgress(); }
           if (window.SPLibrary && window.SPLibrary.reset) window.SPLibrary.reset();
@@ -573,7 +605,8 @@
         if (b.hasAttribute('data-st-side-new')) {
           St.tab = 'usecases';
           if (_currentPanel !== 'studio' && typeof switchPanel === 'function') await switchPanel('studio');
-          try { St.doc = await post('/api/studio/usecase', {}); } catch (e) { toast(errMsg(e)); }
+          if (St.live || St.voiceStarting) await stopLive(false);
+          St.doc = null; await loadList();
           render();
         }
       });
@@ -587,7 +620,7 @@
     box.setAttribute('aria-label', w('studio'));
     box.innerHTML = `<button type="button" class="st-side-new" data-st-side-new>＋ ${H(w('new_uc'))}</button>
       <div class="om-side-label">${H(w('nav_work'))}</div>
-      ${item('home', w('nav_home'))}${item('me', w('nav_me'), null, St.personEmpty)}${item('usecases', w('tab_uc'), (St.list || []).length || null)}${item('backlog', w('tab_backlog'), St.counts.backlog || null)}${window.SPPlan ? item('plan', w('nav_plan')) : ''}${item('playbooks', w('tab_pb'), St.counts.playbooks || null)}${item('prompts', w('nav_prompts'), St.counts.prompts || null)}
+      ${item('home', w('nav_home'))}${item('me', w('nav_me'), null, St.personEmpty)}${item('usecases', w('tab_uc'), (St.list || []).length || null)}${item('roadmap', SPPortfolio.t('roadmap'))}${item('backlog', w('tab_backlog'), St.counts.backlog || null)}${window.SPPlan ? item('plan', w('nav_plan')) : ''}${item('playbooks', w('tab_pb'), St.counts.playbooks || null)}${item('prompts', w('nav_prompts'), St.counts.prompts || null)}
       <div class="om-side-label">${H(w('nav_org'))}</div>${item('profile', w('nav_profile'), null, St.profileEmpty && me.can_manage)}${me.can_manage || me.partner ? item('progress', w('nav_progress')) : ''}${me.can_view ? item('chart', w('nav_chart')) : ''}${me.can_manage ? item('teams', w('nav_teams')) + item('mgmt', w('nav_mgmt')) : ''}
       ${window.SPPartners ? window.SPPartners.teamHtml(true) : ''}
       ${rows.length ? `<div class="om-side-label">${H(w('nav_recent'))}</div>` + rows.map(r => `<button type="button" class="st-side-recent" data-st-side-open="${H(r.id)}" aria-current="${!!(St.doc && St.doc.id === r.id && sec === 'usecases')}"><span class="st-side-recent-title ${r.title ? '' : 'st-side-untitled'}">${H(r.title || w('untitled'))}</span><span class="om-side-count">${H(w('p_' + (r.phase || 'discover')))}</span></button>`).join('') : ''}
@@ -792,6 +825,7 @@
     r.addEventListener('input', ev => { if (ev.target.matches('[data-st-send] textarea')) St.draft = ev.target.value; });
     r.addEventListener('change', async ev => {
       const el = ev.target;
+      if (el.hasAttribute('data-st-audience')) { St.newAudience = el.value; SPPortfolio.updateHint(el); }
       if (el.hasAttribute('data-st-team')) await save({ team: el.value });
       if (el.hasAttribute('data-st-title')) await save({ title: el.value });
       if (el.hasAttribute('data-st-consultant')) { await save({ consultant: el.value }); await loadList(); render(); }
@@ -807,7 +841,7 @@
     r.addEventListener('click', async ev => {
       const b = ev.target.closest('button');
       if (!b) return;
-      if (b.dataset.stHubGo) { St.tab = b.dataset.stHubGo; St.doc = null; render(); return; }
+      if (b.dataset.stHubGo) { if (St.live || St.voiceStarting) await stopLive(false); St.tab = b.dataset.stHubGo; St.doc = null; render(); return; }
       if (b.hasAttribute('data-st-conv-toggle')) { St.convOpen = !St.convOpen; try { localStorage.setItem('sp-studio-conv', St.convOpen ? '1' : '0'); } catch (_e) {} render(); return; }
       if (b.dataset.stTab) { if (St.live || St.voiceStarting) await stopLive(false); St.tab = b.dataset.stTab; St.doc = null; if (St.tab === 'usecases') await loadList(); render(); return; }
       if (b.dataset.stOppview) { St.oppView = b.dataset.stOppview; render(); if (St.doc?.editable !== false) await save({ ui_view: St.oppView }, true); return; }
@@ -828,8 +862,8 @@
       if (b.hasAttribute('data-st-new')) {
         if (St.live || St.voiceStarting) await stopLive(false);
         St.voiceError = false; St.oppView = 'tree'; St.draft = '';
-        if (St.tab === 'home') { St.backTab = 'home'; St.tab = 'usecases'; }
-        try { St.doc = await post('/api/studio/usecase', { team: St.presetTeam || '' }); St.presetTeam = ''; } catch (e) { toast(errMsg(e)); }
+        if (St.tab === 'home') { St.backTab = 'home'; St.tab = 'usecases'; await loadList(); render(); return; }
+        try { St.doc = await post('/api/studio/usecase', SPPortfolio.scanPayload(r.querySelector('[data-st-audience]')?.value || St.newAudience)); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); }
         render(); return;
       }
       if (b.dataset.stOpen) { await open(b.dataset.stOpen); return; }
@@ -841,6 +875,7 @@
         await save({ phase: b.dataset.stGoto }, true); render(); return;
       }
       if (b.dataset.stTopic) { const ta = r.querySelector('[data-st-send] textarea'); if (ta) { ta.value = (ta.value ? ta.value + '\n' : '') + b.dataset.stTopic + ': '; ta.focus(); St.draft = ta.value; } return; }
+      if (b.dataset.stPrepare) { await prepare(St.doc.id,b.dataset.stPrepare); return; }
       if (b.dataset.stSelect) { await save({ selected: b.dataset.stSelect }, true); render(); return; }
       if (b.hasAttribute('data-st-make-playbook')) { await step('playbook', St.draft); return; }
       if (b.hasAttribute('data-st-save-playbook')) { await save({ components: collectComponents() }); render(); return; }
@@ -867,6 +902,7 @@
   });
 
   window.SPStudio = {
+    prepare,
     openUseCase: async (id) => { St.backTab = St.tab === 'home' && _currentPanel === 'studio' ? 'home' : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
     leave: () => { if (St.live || St.voiceStarting) void stopLive(false); },
     setTab: (tab) => { if (St.live || St.voiceStarting) void stopLive(false); St.tab = tab; St.doc = null; if (tab === 'progress') { St.progress = null; void loadProgress(); } render(); },
@@ -882,6 +918,6 @@
     },
     renderSide: async () => { if (St.list === null) await Promise.all([loadList(), loadCounts()]); renderSide(); },
     refreshCounts: async () => { await loadCounts(); renderSide(); },
-    newForTeam: async (team) => { if (St.live || St.voiceStarting) await stopLive(false); St.voiceError = false; St.oppView = 'tree'; St.draft = ''; St.presetTeam = team || ''; St.doc = null; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', { team: St.presetTeam }); St.presetTeam = ''; } catch (e) { toast(errMsg(e)); } render(); }
+    newForTeam: async (team) => { if (St.live || St.voiceStarting) await stopLive(false); St.voiceError = false; St.oppView = 'tree'; St.draft = ''; St.presetTeam = team || ''; St.doc = null; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', St.presetTeam ? {scan_scope:'team',team:St.presetTeam} : {scan_scope:'individual'}); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); } render(); }
   };
 })();

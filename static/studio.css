@@ -551,3 +551,50 @@ button.rm-bar{cursor:pointer}
 @media(max-width:900px){#mainStudio [data-st-conv-toggle]{display:inline-flex!important}}
 
 .st-generation{padding:12px 16px;border-inline-start:3px solid var(--accent);background:var(--surface-subtle);color:var(--text);font-weight:600}
+
+/* Studio interaction and portfolio timeline */
+#mainStudio{--studio-ease:cubic-bezier(.16,1,.3,1)}
+.ucp-head,.ucp-dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px}
+.ucp-head{padding:clamp(16px,3vw,30px);background:linear-gradient(112deg,var(--surface) 55%,color-mix(in srgb,var(--accent) 9%,var(--surface)))}
+.ucp-head p{margin:0 0 16px;max-width:65ch;line-height:1.55}
+.ucp-entry-actions,.ucp-controls,.ucp-axis,.ucp-axis>div,.ucp-dialog footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ucp-axis{justify-content:space-between;margin:18px 0 10px}.ucp-axis button{min-width:36px}
+.ucp-field,.ucp-dialog form label{display:grid;gap:5px;font-weight:600;font-size:13px}
+.ucp-field{max-width:28rem;margin:12px 0}.ucp-field select{width:100%}.ucp-controls select{max-width:100%}
+.ucp .rm-scroll{max-width:100%;box-sizing:border-box;overscroll-behavior-x:contain;scrollbar-width:thin}
+.ucp .rm-left{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 var(--border)}
+.ucp .rm-group-head .rm-left{background:var(--surface-subtle)}.ucp .rm-item .rm-track::after{display:none}
+.ucp .rm-bar{min-height:23px}.ucp-unscored{grid-column:1/-1;justify-self:start;margin-inline:8px;background:transparent;color:var(--muted);border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ucp .rm-off{cursor:pointer;background:var(--surface-subtle);color:var(--text);border:1px solid var(--border);border-radius:6px}
+.ucp-scope{color:var(--muted);font-weight:600}
+.ucp-dialog{width:min(38rem,calc(100% - 24px));max-height:min(85dvh,800px);box-sizing:border-box;padding:0;box-shadow:0 20px 72px #071a3940;overflow:auto;overscroll-behavior:contain}
+.ucp-dialog::backdrop{background:#09142785}
+.ucp-dialog header,.ucp-dialog footer{padding:16px 22px;background:var(--surface);position:sticky;z-index:1}
+.ucp-dialog header{top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border)}
+.ucp-dialog h2{font-size:clamp(18px,2vw,24px);margin:4px 0}.ucp-dialog footer{bottom:0;border-top:1px solid var(--border);justify-content:flex-end}
+.ucp-detail-body{padding:18px 22px;line-height:1.5;overflow-wrap:anywhere}.ucp-detail-body h3,.ucp-detail-body p{margin:0 0 8px}
+.ucp-detail-body dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;margin:20px 0}
+.ucp-detail-body dl>div{padding-left:10px;border-left:2px solid var(--border)}.ucp-detail-body dt{color:var(--muted);font-size:12px;font-weight:600}.ucp-detail-body dd{margin:2px 0}
+.ucp-detail-body summary{cursor:pointer;font-weight:600}.ucp-detail-body form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-top:12px}
+.ucp-detail-body form input{width:100%;min-width:0;box-sizing:border-box;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px}
+@media (prefers-reduced-motion:no-preference){
+  #mainStudio :is(.sm-btn,.st-card,.rm-title,.rm-bar,.st-stepper button){transition:transform 150ms var(--studio-ease),background-color 150ms ease,box-shadow 150ms ease}
+  #mainStudio :is(.sm-btn,.rm-bar,.st-stepper button):active{transform:scale(.98)}
+  @media(hover:hover){#mainStudio :is(.st-card,.rm-bar):hover{transform:translateY(-2px)}}
+  .ucp-dialog[open],.ucp-head,.st-pilot,.st-tree-goal,.st-workshop-entry{animation:studio-enter 240ms var(--studio-ease) both}
+  .ucp .rm-bar{transform-origin:left;animation:studio-schedule 260ms var(--studio-ease) both}
+  @keyframes studio-enter{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+  @keyframes studio-schedule{from{opacity:.25;scale:.92 1}to{opacity:1;scale:1}}
+}
+@container studio-workspace (max-width:560px){
+  .ucp .rm{--rm-left:clamp(115px,38cqw,170px);--rm-col:26px}.ucp-controls .om-seg{max-width:100%;flex-wrap:wrap}
+  .ucp-axis .sm-btn,.ucp-entry-actions .sm-btn{min-height:42px}.ucp-dialog footer .sm-btn{flex:1 1 130px}
+}
+.ucp-field small{font-weight:400;color:var(--muted);line-height:1.4}
+.ucp .rm-group{--stream-color:var(--accent)}
+.ucp .rm-group:nth-of-type(3n+2){--stream-color:var(--sp-purple-text,var(--accent))}
+.ucp .rm-group:nth-of-type(3n){--stream-color:var(--success)}
+.ucp .rm-group-head strong{display:inline-flex;align-items:center;gap:.65em}
+.ucp .rm-group-head strong::before{content:"";width:.6em;height:.6em;border-radius:50%;background:var(--stream-color);flex:none}
+.ucp .rm-group-head .rm-left,.ucp .rm-group-head .rm-track{background:color-mix(in srgb,var(--stream-color) 8%,var(--surface))}
+.ucp .rm-bar{border-inline-start:3px solid var(--stream-color)}
