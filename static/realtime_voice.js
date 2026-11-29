@@ -24,9 +24,14 @@ class SynPulseVoice {
       const active=()=>this.active(epoch)&&this.pc===pc;
       pc.ontrack=e=>{if(active())this.d.audio(e.streams[0]);};
       pc.onconnectionstatechange=()=>{
-        if(active()&&['failed','closed','disconnected'].includes(pc.connectionState)){
-          const failed=pc.connectionState!=='closed';this.stop();
-          if(failed)this.d.error('Voice connection lost. Your background tasks continue in chat.');
+        if(!active())return;
+        const lost=()=>{if(active()){this.stop();this.d.error('Voice connection lost. Your background tasks continue in chat.');}};
+        if(pc.connectionState==='disconnected'){
+          this.reconnectTimer ??= setTimeout(lost,6000);
+        }else{
+          clearTimeout(this.reconnectTimer);this.reconnectTimer=null;
+          if(pc.connectionState==='failed')lost();
+          else if(pc.connectionState==='closed')this.stop();
         }
       };
       const dc=pc.createDataChannel('oai-events');this.dc=dc;
@@ -133,6 +138,7 @@ class SynPulseVoice {
     finally {this.pendingApprovals.delete(key);if(this.active(epoch))this.d.tasks?.(this.tasks,this);}
   }
   stop({end=true}={}) {
+    clearTimeout(this.reconnectTimer);this.reconnectTimer=null;
     ++this.epoch;clearTimeout(this.expiry);clearTimeout(this.pollTimer);this.expiry=null;this.pollTimer=null;
     const voiceId=this.voiceId;this.voiceId=null;const pc=this.pc;this.pc=null;
     this.dc?.close();this.dc=null;this.media?.getTracks().forEach(t=>t.stop());this.media=null;

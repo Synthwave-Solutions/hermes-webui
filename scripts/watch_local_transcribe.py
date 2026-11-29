@@ -6,6 +6,7 @@ import shutil
 import socket
 import socketserver
 import sys
+import threading
 from pathlib import Path
 
 MAX_RECORDING = 32 * 1024 * 1024
@@ -19,7 +20,7 @@ def socket_path():
 def load_model():
     from faster_whisper import WhisperModel
 
-    return WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=3,
+    return WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=3, num_workers=2,
                         local_files_only=True)
 
 
@@ -45,10 +46,33 @@ class RecordingHandler(socketserver.StreamRequestHandler):
             pass  # The caller closed its recording.
 
 
+class RecordingServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """An in-flight provisional transcript leaves a worker available for the final recording."""
+    daemon_threads = True
+
+    def __init__(self, *args):
+        self.workers = threading.BoundedSemaphore(2)
+        super().__init__(*args)
+
+    def process_request(self, request, address):
+        self.workers.acquire()
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.workers.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.workers.release()
+
+
 def serve():
     # systemd creates a private runtime directory for the service user.
     addr = socket_path()
-    with socketserver.UnixStreamServer(str(addr), RecordingHandler) as server:
+    with RecordingServer(str(addr), RecordingHandler) as server:
         addr.chmod(0o600)
         server.model = load_model()
         server.serve_forever()

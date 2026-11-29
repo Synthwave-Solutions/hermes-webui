@@ -115,15 +115,45 @@ def task_rows(todos, calls):
     return rows
 
 
+def owns_stream(session_id, stream_id):
+    from api import config
+    with config.STREAM_SESSION_OWNERS_LOCK:
+        return bool(stream_id and config.STREAM_SESSION_OWNERS.get(stream_id) == session_id)
+
+
+def updates(session_id, stream_id, subscriber):
+    """Only redacted visible prose crosses the Watch link, never raw model or tool events."""
+    import queue
+    import time
+    last, sent_at, dirty = None, 0, True
+    while owns_stream(session_id, stream_id):
+        now = time.monotonic()
+        if dirty and now - sent_at >= 0.15:
+            text = live_reply(session_id, stream_id)
+            if text != last:
+                yield "watch_text", {"text": text}
+                last = text
+            sent_at, dirty = now, False
+        try:
+            event = subscriber.get(timeout=max(.001, .15-(time.monotonic()-sent_at)) if dirty else 8)[0]
+        except queue.Empty:
+            if not dirty:
+                yield "watch_ping", {}
+            continue
+        if event in ("stream_end", "error", "cancel", "done"):
+            break
+        dirty = True
+    yield "watch_end", {}
+
+
 def live_reply(session_id, stream_id):
     """Visible assistant prose for the active, authorized watch conversation."""
     from api import config
     from api.helpers import _redact_text
     from api.streaming import _extract_inline_thinking_from_content
 
-    with config.STREAM_SESSION_OWNERS_LOCK:
-        if not stream_id or config.STREAM_SESSION_OWNERS.get(stream_id) != session_id:
-            return ""
+    if not owns_stream(session_id, stream_id):
+        return ""
     raw = config.STREAM_PARTIAL_TEXT.get(stream_id, "")
     if not raw:
         return ""

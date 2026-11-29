@@ -427,25 +427,61 @@ def handle_upload_extract(handler):
 def handle_transcribe(handler):
     import traceback as _tb
     temp_path = None
+    preview_slot = None
     try:
         content_type = handler.headers.get('Content-Type', '')
         content_length = int(handler.headers.get('Content-Length', 0) or 0)
         if content_length > MAX_UPLOAD_BYTES:
             return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
         fields, files = parse_multipart(handler.rfile, content_type, content_length)
-        if 'file' not in files:
-            return j(handler, {'error': 'No file field in request'}, status=400)
-        filename, file_bytes = files['file']
-        if not filename:
-            return j(handler, {'error': 'No filename in upload'}, status=400)
-        safe_name = _sanitize_upload_name(filename)
-        suffix = Path(safe_name).suffix or '.webm'
+        action = fields.get('audio_action')
+        if action:
+            from api import watch_audio
+            from api.ownership import request_owner_email
+            owner = request_owner_email(handler)
+            clip_id = fields.get('clip', '')
+            if fields.get('surface') != 'watch' or not owner or not _re.fullmatch(r'[a-f0-9]{32}', clip_id):
+                return j(handler, {'error': 'Invalid recording'}, status=403)
+            key = (owner, _get_active_profile_name(), clip_id)
+            if action == 'cancel':
+                watch_audio.recordings.cancel(key)
+                return j(handler, {'ok': True})
+            index = int(fields.get('index', ''))
+            if action == 'append':
+                name, data = files.get('file', ('', b''))
+                watch_audio.recordings.append(key, index, data, Path(name).suffix)
+                return j(handler, {'ok': True})
+            if action not in ('preview', 'finish'):
+                raise ValueError('Invalid audio action')
+            if action == 'preview':
+                if _stt_provider_capability()[1] not in ('local', 'local_command'):
+                    return j(handler, {'transcript': ''})
+                preview_slot = watch_audio.preview_slot
+                if not preview_slot.acquire(blocking=False):
+                    preview_slot = None
+                    return j(handler, {'transcript': ''})
+            file_bytes, suffix = watch_audio.recordings.read(key, index, final=action == 'finish')
+        else:
+            if 'file' not in files:
+                return j(handler, {'error': 'No file field in request'}, status=400)
+            filename, file_bytes = files['file']
+            if not filename:
+                return j(handler, {'error': 'No filename in upload'}, status=400)
+            safe_name = _sanitize_upload_name(filename)
+            suffix = Path(safe_name).suffix or '.webm'
         # The engine's local-command interface passes file paths. Its WAV
         # converter preserves the stem, including our per-recording language hint.
         prefix = 'webui-watch-nl-' if fields.get('surface') == 'watch' else 'webui-stt-'
-        with tempfile.NamedTemporaryFile(prefix=prefix, suffix=suffix, delete=False) as tmp:
+        pcm = action and suffix == '.pcm'
+        with tempfile.NamedTemporaryFile(prefix=prefix, suffix='.wav' if pcm else suffix, delete=False) as tmp:
             temp_path = tmp.name
-            tmp.write(file_bytes)
+            if pcm:
+                import wave
+                with wave.open(tmp, 'wb') as wav:
+                    wav.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+                    wav.writeframes(file_bytes)
+            else:
+                tmp.write(file_bytes)
         try:
             from tools.transcription_tools import transcribe_audio
         except ImportError:
@@ -463,6 +499,8 @@ def handle_transcribe(handler):
         print('[webui] transcribe error: ' + _tb.format_exc(), flush=True)
         return j(handler, {'error': 'Transcription failed'}, status=500)
     finally:
+        if preview_slot is not None:
+            preview_slot.release()
         if temp_path:
             try:
                 Path(temp_path).unlink(missing_ok=True)

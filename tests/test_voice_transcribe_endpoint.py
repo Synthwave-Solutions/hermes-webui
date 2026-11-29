@@ -202,3 +202,33 @@ def test_watch_locale_survives_local_audio_conversion(monkeypatch):
         assert handler.status == 200
     assert names[0].startswith("webui-watch-nl-")
     assert names[1].startswith("webui-stt-")
+
+
+def test_watch_pcm_fragments_reach_local_recognizer_as_one_wav(monkeypatch):
+    import wave
+    import api.ownership
+    owner = ['michael@example.test']
+    monkeypatch.setattr(api.ownership, 'request_owner_email', lambda handler: owner[0])
+    monkeypatch.setattr(upload, '_get_active_profile_name', lambda: 'watch-test')
+    module = types.ModuleType('tools.transcription_tools')
+    def transcribe(filename):
+        with wave.open(filename, 'rb') as recording:
+            assert recording.getparams()[:3] == (1, 2, 16000)
+            assert recording.readframes(8) == b'\x01\x00\x02\x00'
+        return {'success': True, 'transcript': 'test'}
+    module.transcribe_audio = transcribe
+    _install_fake_transcription_tools(monkeypatch, module)
+    def post(action, index, audio=None):
+        fields = dict(surface='watch', clip='d' * 32, audio_action=action, index=index)
+        files = {'file': ('spraak.pcm', audio, 'audio/pcm')} if audio else {}
+        body, ct = _multipart_body(fields, files)
+        handler = _FakeHandler(body, ct)
+        handle_transcribe(handler)
+        return handler
+    assert post('append', 0, bytes([1, 0])).status == 200
+    owner[0] = 'other@example.test'
+    assert post('finish', 1).status == 400
+    owner[0] = 'michael@example.test'
+    assert post('append', 1, bytes([2, 0])).status == 200
+    assert post('finish', 2).payload()['transcript'] == 'test'
+    assert post('finish', 2).status == 400

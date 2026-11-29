@@ -47,6 +47,15 @@ journal and outstanding delegation when the page becomes visible again. It
 preserves a final answer for reading and offers **Luister** if autoplay is blocked.
 Use **Meer → Voorlezen** to switch automatic playback off on this device.
 
+On the watch, recordings upload in ordered fragments while you speak. A local
+transcriber can show a provisional transcript. Only the final transcript enters
+the draft or starts a turn. If the fragment upload drops, the browser can retry
+with the original recording. The paired Dictation launcher opens an editable
+draft and the regular home microphone submits a spoken turn. Active chats
+receive visible reply text over a dedicated view of the authenticated stream.
+After the run finishes, server playback prepares the following passage while
+the first sentence plays. Live warms up without opening a microphone or call.
+
 Playback prefers an installed Dutch browser voice. The optional server fallback
 uses a local Piper installation at `~/.local/share/hermes-webui/watch-voice/venv/bin/piper`
 with the Dutch `nl_NL-pim-medium.onnx` voice and its same-named JSON configuration

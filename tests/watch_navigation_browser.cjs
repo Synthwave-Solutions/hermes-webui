@@ -296,12 +296,14 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     await page.click('#priceOpen');await page.fill('#priceInput','250');await page.click('#priceSave');assert.equal(ceiling,250);
     await page.click('#backInbox');await page.getByLabel('Meldingsopties',{exact:true}).click();await page.click('#followNotices');await page.getByText('Resultaat klaar',{exact:true}).waitFor();
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
-    assert.equal(liveModuleLoads,0, 'Ordinary dictation and reading load no live call module');
+    assert.ok(liveModuleLoads>0,'The Live module warms up before a tap');
     await page.evaluate(() => localStorage.clear());
     await page.goto(base+'/watch');
+    await page.waitForFunction(()=>typeof window.SynPulseVoice==='function');
+    const warmed=liveModuleLoads;
     await page.click('#liveStart');
     await page.locator('#mic[data-phase="opening"]').waitFor();
-    assert.equal(liveModuleLoads,1,'Live loaded on demand and fell back to local speech');
+    assert.equal(liveModuleLoads,warmed,'Live reuses the warm module and falls back to local speech');
     assert.deepEqual(errors,[]);
     console.log('Watch dictation, draft insertion, live thread, reading position, other-device turns, navigation, task animation and reduced motion passed.');
   } finally {

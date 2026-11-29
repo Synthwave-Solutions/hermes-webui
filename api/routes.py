@@ -18839,6 +18839,29 @@ def _handle_sse_stream(handler, parsed):
     if not _stream_id_visible_to_request_profile(handler, stream_id):
         return True
     stream = STREAMS.get(stream_id)
+    if "watch_session" in qs:
+        from api import watch_voice
+        sid = qs["watch_session"][0]
+        if not stream or not hasattr(stream, "subscribe") or not watch_voice.owns_stream(sid, stream_id):
+            return j(handler, {"error": "Watch stream unavailable"}, status=404)
+        subscriber = stream.subscribe()
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("X-Accel-Buffering", "no")
+            handler.send_header("Connection", "close")
+            end_sse_headers(handler)
+            _sse_set_write_deadline(handler)
+            for event, data in watch_voice.updates(sid, stream_id, subscriber):
+                if not _stream_id_visible_to_request_profile(handler, stream_id, emit_error=False):
+                    break
+                _sse(handler, event, data)
+        except _CLIENT_DISCONNECT_ERRORS:
+            pass
+        finally:
+            stream.unsubscribe(subscriber)
+        return True
     if stream is None:
         if _stream_runner_run_events(handler, stream_id, _runner_stream_cursor_from_query(qs)):
             return True
