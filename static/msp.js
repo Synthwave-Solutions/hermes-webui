@@ -145,7 +145,7 @@
    .finally(()=>{ledgerBusy=false;if(mine===generation&&tab==='billing')render();});
  }
  function renderLedger(root){
-  const nl=lang()==='nl';if(ledger===undefined){loadLedger();return;}if(!ledger)return;
+  const nl=lang()==='nl';if(ledger===undefined){loadLedger();return null;}if(!ledger)return null;
   const box=card(nl?'Betalingen en facturatie':'Payments and invoicing');box.id='mspLedger';
   const day=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?'':new Intl.DateTimeFormat(nl?'nl-NL':'en-GB',{dateStyle:'medium'}).format(d);};
   const names={open:nl?'Openstaand':'Outstanding',paid:c().paid,credited:nl?'Gecrediteerd':'Credited',concept:nl?'Concept':'Draft'};
@@ -176,13 +176,17 @@
    item.append(el('div',undefined,'msp-ledger-act'));lines(item,r);box.append(item);
   }
   if(ledger.notice)box.append(el('p',ledger.notice,'msp-muted msp-ledger-note'));
-  root.append(box);
+  root.append(box);return box;
  }
  function renderBilling(root){
   const w=c(),nl=lang()==='nl';if(!overview.permissions?.billing){root.append(el('p',w.restricted));return;}
-  renderLedger(root);
+  const shown=renderLedger(root);
   const all=overview.billing_requests||[],rows=all.filter(r=>invoiceFilter==='all'||(invoiceFilter==='paid'?r.status==='paid':r.status==='invoiced'));
-  const box=card(nl?'Betalingsoverzicht':'Payment overview');box.id='mspInvoices';
+  // With the Cloud list on screen, the payment requests of this installation join it as one more kind, and an
+  // empty second block ("nothing yet" under a list of invoices) is left out. Without that list they keep their own card.
+  if(shown&&!all.length){renderOrders(root);renderAnnual(root,true);return;}
+  const box=shown||card(nl?'Betalingsoverzicht':'Payment overview');if(!shown)box.id='mspInvoices';
+  if(shown){const head=el('h3',(nl?'Betaalverzoeken':'Payment requests')+' ('+all.length+')');head.id='mspInvoices';box.append(head);}
   if(all.length)box.append(select(nl?'Betaalstatus':'Payment status',[['all',nl?'Alles':'All'],['open',nl?'Openstaand':'Outstanding'],['paid',w.paid]],invoiceFilter,v=>{invoiceFilter=v;render();}));
   if(!rows.length)box.append(el('p',all.length?(nl?'Geen betalingen met deze status.':'No payments with this status.'):w.noInvoices,'msp-muted'));
   for(const r of [...rows].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))){
@@ -196,7 +200,7 @@
    if(r.status==='paid'&&r.payment?.mode==='live'&&r.payment.status==='paid')item.append(button(nl?'Factuur (PDF)':'Invoice (PDF)',()=>run(async valid=>{const document=await api('/api/msp/invoice',{method:'POST',body:JSON.stringify({request_id:r.id})});if(valid())downloadInvoice(document);})));
    box.append(item);
   }
-  root.append(box);renderOrders(root);renderAnnual(root,true);
+  if(!shown)root.append(box);renderOrders(root);renderAnnual(root,true);
  }
  async function openTicket(id){const mine=generation;busy=true;render();try{const result=await api('/api/msp/ticket?id='+encodeURIComponent(id));if(mine===generation){detail=result;reply='';}}catch(exc){if(mine===generation)error=failure(exc);}finally{if(mine===generation){busy=false;render();}}}
  function renderTickets(root){const w=c();if(detail){const box=card('#'+detail.number+' '+(detail.title||detail.summary||''));box.append(button(w.back,()=>{detail=null;render();}),el('p',status(detail.status)),el('p',detail.body||detail.summary,'msp-body'));for(const e of detail.events||[]){if(e.body)box.append(el('div',e.body,'msp-event'));}

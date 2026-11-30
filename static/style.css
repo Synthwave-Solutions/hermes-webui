@@ -8295,6 +8295,7 @@ html[data-nav-audience="member"]:not([data-advanced-chat-controls="1"]) #compose
 .wa-step-dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:2px solid var(--border);color:var(--muted);background:var(--surface,transparent);}
 .wa-step-now .wa-step-dot{border-color:var(--accent);color:var(--accent);}
 .wa-step-done .wa-step-dot{border-color:var(--success,#2f9e66);background:var(--success,#2f9e66);color:#fff;}
+.wa-step-wait .wa-step-dot{border-color:var(--warning,#b7791f);color:var(--warning,#b7791f);}
 .wa-step-body{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:3px;}
 .wa-step-title{font-size:14px;font-weight:650;}
 .wa-step-later .wa-step-title{color:var(--muted);font-weight:500;}

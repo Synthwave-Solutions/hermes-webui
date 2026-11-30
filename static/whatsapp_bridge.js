@@ -29,7 +29,7 @@
     failed: 'Dit is nu niet gelukt. Probeer het later opnieuw.',
     step1: 'Vraag een code aan', step1_hint: 'Je krijgt een korte code die tien minuten geldig is.',
     step2: 'Stuur de code vanaf je eigen WhatsApp', step2_hint: 'Stuur hem als bericht naar {n}.',
-    step3: 'Je nummer is gekoppeld', step3_done: 'Gekoppeld: je kunt nu appen met de Super Agent', other_phone: 'Ander nummer koppelen',
+    step3: 'Je nummer is gekoppeld', step3_done: 'Gekoppeld: je kunt nu appen met de Super Agent', step3_waiting: 'Je nummer is gekoppeld. Appen kan zodra je beheerder WhatsApp aanzet.', other_phone: 'Ander nummer koppelen',
     admin_title: 'WhatsApp van de afdeling', admin_intro: 'Het zakelijke nummer van SynthPulse van deze afdeling, en wie ermee appt.',
     connection: 'Verbinding', enabled: 'Ingeschakeld', key: 'Sleutel', policy: 'Beleid', last_message: 'Laatste bericht', last_refused: 'Laatste weigering', webhook: 'Webhook geregistreerd',
     yes: 'ja', no: 'nee', key_set: 'ingesteld', key_missing: 'ontbreekt', never: 'nog niet', linked_people: 'Gekoppelde mensen',
@@ -58,7 +58,7 @@
     failed: 'This did not work right now. Try again later.',
     step1: 'Request a code', step1_hint: 'You get a short code that is valid for ten minutes.',
     step2: 'Send the code from your own WhatsApp', step2_hint: 'Send it as a message to {n}.',
-    step3: 'Your number is linked', step3_done: 'Linked: you can now message the Super Agent', other_phone: 'Link another number',
+    step3: 'Your number is linked', step3_done: 'Linked: you can now message the Super Agent', step3_waiting: 'Your number is linked. You can message once your administrator switches WhatsApp on.', other_phone: 'Link another number',
     admin_title: 'WhatsApp of the department', admin_intro: 'The business number of SynthPulse for this department, and who messages with it.',
     connection: 'Connection', enabled: 'Switched on', key: 'Key', policy: 'Policy', last_message: 'Last message', last_refused: 'Last refusal', webhook: 'Webhook registered',
     yes: 'yes', no: 'no', key_set: 'set', key_missing: 'missing', never: 'not yet', linked_people: 'Linked people',
@@ -129,9 +129,10 @@
     const sent = !!S.code && left() > 0;
     const stage = sent || pendingEnd ? 2 : (linked ? 3 : 1);
     const step = (n, title, body) => {
-      const state = n < stage || (n === 3 && linked) ? 'done' : (n === stage ? 'now' : 'later');
+      // Linked while the business number is off: the link is done, appen waits on the administrator.
+      const state = n === 3 && linked && !m.active ? 'wait' : n < stage || (n === 3 && linked) ? 'done' : (n === stage ? 'now' : 'later');
       return `<li class="wa-step wa-step-${state}" data-wa-step="${n}"${state === 'now' ? ' aria-current="step"' : ''}>
-        <span class="wa-step-dot" aria-hidden="true">${state === 'done' ? '&#10003;' : n}</span>
+        <span class="wa-step-dot" aria-hidden="true">${state === 'done' || state === 'wait' ? '&#10003;' : n}</span>
         <div class="wa-step-body"><div class="wa-step-title">${H(title)}</div>${body || ''}</div></li>`;
     };
     const requestBtn = `<div class="ch-inline"><button type="button" class="sm-btn ${stage === 1 ? 'primary' : ''}" data-wa-request ${m.active && !S.busy ? '' : 'disabled'}>${H(w(S.code || pendingEnd || linked ? 'request_new' : 'request'))}</button></div>`;
@@ -149,7 +150,7 @@
         <ol class="wa-steps">
           ${step(1, w('step1'), one)}
           ${step(2, w('step2'), two)}
-          ${step(3, w(linked ? 'step3_done' : 'step3'), three)}
+          ${step(3, w(!linked ? 'step3' : m.active ? 'step3_done' : 'step3_waiting'), three)}
         </ol>
       </div>`;
   }

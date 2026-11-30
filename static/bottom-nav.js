@@ -55,6 +55,7 @@
       if (!count) { if (mine) mine.remove(); return; }
       if (!mine) { mine = document.createElement('span'); mine.className = 'sp-nav-count'; b.appendChild(mine); }
       mine.textContent = count.textContent;
+      if (count.title) mine.title = count.title;
     });
   }
   function init(){
