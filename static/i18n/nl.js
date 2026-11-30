@@ -2974,7 +2974,7 @@ window.__registerHermesLocale('nl', {
   channel_plain_google_chat: 'Gebruik de bot in Google Chat; mensen worden herkend aan hun werkmail.',
   channels_publish_tech: 'Maakt het webhook-adres bereikbaar vanaf internet.',
   profile_default_display: 'Standaardbot',
-  reasoning_opt_default: 'Normaal',
+  reasoning_opt_default: 'Standaard van de bot',
   reasoning_opt_auto: 'Auto',
   reasoning_opt_none: 'Uit',
   reasoning_opt_minimal: 'Minimaal',
