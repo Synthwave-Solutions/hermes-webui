@@ -6129,7 +6129,7 @@ function renderGroupPeopleList() {
   if ((_groupPeopleDirectory || []).some(person => person.kind === 'bot')) {
     const hint = document.createElement('p');
     hint.className = 'panel-head-sub';
-    hint.textContent = 'Select up to six bots. Start a message with @bot-id to choose one; only that bot responds.';
+    hint.textContent = 'Select the bots for this chat. Start a message with @bot-id to choose one; only that bot responds.';
     list.appendChild(hint);
   }
 }

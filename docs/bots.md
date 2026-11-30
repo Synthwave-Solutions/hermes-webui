@@ -64,7 +64,7 @@ MCP connections and CLI tools are selected from capabilities available to the ed
 
 ## People and bots in a group
 
-Use the conversation's participant picker to add people and up to six bots. Available bots are constrained by access, and bot access is checked again when a turn starts. Human membership and bot selection do not grant additional tool or data permissions.
+Use the conversation's participant picker to add people and bots. Available bots are constrained by access, and bot access is checked again when a turn starts. Human membership and bot selection do not grant additional tool or data permissions.
 
 Choose **Talk to [bot name]** to target a bot using its stable ID. A message beginning with `@bot-id` does the same. With one bot, it can be selected automatically; with multiple bots, choose one explicitly. One selected bot responds per turn. Adding a bot does not itself start a turn. Explicit tool delegation can schedule a specialist or handoff as described below.
 
@@ -183,6 +183,27 @@ edits use revisions and ask the losing editor to retry rather than overwrite
 another tab's changes. There is no fixed nesting-depth limit; total stored
 sections and assignments are bounded to protect service resources.
 
+## SynthPulse as Chief of Staff
+
+Every signed-in account uses the built-in SynthPulse bot as its Chief of Staff in a
+SynthPulse chat. Specialist selection uses the current sender’s access and the
+bot directory. People can still open a specialist directly. SynthPulse clarifies
+requests, splits work and reports results. Its chat agent has only the named
+delegation tool when that capability is enabled. Independent assignments run
+in private specialist conversations after the coordinating turn finishes. The queue
+accepts further assignments while the workers are busy. The WebUI starts 20 named
+specialists concurrently by default. Set `HERMES_WEBUI_SPECIALIST_WORKERS` to match
+host capacity, including values above 20. Separate tasks
+can go to the same bot. Repeating an identical assignment within a turn reuses its
+original job. A standalone greeting receives a direct response, and a new chat
+asks for clarification when a continuation has no task to refer to.
+SynthPulse receives the available reports together, including any unfinished
+assignments, and can then assign dependent work.
+
+The Teamwork panel under the chat shows the assigning and receiving bots, the
+task, its status and a link to the specialist conversation. It also shows nested
+assignments in child conversations the current viewer can access.
+
 ## Background specialists and group requests
 
 Every authenticated bot turn can discover the user's accessible bots through
@@ -212,8 +233,7 @@ lists specialists and handoff jobs of the conversation (`GET
 is done.
 
 Both source and target access are rechecked before dispatch and return. Target
-restrictions and the originating permission ceiling remain enforced. One task can
-be queued per turn and chains are bounded to four handoffs. Cancellation of the
+restrictions and the originating permission ceiling remain enforced. SynthPulse can queue up to four independent specialists per turn. Each other bot can queue one, and chains are bounded to four handoffs. Cancellation of the
 originating turn cancels its pending task. An explicit busy response is retried;
 ambiguous starts and work interrupted by restart are reported, never silently
 replayed. Nested specialists must finish before an outer result is returned.

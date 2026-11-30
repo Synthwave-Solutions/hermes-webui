@@ -459,3 +459,74 @@ def test_partner_edits_team_playbooks_and_qa_only_reads(env):
     assert [p["id"] for p in lib.playbooks_for(quinn)] == [draft["id"]]
     with pytest.raises(PermissionError):
         lib.save_playbook(quinn, {"id": draft["id"], "summary": "x"})
+
+
+def test_process_maps_link_live_playbooks_and_respect_publication(env):
+    owner, other = V(OWNER, env), V(OTHER, env)
+    def published(title):
+        return lib.save_playbook(owner, {"title": title, "status": "published", "visibility": "org"})["id"]
+    a, b, c = map(published, ["Quote", "Invoice", "Reminder"])
+    payload = {"id": "pm_" + "a" * 32, "revision": 0, "title": "Order to cash", "result": "Payment reconciled",
+               "outcomes": [{"from": b, "label": "Settled"}], "nodes": [a, b, c], "edges": [{"from": a, "to": b, "label": "Signed"}, {"from": b, "to": c, "label": "Overdue"}]}
+    m = lib.save_process_map(owner, payload)
+    assert m["revision"] == 1 and m["editable"]
+    listed = lib.process_maps_for(other, lib.playbooks_for(other))[0]
+    assert listed["edges"] == payload["edges"] and not listed["editable"]
+    with pytest.raises(PermissionError):
+        lib.save_process_map(other, dict(payload, revision=1))
+    with pytest.raises(lib.ProcessConflict):
+        lib.save_process_map(owner, payload)
+    with pytest.raises(ValueError):
+        lib.save_process_map(owner, dict(payload, revision=1, nodes=[a, b]))
+    lib.save_playbook(owner, {"id": b, "visibility": "private"})
+    listed = lib.process_maps_for(other, lib.playbooks_for(other))[0]
+    assert listed["nodes"] == [a, c] and listed["edges"] == [] and listed["outcomes"] == []
+    with pytest.raises(ValueError):
+        lib.save_process_map(owner, dict(payload, revision=1))
+    updated = lib.save_process_map(owner, dict(payload, revision=1, nodes=[a, c], edges=[], outcomes=[]))
+    assert updated["revision"] == 2
+    lib.save_process_map(owner, {"id": m["id"], "revision": 2, "delete": True})
+    assert not lib.process_maps_for(owner, lib.playbooks_for(owner))
+    assert {a, b, c} <= {p["id"] for p in lib.playbooks_for(owner)}
+
+
+def test_engine_bindings_follow_visible_steps_and_survive_legacy_edit(env):
+    owner, other = V(OWNER, env), V(OTHER, env)
+    book = lib.save_playbook(owner, {'title': 'Client sync', 'status': 'published', 'visibility': 'org'})['id']
+    body = dict(id='pm_'+'b'*32, title='Rhythm', revision=0, nodes=[book], edges=[], bindings={book: ['O17', '9']})
+    saved = lib.save_process_map(owner, body)
+    assert saved['bindings'] == body['bindings']
+    legacy = dict(body, revision=1)
+    del legacy['bindings']
+    assert lib.save_process_map(owner, legacy)['bindings'] == saved['bindings']
+    for bad in ({'other': ['O17']}, {book: ['O0']}, {book: 'O17'}):
+        with pytest.raises(ValueError):
+            lib.save_process_map(owner, dict(body, revision=2, bindings=bad))
+    lib.save_playbook(owner, {'id': book, 'visibility': 'private'})
+    assert lib.process_maps_for(owner, lib.playbooks_for(owner))[0]['bindings'] == {}
+    assert not lib.process_maps_for(other, lib.playbooks_for(other))
+
+
+def test_process_sources_survive_old_editor_and_validate_destinations(env):
+    owner = V(OWNER, env)
+    book = lib.save_playbook(owner, {'title':'Sales call', 'status':'published','visibility':'org'})['id']
+    source = {'label':'Notion · Appointment setting', 'url':'https://www.notion.so/12345678'}
+    body = dict(id='pm_'+'c'*32, title='Sales', revision=0, nodes=[book], edges=[],sources=[source])
+    assert lib.save_process_map(owner, body)['sources'] == [source]
+    del body['sources']
+    assert lib.save_process_map(owner, dict(body,revision=1))['sources'] == [source]
+    for url in ['javascript:alert(1)', 'https://me:password@example.org/test', '/private']:
+        with pytest.raises(ValueError):
+            lib.save_process_map(owner,dict(body,revision=2,sources=[dict(source,url=url)]))
+    assert lib.save_process_map(owner,dict(body,revision=2,sources=[]))['sources'] == []
+
+
+def test_atlas_uses_team_department_and_only_published_org_books(env):
+    other = V(OTHER, env)
+    books = [dict(id=key, team=team, category='Editorial', status=status, visibility=audience)
+             for key, team, status, audience in [('a','finance/debiteuren','published','org'), ('b','sales/inside','published','org'),
+                 ('c','sales/inside','published','org'),('private','sales/inside','published','private'),('draft','sales/inside','draft','org')]]
+    maps = [dict(id='cross', nodes=['a','b','c']),dict(id='hidden',nodes=['private','draft'])]
+    rows = {r['key']: r for r in lib.organisation_atlas(other,books,maps)}
+    assert rows['finance']['processes'] == rows['sales']['processes'] == ['cross']
+    assert rows['sales']['playbooks'] == ['b','c'] and rows['finance']['playbooks'] == ['a']

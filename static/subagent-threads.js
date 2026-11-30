@@ -50,7 +50,7 @@
     return !seen||nowSec()-seen<STALE_SECONDS;
   }
   function stateOf(w){
-    if(w.status==='completed') return 'done';
+    if(w.result_ready || w.status==='completed') return 'done';
     if(w.status==='failed') return 'failed';
     if(w.status==='cancelled') return 'stopped';
     if(!isLive(w)) return 'last_seen';
@@ -80,6 +80,7 @@
     return `<span class="sp-bot-avatar sp-subagent-avatar" aria-hidden="true"><span class="sp-bot-avatar-initial">${esc(initial)}</span></span>`;
   }
   function statusWord(w, st){
+    if(w.result_ready) return tx('team_result_ready');
     if(st==='queued'){
       if(w.kind==='handoff'){
         const bots=FT()&&FT().bots;
@@ -114,11 +115,12 @@
       ?`<button type="button" class="sp-subagent-open" data-sp-subagent-open="${esc(w.child_session_id)}" data-sp-subagent-profile="${esc(w.bot_profile||'')}">${esc(openLabel)} <span aria-hidden="true">↗</span></button>`
       :'';
     const word=statusWord(w,st);
-    const tip='';
+    const lead = w.from_profile && bots ? bots.name(w.from_profile, w.from_title) : w.from_title;
+    const coordinator = lead ? '<span class="sp-subagent-lead">' + esc(tx('team_coordinator', {name:lead})) + '</span>' : '';
     return `<article class="sp-subagent-card" data-state="${esc(st)}" data-kind="${esc(w.kind||'worker')}" data-worker-id="${esc(w.id)}">
-      <button type="button" class="sp-subagent-head" aria-expanded="${isOpen?'true':'false'}" data-sp-subagent-toggle="${esc(w.id)}"${tip}>
+      <button type="button" class="sp-subagent-head" aria-expanded="${isOpen?'true':'false'}" data-sp-subagent-toggle="${esc(w.id)}">
         ${avatarHtml(w,who)}
-        <span class="sp-subagent-main"><span class="sp-subagent-who">${esc(who)}</span><span class="sp-subagent-task">${esc(w.task||'')}</span></span>
+        <span class="sp-subagent-main"><span class="sp-subagent-who">${esc(who)}</span><span class="sp-subagent-task">${esc(w.task||'')}</span>${coordinator}</span>
         <span class="sp-subagent-meta">${word?`<span class="sp-subagent-status">${esc(word)}</span>`:''}${chip}</span>
         <span class="sp-subagent-caret" aria-hidden="true">›</span>
       </button>
@@ -143,7 +145,7 @@
     // Folded by default once everything has finished, unless the reader chose.
     const folded=userToggled?collapsed:!live;
     const tick=live?Math.floor(nowSec()/5):0; // refresh running durations every 5 s
-    const signature=JSON.stringify([currentSid,folded,[...open],tick,workers.map(w=>[w.id,w.status,w.kind||'',w.tool_count,(w.steps||[]).length,w.duration_seconds,w.task,w.child_session_id||'',w.bot_title||'',w.bot_profile||'',w.from_profile||''])]);
+    const signature=JSON.stringify([currentSid,folded,[...open],tick,workers.map(w=>[w.id,w.status,w.kind||'',w.tool_count,(w.steps||[]).length,w.duration_seconds,w.task,w.child_session_id||'',w.bot_title||'',w.bot_profile||'',w.from_profile||'',w.from_title||'',!!w.result_ready])]);
     if(signature===lastSignature) return;
     lastSignature=signature;
     const parts=[];

@@ -10,13 +10,14 @@
 <script>window.watchCsrf=__CSRF_TOKEN_JSON__;</script>
 <link rel="stylesheet" href="static/voice-wave.css?v=1">
 <link rel="stylesheet" href="static/watch.css?v=7">
+<script src="static/watch-capture.js?v=3"></script>
 <script defer src="static/job-reports.js?v=1"></script>
-<script defer src="static/watch-library.js?v=7"></script>
-<script defer src="static/watch-center.js?v=3"></script>
-<script defer src="static/watch.js?v=7"></script>
+<script defer src="static/watch-library.js?v=8"></script>
+<script defer src="static/watch-center.js?v=4"></script>
+<script defer src="static/watch.js?v=13"></script>
 </head>
 <body>
-<main id="face" data-view="home" data-reader="__WATCH_READER__">
+<main id="face" data-cloud-voice="__WATCH_CLOUD_VOICE__" data-view="home" data-reader="__WATCH_READER__">
   <header>
     <span class="watch-brand"><img src="static/synthwave-symbol.png" width="24" height="24" alt=""><span>SynthPulse</span></span>
     <button id="briefOpen" aria-label="Open mijn overzicht">Overzicht ›</button>
@@ -47,7 +48,7 @@
     <audio id="liveAudio" autoplay playsinline></audio>
   </section>
   <section id="compose" hidden>
-    <div class="compose-heading"><button class="back" aria-label="Terug">‹</button><label for="draft">Je bericht</label></div>
+    <div class="compose-heading"><button class="back" aria-label="Terug">‹</button><label id="draftLabel" for="draft">Je bericht</label></div>
     <textarea id="draft" lang="nl" rows="2" placeholder="Typ of dicteer…" maxlength="20000"></textarea>
     <div class="compose-controls">
       <button id="dictate" data-phase="idle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg><span>Dicteer</span></button>
@@ -140,7 +141,7 @@
   <section id="pairFace" hidden><h1>Wijzerplaat</h1><p>Installeer de SynthPulse Watch-app en koppel je account.</p><a class="action" id="downloadWear" href="api/me/watch-apk" download hidden>Download Watch-app</a><button id="makePair" class="accent">Koppel</button><a id="pairLink" class="action accent" hidden>Open Watch-app</a><button id="revokePair">Ontkoppel</button><button class="toBrief">Overzicht</button></section>
   <section id="settings" hidden>
     <h1>Opties</h1>
-    <label class="check"><input id="autoRead" type="checkbox"> Voorlezen</label>
+    <label class="check"><input id="autoRead" type="checkbox"> Voorlezen met AI-stem</label>
     <button id="openShortcuts">Snelopdrachten</button><button id="faceSetup">Wijzerplaat</button><button id="showApps">Apps</button><button id="newChat">Nieuwe chat</button><a id="full" class="action">Volledige chat</a><button class="back">Terug</button>
   </section>
   <section id="apps" hidden>

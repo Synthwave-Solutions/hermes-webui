@@ -62,15 +62,23 @@ def actor_for(handler):
     return str(identity.get("email") or identity.get("sub") or "").strip().lower()
 
 
-def voice_access(handler):
+def select_transcriber(handler, route):
+    from api.governance.resource_scope import access_for, model_allowed
+    from api.realtime_voice import LIVE_TRANSCRIBE, LEGACY_TRANSCRIBE
+    access = access_for(handler)
+    choices = (LEGACY_TRANSCRIBE,) if route.kind == "gateway" else (LIVE_TRANSCRIBE, LEGACY_TRANSCRIBE)
+    return next((m for m in choices if model_allowed(access, m, "openai")), None)
+
+
+def voice_access(handler, *, transcriber=None):
     from api.governance.enforce import _request_identity, evaluate_request
     from api.governance.resource_scope import access_for, model_allowed
-    from api.realtime_voice import MODEL, configured
+    from api.realtime_voice import MODEL, configured, realtime_route
     decision = evaluate_request(_request_identity(handler), "POST", "/api/voice/realtime/call")
     access = access_for(handler)
     return (configured() and (decision.allow or decision.mode == "report_only")
             and model_allowed(access, MODEL, "openai")
-            and model_allowed(access, "gpt-4o-mini-transcribe", "openai"))
+            and (model_allowed(access, transcriber, "openai") if transcriber else bool(select_transcriber(handler, realtime_route()))))
 
 
 class _PinnedLoopbackTLSAdapter(requests.adapters.HTTPAdapter):
@@ -118,6 +126,7 @@ class LoopbackBridge:
             self.tls_context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             self.tls_context.load_verify_locations(cafile=self.tls_cert)
         self.watch = False
+        self.transcriber = None
         self.actor, self.session_id = actor, session_id
         names = ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site",
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
@@ -169,7 +178,8 @@ class LoopbackBridge:
         return match["id"]
 
     def check(self):
-        if actor_for(self.identity_handler) != self.actor or not voice_access(self.identity_handler):
+        if (actor_for(self.identity_handler) != self.actor
+                or not voice_access(self.identity_handler, transcriber=self.transcriber)):
             raise PermissionError("Voice access expired or was revoked")
         # Actual GET reinstates fresh profile, group, project, owner and route checks.
         return self.request("GET", "/api/session?" + urlencode({
@@ -191,11 +201,17 @@ class LoopbackBridge:
             created = self.request("POST", "/api/session/new", body)
         sid = created["session"]["session_id"]
         self.check()  # Revocation during session creation must prevent execution.
+        from api.chat_connectors import inherit_disabled
+        inherit_disabled({"email": self.actor}, self.session_id, sid)
         prompt = request
         if mode == "subagents":
-            prompt = ("The user requested delegated parallel work. Use the available delegate_task tool for "
+            prompt = ("The user requested delegated parallel work. Ask the coordinating bot to assign named specialists to "
                       "independent subtasks when permitted. Do not claim a subagent started unless the tool "
                       "actually confirms it. If unavailable or denied, report that limitation.\n\n" + request)
+        prompt += ("\n\nSynthPulse Live: dit gesprek is de werkchat voor deze opdracht. Lever het resultaat hier "
+                   "als antwoord op. Een concept of 'zet het in een werkchat' hoort in dit gesprek. "
+                   "Verstuur of publiceer elders uitsluitend als de gebruiker dat uitdrukkelijk heeft gevraagd "
+                   "en de bestemming heeft genoemd. Kies zelf geen kanaal, ontvanger of afzender.")
         try:
             turn = {"session_id": sid, "message": prompt, "model": parent.get("model"),
                     "model_provider": parent.get("model_provider")}
@@ -222,7 +238,13 @@ class LoopbackBridge:
                 "approval_id", "request_id", "command", "description", "governance_action", "required_approver",
                 "allow_session", "allow_permanent", "reason") if key in approval}
             return {"status": "waiting_approval", "approval": safe, "result": "", "error": ""}
-        progress = (status.get("progress") or {}).get("status")
+        progress_data = status.get("progress") or {}
+        progress = progress_data.get("status")
+        if progress == "waiting" and progress_data.get("reason") == "clarify":
+            pending = self.request("GET", "/api/clarify/pending?" + query).get("pending") or {}
+            if pending.get("question"):
+                return {"status": "waiting_input", "approval": None,
+                        "result": str(pending["question"])[:1200], "error": ""}
         if status.get("agent_running") or progress in {"running", "queued"} or status.get("delegation_pending") is True:
             return {"status": "running", "approval": None, "result": "", "error": ""}
         if status.get("delegation_pending") is None:
@@ -235,6 +257,9 @@ class LoopbackBridge:
         result = ""
         for message in reversed(session.get("messages") or []):
             if message.get("role") == "assistant" and message.get("content"):
+                if message.get('_error') or message.get('bot_delegation_failure'):
+                    return {"status": "error", "approval": None, "result": "",
+                            "error": "A delegated assignment did not finish; inspect the work chat"}
                 content = message["content"]
                 result = content if isinstance(content, str) else "\n".join(
                     str(part.get("text", "")) for part in content if isinstance(part, dict))
@@ -244,7 +269,6 @@ class LoopbackBridge:
 
 
 class VoiceController:
-    MAX_TASKS = 16
     TTL = 15 * 60
 
     def __init__(self, bridge, call_id, *, connector=None, journal_dir=None, route=None):
@@ -457,8 +481,6 @@ class VoiceController:
                 if not isinstance(request, str) or not request.strip() or len(request) > 8000:
                     raise ValueError("Work request must contain 1 to 8000 characters")
                 with self.lock:
-                    if len(self.tasks) >= self.MAX_TASKS:
-                        raise ValueError("Voice task limit reached")
                     task_id = uuid.uuid4().hex
                     self.tasks[task_id] = {"task_id": task_id, "session_id": "", "mode": args["mode"],
                                            "status": "starting", "title": request[:70], "result": "", "error": ""}
@@ -549,7 +571,7 @@ class VoiceController:
                 self.check()
                 with self.lock:
                     active = [(key, dict(task)) for key, task in self.tasks.items()
-                              if task.get("session_id") and task["status"] in {"running", "waiting_approval"}]
+                              if task.get("session_id") and task["status"] in {"running", "waiting_approval", "waiting_input"}]
                 for key, task in active:
                     try:
                         current = self.bridge.task_status(task["session_id"])
@@ -560,7 +582,8 @@ class VoiceController:
                     self.check()
                     with self.lock:
                         self.tasks[key].update(current)
-                    if current["status"] != task["status"]:
+                    if (current["status"] != task["status"] or
+                            (current["status"] == "waiting_input" and current["result"] != task.get("result"))):
                         self.persist()
                         self.check()
                         update = {"session_id": task["session_id"], "title": task["title"], **current}

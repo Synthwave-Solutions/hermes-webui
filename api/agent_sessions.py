@@ -490,6 +490,33 @@ def _project_agent_session_rows(rows: list[dict]) -> list[dict]:
     return projected
 
 
+_COVERING_INDEX_CHECKED: set[str] = set()
+
+
+def _ensure_covering_messages_index(db_path) -> None:
+    """Create ``messages(session_id, role, timestamp)`` once per db and process.
+
+    The sidebar aggregates COUNT/role/MAX(timestamp) per session. With only the
+    (session_id, timestamp) index SQLite reads every full message row, content
+    included; on a cold page cache the cron pass took 8 to 9 s. The covering
+    index answers it from index pages alone (cold 0.9 s). Read-only or locked
+    dbs simply keep the slower plan.
+    """
+    key = str(db_path)
+    if key in _COVERING_INDEX_CHECKED:
+        return
+    _COVERING_INDEX_CHECKED.add(key)
+    try:
+        with closing(sqlite3.connect(key, timeout=5)) as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_messages_session_role_ts "
+                "ON messages(session_id, role, timestamp)"
+            )
+            conn.commit()
+    except sqlite3.Error:
+        pass
+
+
 def read_importable_agent_session_rows(
     db_path: Path,
     limit: int | None = 200,
@@ -606,6 +633,8 @@ def read_importable_agent_session_rows(
                     messages_index_present = True
                 except sqlite3.Error:
                     pass  # read-only db / locked / older schema — degrade gracefully
+        if messages_has_session_id and messages_has_timestamp and 'role' in message_cols:
+            _ensure_covering_messages_index(db_path)
 
         if use_messages_join:
             actual_count_expr = f"COUNT(m.{count_col})"

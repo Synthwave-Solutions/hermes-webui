@@ -65,6 +65,10 @@ def read_profile(name):
         image_url='/api/profile/avatar?profile='+quote(name)+'&v='+str(image.stat().st_mtime_ns) if image.is_file() and not image.is_symlink() else ''
         managed=data.get(builder_key) is not None
         bot={k:meta[k] for k in BOT_TEXT_FIELDS if isinstance(meta.get(k),str)}
+        if name == 'default':
+            bot['title'] = bot.get('title') or 'SynthPulse'
+            bot['role'] = bot.get('role') or 'Chief of Staff'
+            bot['description'] = bot.get('description') or 'Ik verdeel je opdracht over de juiste bots, volg hun werk en breng de resultaten bij elkaar.'
         scout=_stored_scout(meta.get('scout'),path.parent)
         if scout:bot['scout']=scout
         duties=_stored_responsibilities(meta.get('responsibilities'))

@@ -17,7 +17,8 @@ def test_warm_and_standalone_transcripts(monkeypatch, allow_outbound_network):
     import socketserver
 
     class Model:
-        def transcribe(self, source, *, language, beam_size):
+        def transcribe(self, source, *, language, beam_size, **options):
+            assert bool(options.get("vad_filter")) == (language == "nl")
             assert beam_size == 3
             data = source.read() if hasattr(source, "read") else Path(source).read_bytes()
             return [SimpleNamespace(text=(language or "auto") + " " + data.decode())], None

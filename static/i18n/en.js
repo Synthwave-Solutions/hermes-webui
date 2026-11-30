@@ -43,6 +43,7 @@ window.__registerHermesLocale('en', {
   "voice_workspace_task_count": "{1} of {0} done",
   "voice_workspace_task_starting": "Starting",
   "voice_workspace_task_running": "Running",
+  "voice_workspace_task_waiting_input": "Needs an answer",
   "voice_workspace_task_waiting_approval": "Needs approval",
   "voice_workspace_task_done": "done",
   "voice_workspace_task_error": "Failed",

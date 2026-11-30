@@ -12473,8 +12473,8 @@ def handle_get(handler, parsed) -> bool:
         return org_structure.handle_get(handler, parsed)
 
     if parsed.path in ("/api/studio/usecases", "/api/studio/usecase", "/api/studio/backlog", "/api/studio/playbooks",
-                       "/api/studio/playbook", "/api/studio/media", "/api/studio/prompts", "/api/studio/profile",
-                       "/api/studio/summary", "/api/studio/roadmap", "/api/studio/roadmap/options",
+                       "/api/studio/delivery-projects", "/api/studio/playbook", "/api/studio/media", "/api/studio/prompts",
+                       "/api/studio/profile", "/api/studio/summary", "/api/studio/roadmap", "/api/studio/roadmap/options",
                        "/api/studio/hours"):
         from api import studio
         return studio.handle_get(handler, parsed)
@@ -12552,10 +12552,12 @@ def handle_get(handler, parsed) -> bool:
             if watch_page(parsed.path, parse_qs(parsed.query), handler.headers.get("User-Agent", "")):
                 watch = _INDEX_HTML_PATH.with_name("watch.html").read_text(encoding="utf-8")
                 from api.watch_center import reader_key
+                from api.watch_speech import opted_in
+                watch = watch.replace("__WATCH_CLOUD_VOICE__", "1" if opted_in(handler) else "0")
                 watch = watch.replace("__WATCH_READER__", reader_key(handler)).replace("__WATCH_BASE__", watch_base(parsed.path))
                 return t(handler, watch.replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token)),
                          content_type="text/html; charset=utf-8",
-                         extra_headers={"Vary": "User-Agent", "X-SynthPulse-Surface": "watch"})
+                         extra_headers={"Vary": "User-Agent, Cookie", "Cache-Control": "private, no-store", "X-SynthPulse-Surface": "watch"})
             html = _render_index_shell_base().replace(
                 "__CSRF_TOKEN_JSON__", json.dumps(csrf_token)
             )
@@ -13658,8 +13660,13 @@ def handle_get(handler, parsed) -> bool:
             except Exception:
                 logger.debug("subagent thread restore failed for %s", sid, exc_info=True)
                 workers = []
-        from api.bot_specialists import snapshot as specialist_snapshot
-        workers = workers + specialist_snapshot(sid)
+        from api.bot_specialists import team_snapshot
+        def visible_child(child_id):
+            try:
+                return _session_visible_to_request(get_session(child_id, metadata_only=True), handler)
+            except KeyError:
+                return False
+        workers = workers + team_snapshot(sid, visible_child)
         active = any(w.get("status") in {"queued", "running"} and not w.get("restored") for w in workers)
         return j(handler, {"session_id": sid, "subagents": workers, "active": active, "server_time": time.time()})
 
@@ -14948,7 +14955,7 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path in ("/api/studio/usecase", "/api/studio/step", "/api/studio/delete", "/api/studio/backlog",
                        "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",
-                       "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
+                       "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
                        "/api/studio/prompts", "/api/studio/profile", "/api/studio/roadmap"):
         from api import studio
         return studio.handle_post(handler, parsed, body)
@@ -18851,6 +18858,29 @@ def _handle_sse_stream(handler, parsed):
     if not _stream_id_visible_to_request_profile(handler, stream_id):
         return True
     stream = STREAMS.get(stream_id)
+    if "watch_session" in qs:
+        from api import watch_voice
+        sid = qs["watch_session"][0]
+        if not stream or not hasattr(stream, "subscribe") or not watch_voice.owns_stream(sid, stream_id):
+            return j(handler, {"error": "Watch stream unavailable"}, status=404)
+        subscriber = stream.subscribe()
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("X-Accel-Buffering", "no")
+            handler.send_header("Connection", "close")
+            end_sse_headers(handler)
+            _sse_set_write_deadline(handler)
+            for event, data in watch_voice.updates(sid, stream_id, subscriber):
+                if not _stream_id_visible_to_request_profile(handler, stream_id, emit_error=False):
+                    break
+                _sse(handler, event, data)
+        except _CLIENT_DISCONNECT_ERRORS:
+            pass
+        finally:
+            stream.unsubscribe(subscriber)
+        return True
     if stream is None:
         if _stream_runner_run_events(handler, stream_id, _runner_stream_cursor_from_query(qs)):
             return True
