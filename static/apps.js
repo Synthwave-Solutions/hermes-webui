@@ -24,7 +24,7 @@
     if(!draft||!msp.request_apps||loading||failed)return;
     const nl=lang()==='nl',form=el('form',null,'apps-request'),fields=el('fieldset');fields.disabled=requestBusy;
     form.append(el('h2',nl?'App aanvragen':'Request app'));
-    form.append(el('p',nl?'Eén gedeelde inrichting voor de organisatie of meerdere afdelingen, of een uitbreiding van deze AI-omgeving.':'One shared setup for your organisation or departments, or an addition to this AI environment.'));
+    form.append(el('p',nl?'Eén gedeelde inrichting voor de organisatie of meerdere afdelingen, of een uitbreiding van alleen deze SynthPulse.':'One shared setup for your organisation or departments, or an addition to this AI environment.'));
     const appLabel=el('label',nl?'Welke app wil je gebruiken?':'Which app would you like to use?'),appSelect=el('select');appSelect.id='appRequestApp';appSelect.required=true;
     const placeholder=el('option',nl?'Kies een app':'Choose an app');placeholder.value='';appSelect.append(placeholder);
     for(const app of msp.requestable_apps||[]){const option=el('option',localized(app.name));option.value=app.id;appSelect.append(option);}
@@ -32,12 +32,12 @@
     const pending=(msp.app_intakes||[]).filter(item=>item.app_id===draft.app_id);
     if(pending.length)fields.append(el('p',(nl?'Deze app heeft al openstaande aanvragen: ':'This app already has open requests: ')+pending.map(item=>'#'+item.number).join(', ')+(nl?'. Voor dezelfde groep voegen we je toelichting toe aan de bestaande aanvraag.':'. For the same group, we add your note to the existing request.')));
     const scopeLabel=el('label',nl?'Wie gaan dit gebruiken?':'Who will use this?'),select=el('select');select.id='appRequestScope';
-    for(const [value,label] of [['organisation',nl?'Hele organisatie':'Whole organisation'],['departments',nl?'Eén of meer afdelingen':'One or more departments'],['environment',nl?'Deze AI-omgeving':'This AI environment']]){const o=el('option',label);o.value=value;select.append(o);}
+    for(const [value,label] of [['organisation',nl?'Hele organisatie':'Whole organisation'],['departments',nl?'Eén of meer afdelingen':'One or more departments'],['environment',nl?'Alleen deze SynthPulse':'This AI environment']]){const o=el('option',label);o.value=value;select.append(o);}
     select.value=draft.scope;select.addEventListener('change',()=>{draft.scope=select.value;draft.departments=[];render();$('appRequestScope')?.focus();});scopeLabel.append(select);fields.append(scopeLabel);
     if(draft.scope==='departments'){
       const group=el('fieldset',null,'app-request-departments');group.append(el('legend',nl?'Selecteer afdelingen':'Select departments'));
       for(const d of msp.departments||[]){const label=el('label'),check=el('input');check.type='checkbox';check.checked=draft.departments.includes(d.id);check.addEventListener('change',()=>{draft.departments=(check.checked?[...draft.departments,d.id]:draft.departments.filter(id=>id!==d.id)).sort();});label.append(check,el('span',d.name));group.append(label);}
-      if(!(msp.departments||[]).length)group.append(el('p',nl?'Er zijn nog geen afdelingen ingericht. Kies de hele organisatie of deze omgeving.':'No departments are configured yet. Choose the whole organisation or this environment.'));
+      if(!(msp.departments||[]).length)group.append(el('p',nl?'Er zijn nog geen afdelingen ingericht. Kies de hele organisatie of alleen deze SynthPulse.':'No departments are configured yet. Choose the whole organisation or this environment.'));
       fields.append(group);
     }
     const noteLabel=el('label',nl?'Wat wil je samen kunnen doen?':'What would you like to do together?'),note=el('textarea');note.required=true;note.minLength=12;note.maxLength=2000;note.rows=4;note.value=draft.note;note.addEventListener('input',()=>{draft.note=note.value;});noteLabel.append(note);fields.append(noteLabel);
@@ -92,7 +92,7 @@
           if(msp.request_apps&&(msp.requestable_apps||[]).some(app=>app.id===id)){
             const request=btn(nl?'App aanvragen':'Request app',()=>startRequest(id));request.disabled=requestBusy||mutation||!!draft;support.append(request);
             const pending=(msp.app_intakes||[]).filter(item=>item.app_id===id);
-            if(pending.length)support.append(el('p',(nl?'Openstaande aanvragen: ':'Open requests: ')+pending.map(item=>'#'+item.number+' · '+(item.scope==='organisation'?(nl?'organisatiebreed':'organisation'):item.scope==='departments'?item.departments.join(', '):(nl?'AI-omgeving':'AI environment'))).join('; ')));
+            if(pending.length)support.append(el('p',(nl?'Openstaande aanvragen: ':'Open requests: ')+pending.map(item=>'#'+item.number+' · '+(item.scope==='organisation'?(nl?'organisatiebreed':'organisation'):item.scope==='departments'?item.departments.join(', '):(nl?'deze SynthPulse':'AI environment'))).join('; ')));
           }
           if(sub)support.append(el('p',(sub.active_level||sub.requested_level||'')+' · '+(sub.status==='active'?(nl?'Actief':'Active'):sub.status)));
           support.append(btn(nl?'Aanbod bekijken':'View offers',()=>window.SynthPulseMSP?.openOrders(id)));
@@ -115,7 +115,7 @@
     const toolbar=el('div',null,'apps-toolbar'),searchLabel=el('label',c.search),search=el('input');search.id='appsSearch';search.type='search';search.placeholder=c.search;search.value=query;search.addEventListener('input',()=>{query=search.value;renderList();});searchLabel.append(search);
     const filterLabel=el('label',c.category),filter=el('select');filter.id='appsCategory';
     for(const key of ['all',...categories]){if(key!=='all'&&!(rows||[]).some(r=>(r.category||'creative')===key))continue;const option=el('option',c[key]);option.value=key;filter.append(option);}if(![...filter.options].some(o=>o.value===category))category='all';filter.value=category;filter.addEventListener('change',()=>{category=filter.value;renderList();});filterLabel.append(filter);toolbar.append(searchLabel,filterLabel);root.append(toolbar);
-    if((rows||[]).some(r=>r.placement==='shared')){const label=el('label',lang()==='nl'?'Werkruimte':'Workspace'),select=el('select');select.id='appsPlacement';for(const [value,title] of [['all',lang()==='nl'?'Alle werkruimtes':'All workspaces'],['shared',lang()==='nl'?'Gedeelde organisatieruimte':'Shared organisation space'],['environment',lang()==='nl'?'Deze AI-omgeving':'This AI environment']]){const option=el('option',title);option.value=value;select.append(option);}select.value=placement;select.addEventListener('change',()=>{placement=select.value;renderList();});label.append(select);toolbar.append(label);}else placement='all';
+    if((rows||[]).some(r=>r.placement==='shared')){const label=el('label',lang()==='nl'?'Werkruimte':'Workspace'),select=el('select');select.id='appsPlacement';for(const [value,title] of [['all',lang()==='nl'?'Alle werkruimtes':'All workspaces'],['shared',lang()==='nl'?'Gedeelde organisatieruimte':'Shared organisation space'],['environment',lang()==='nl'?'Deze SynthPulse':'This AI environment']]){const option=el('option',title);option.value=value;select.append(option);}select.value=placement;select.addEventListener('change',()=>{placement=select.value;renderList();});label.append(select);toolbar.append(label);}else placement='all';
     const count=el('p',null,'apps-count');count.id='appsCount';count.setAttribute('role','status');const list=el('div');list.id='appsList';root.append(count,list);
     if($('appsSidebar'))$('appsSidebar').textContent=c.sidebar;
     renderList();

@@ -35,6 +35,9 @@
       empty_start: 'Zelf opbouwen', empty_template: 'Start met een voorbeeldindeling',
       empty_member: 'Je zit nog niet in een team. Vraag je lead of beheerder om je in te delen.',
       no_access: 'Dit scherm is voor organisatie- en afdelingsbeheerders.',
+      denied_body: 'Management laat per team zien wat automatisering oplevert en kost. Dit scherm is voor beheerders van de organisatie en van afdelingen.',
+      denied_ask: 'Vraag {n} om toegang', denied_ask_any: 'Vraag je beheerder om toegang tot Management.',
+      denied_subject: 'Toegang tot Management in SynthPulse', denied_mail: 'Hoi {n},\n\nKun je me toegang geven tot Management in SynthPulse?\n\nDank je.',
       unassigned: 'Niet ingedeeld', unassigned_hint: 'Bots en taken die nog geen team hebben.',
       assign: 'Indelen in team', choose_team: 'Kies team', none: 'Geen',
       running_now: 'Draait nu', playbooks: 'Playbooks', waiting: 'Wacht op actie', saving: 'Besparing',
@@ -107,6 +110,9 @@
       empty_start: 'Build it yourself', empty_template: 'Start from an example structure',
       empty_member: 'You are not in a team yet. Ask your lead or administrator to place you.',
       no_access: 'This screen is for organisation and department administrators.',
+      denied_body: 'Management shows per team what automation delivers and costs. This screen is for organisation and department administrators.',
+      denied_ask: 'Ask {n} for access', denied_ask_any: 'Ask your administrator for access to Management.',
+      denied_subject: 'Access to Management in SynthPulse', denied_mail: 'Hi {n},\n\nCould you give me access to Management in SynthPulse?\n\nThank you.',
       unassigned: 'Unassigned', unassigned_hint: 'Bots and tasks without a team yet.',
       assign: 'Place in team', choose_team: 'Choose team', none: 'None',
       running_now: 'Running now', playbooks: 'Playbooks', waiting: 'Needs action', saving: 'Savings',
@@ -690,10 +696,31 @@
 
   async function loadMgmt(){
     await loadMe(true);
-    M.error = '';
+    M.error = ''; M.denied = false;
     try { M.data = await call('/api/management/overview?period=' + M.period + (M.compare ? '&compare=previous' : '')); }
-    catch (e) { M.data = null; M.error = e && e.status === 403 ? w('no_access') : errMsg(e); }
+    catch (e) { M.data = null; M.denied = !!(e && e.status === 403); M.error = M.denied ? w('no_access') : errMsg(e); }
+    if (M.denied && M.askAdmin === undefined) M.askAdmin = await adminToAsk();
     renderMgmt();
+  }
+  // Somebody without access gets a way forward: the administrator of their own department when the
+  // structure names one (the organisation's own admins are not visible to a member), else a plain line.
+  const normMail = v => String(v || '').trim().toLowerCase();
+  async function adminToAsk(){
+    try {
+      const s = O.structure || await call('/api/org/structure');
+      const mine = normMail(me && me.email), depts = Object.values((s && s.departments) || {});
+      const own = new Set(Object.values((s && s.teams) || {}).filter(t => t.lead === mine || (t.members || []).includes(mine)).map(t => t.department));
+      const ordered = depts.filter(d => own.has(d.key)).concat(depts.filter(d => !own.has(d.key)));
+      for (const d of ordered) for (const a of d.admins || []) if (normMail(a) && normMail(a) !== mine) return normMail(a);
+    } catch (_e) { /* no structure to read: the plain line */ }
+    return '';
+  }
+  function deniedHtml(){
+    const email = M.askAdmin || '';
+    const name = email ? (window.SPScope && window.SPScope.personName ? window.SPScope.personName(email) : email) : '';
+    const mail = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(w('denied_subject')) + '&body=' + encodeURIComponent(w('denied_mail', { n: name })) : '';
+    return `<div class="om-empty om-denied" data-om-denied><h3>${H(w('mgmt'))}</h3><p>${H(w('denied_body'))}</p>
+      ${email ? `<div class="om-actions"><a class="sm-btn primary" href="${H(mail)}" data-om-ask-admin>${H(w('denied_ask', { n: name }))}</a></div>` : `<p class="om-muted">${H(w('denied_ask_any'))}</p>`}</div>`;
   }
 
   function mgmtActions(){
@@ -820,8 +847,10 @@
   }
 
   function renderMgmt(){
-    const body = shell('mainManagement', w('mgmt'), mgmtActions());
+    // Period, prices and export only mean something with the figures; without access they stay away.
+    const body = shell('mainManagement', w('mgmt'), M.denied ? '' : mgmtActions());
     if (!body) return;
+    if (M.denied) { body.innerHTML = deniedHtml(); return; }
     if (M.error) { body.innerHTML = `<div class="om-empty"><h3>${H(w('mgmt'))}</h3><p>${H(M.error)}</p></div>`; return; }
     const d = M.data;
     if (!d) { body.innerHTML = '<p class="om-muted">…</p>'; return; }

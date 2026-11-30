@@ -74,7 +74,7 @@ _ROWS = (
             'Edit Excel workbooks with cells, formulas and AI assistance.', 'office_apps', 'productivity', 'platform'),
     AppSpec('hermes_slides', 'SynthPulse Office Slides (PowerPoint)', 'Maak en bewerk PowerPoint-presentaties met dia’s en AI-hulp.',
             'Create and edit PowerPoint presentations with slides and AI assistance.', 'office_apps', 'productivity', 'platform'),
-    AppSpec('hermes_pdf', 'SynthPulse Office PDF', 'Open pdf-documenten in je AI-omgeving en gebruik de beschikbare annotatie- en AI-functies.',
+    AppSpec('hermes_pdf', 'SynthPulse Office PDF', 'Open pdf-documenten in SynthPulse en gebruik de beschikbare annotatie- en AI-functies.',
             'Open PDF documents in your AI environment and use the available annotation and AI features.', 'office_apps', 'productivity', 'platform'),
     AppSpec('hermes_markdown', 'SynthPulse Office Markdown', 'Schrijf en bewerk Markdown met een teksteditor en AI-hulp.',
             'Write and edit Markdown with a text editor and AI assistance.', 'office_apps', 'productivity', 'platform'),

@@ -169,9 +169,9 @@ def test_overview_for_an_organisation_admin_in_a_personal_session(env):
     # The compact card: one table block the chat draws itself.
     assert got["card"].startswith("```table\n") and got["card"].endswith("\n```")
     card = json.loads(got["card"].split("\n", 1)[1].rsplit("\n", 1)[0])
-    assert card["columns"] == ["Plek", "Model", "Aanbieder", "Afrekening", "Beschikbaar"]
-    assert card["rows"] == [[1, "regolo/model-a", "Regolo", "AI-tegoed", "Ja"], [2, "mistral/model-b", "Mistral", "Eigen sleutel", "Ja"]]
-    assert "Via de modelrouter" in card["subtitle"] and "1 eigen verbinding" in card["subtitle"]
+    assert card["columns"] == ["Volgorde", "Model", "Aanbieder", "Betaald via", "Beschikbaar"]
+    assert card["rows"] == [["Eerste keus", "regolo/model-a", "Regolo", "AI-tegoed", "Ja"], ["Terugval", "mistral/model-b", "Mistral", "Eigen sleutel", "Ja"]]
+    assert "Loopt via de modelrouter" in card["subtitle"] and "1 eigen verbinding" in card["subtitle"]
     text = json.dumps(got)
     assert "MUST-NOT-PASS" not in text and PROOF not in text and SECRET_HEX not in text
     for dash in (chr(0x2013), chr(0x2014)):
@@ -218,7 +218,8 @@ def test_every_change_waits_for_the_approval_and_only_then_confirms(env):
     assert posts()[4]["body"]["route"] == "primary" and posts()[4]["body"]["model"] == "mistral/model-b"
     assert re.fullmatch(r"[0-9a-f-]{36}", posts()[0]["body"]["request_key"])
     # The card names the connection, and a connection that is not the organisation's own gets no card at all.
-    assert '"Eigen Mistral" (conn-1)' in env.approvals[0]["reason"]
+    assert '"Eigen Mistral"' in env.approvals[0]["reason"] and "conn-1" not in env.approvals[0]["reason"]
+    assert "conn-1" not in env.approvals[0]["target"]
     asked = len(env.approvals)
     assert tool.run({"action": "disable", "connection_id": "conn-0"}, ident(ADMIN), env.yes)["error"] == "not_editable"
     assert tool.run({"action": "disable", "connection_id": "conn-9"}, ident(ADMIN), env.yes)["error"] == "not_found"
@@ -253,7 +254,9 @@ def test_a_secret_is_never_accepted_used_or_repeated(env):
     for args in attempts:
         got = tool.run(args, ident(ADMIN), env.yes)
         assert got["ok"] is False and got["error"] == "secret_refused", args
-        assert got["message"] == tool.SECRET_REFUSED
+        assert got["message"] == tool.SECRET_REFUSED and "prepare_connection" not in got["message"]
+        assert got["message_en"] == tool.SECRET_REFUSED_EN and "prepare_connection" not in got["message_en"]
+        assert "action=prepare_connection" in got["next_step"]
         assert FAKE_KEY not in json.dumps(got) and "abcdefgh12345678" not in json.dumps(got)
     assert env.plane.requests == [] and env.approvals == []            # nothing sent, and no card that would show the value
     # The handler the engine calls gives the same refusal as text.
@@ -297,3 +300,15 @@ def test_the_toolset_is_only_offered_to_who_can_use_the_tool(env, monkeypatch):
         assert tool.toolsets_for(base, who) == ["file", "web"], who
     from api.capability_risk import TOOLSET_RISKS
     assert tool.TOOLSET in TOOLSET_RISKS
+
+
+def test_the_key_refusal_is_truthful_about_the_conversation():
+    """The tool does not use the key, but the typed message stays in the conversation: say so, and name the way out."""
+    for text in (tool.SECRET_REFUSED, tool.SECRET_REFUSED_EN):
+        assert "\u2013" not in text and "\u2014" not in text          # no en or em dash
+    nl, en = tool.SECRET_REFUSED, tool.SECRET_REFUSED_EN
+    assert "niet bewaard" not in nl and "not stored" not in en and "not saved" not in en
+    assert nl.startswith("Deze sleutel gebruik ik niet") and "Hij staat wel in dit gesprek" in nl
+    assert "Verwijder dit gesprek" in nl and "trek de sleutel in bij de aanbieder" in nl and "beveiligde formulier" in nl
+    assert en.startswith("I will not use this key") and "It is in this conversation" in en
+    assert "Delete this conversation" in en and "revoke the key with the provider" in en and "secure form" in en

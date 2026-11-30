@@ -74,11 +74,11 @@
     discuss: 'Bespreek in chat', delete: 'Verwijderen', confirm_delete: 'Use case verwijderen?', empty_list: 'Nog geen use cases. Begin met een gesprek over je werk.',
     components: 'onderdelen', built_n: 'gebouwd', need_input: 'Vertel eerst iets, dan gaat de Super Agent aan de slag.',
     chat_prompt: 'Ik werk in Studio aan de use case "{t}". Help me verder: {s}',
-    consultant: 'Agentic Consultant', consultant_none: 'Nog niemand', nav_progress: 'Voortgang', nav_plan: 'Roadmap',
+    consultant: 'Agentic Consultant', consultant_none: 'Nog niet toegewezen', nav_progress: 'Voortgang', nav_plan: 'Roadmap',
     pg_intro: 'Hoe ver elke use case is, wie van Synthwave meewerkt en wat het per week oplevert.',
-    pg_uc: 'Use case', pg_team: 'Team', pg_phase: 'Fase', pg_consultant: 'Agentic Consultant', pg_saved: 'Uren per week bespaard', pg_measured: 'Gemeten, 30 dagen',
+    pg_uc: 'Use case', pg_team: 'Team', pg_phase: 'Fase', pg_consultant: 'Agentic Consultant', pg_saved: 'Uren per week bespaard', pg_measured: 'Gemeten (30 dagen)',
     read_only: 'Je kunt deze use case bekijken, niet wijzigen.',
-    pg_empty: 'Nog geen use cases om te tonen.', pg_total: '{n} use cases, samen {h} uur per week bespaard volgens het ontwerp.', pg_unknown: 'nog bepalen', pg_hours: 'uur'
+    pg_empty: 'Nog geen use cases. Start een quickscan: daarin vind je samen uit wat de Super Agent kan overnemen.', pg_total: '{n} use cases, samen {h} uur per week bespaard volgens het ontwerp.', pg_live: 'In meetfase: {n}.', pg_not_measured: 'nog niet gemeten', pg_unknown: 'nog niet bepaald', pg_hours: 'uur'
   };
   const EN = {
     generating_discover: 'Preparing the opportunity tree…', generating_design: 'Preparing the process design…', generating_playbook: 'Preparing the automation plan…',
@@ -143,11 +143,11 @@
     discuss: 'Discuss in chat', delete: 'Delete', confirm_delete: 'Delete this use case?', empty_list: 'No use cases yet. Start with a conversation about your work.',
     components: 'components', built_n: 'built', need_input: 'Tell something first, then the Super Agent gets to work.',
     chat_prompt: 'I am working in Studio on the use case "{t}". Help me further: {s}',
-    consultant: 'Agentic Consultant', consultant_none: 'Nobody yet', nav_progress: 'Progress', nav_plan: 'Roadmap',
+    consultant: 'Agentic Consultant', consultant_none: 'Not assigned yet', nav_progress: 'Progress', nav_plan: 'Roadmap',
     pg_intro: 'How far each use case is, who from Synthwave works on it and what it saves per week.',
     pg_uc: 'Use case', pg_team: 'Team', pg_phase: 'Phase', pg_consultant: 'Agentic Consultant', pg_saved: 'Hours saved per week', pg_measured: 'Measured, 30 days',
     read_only: 'You can view this use case, not change it.',
-    pg_empty: 'No use cases to show yet.', pg_total: '{n} use cases, together {h} hours saved per week by design.', pg_unknown: 'to be determined', pg_hours: 'hours'
+    pg_empty: 'No use cases yet. Start a quickscan: together you find out what the Super Agent can take over.', pg_total: '{n} use cases, together {h} hours saved per week by design.', pg_live: 'Being measured: {n}.', pg_not_measured: 'not measured yet', pg_unknown: 'to be determined', pg_hours: 'hours'
   };
   const lang = () => ((document.documentElement.lang || 'nl').toLowerCase().startsWith('en') ? 'en' : 'nl');
   const w = (k, v) => { let s = (lang() === 'en' ? EN : NL)[k] || NL[k] || k; if (v) for (const [a, b] of Object.entries(v)) s = s.replace('{' + a + '}', b); return s; };
@@ -271,7 +271,7 @@
   // The partner named on a use case: their badge with the name, or nothing.
   function consultantBadge(email){
     const P = window.SPPartners, p = P && email ? P.get(email) : null;
-    return p ? `<span class="om-badge sp-partner" title="${H(P.label(p.role))}">${H(P.label(p.role))} · ${H(P.name(p))}</span>` : '';
+    return p ? `<span class="om-badge sp-partner" title="${H(P.label(p.role))}">${H(P.name(p))} · ${H(P.short(p.role))}</span>` : '';
   }
   const hours = v => (v == null ? '' : Number(v).toLocaleString(lang() === 'en' ? 'en-GB' : 'nl-NL', { maximumFractionDigits: 1 }));
   // Progress for the customer: use case, phase, consultant, hours saved per week.
@@ -281,15 +281,19 @@
     if (d.error) return `<div class="om-empty"><p>${H(d.error)}</p></div>`;
     const rows = d.use_cases || [];
     const P = window.SPPartners;
-    if (!rows.length) return `<p class="om-intro">${H(w('pg_intro'))}</p>${P ? P.teamHtml(false) : ''}<div class="om-empty"><p>${H(w('pg_empty'))}</p></div>`;
-    return `<p class="om-intro">${H(w('pg_intro'))}</p>${P ? P.teamHtml(false) : ''}
+    const team = P ? P.teamHtml(false) : '';
+    if (!rows.length) return `<p class="om-intro">${H(w('pg_intro'))}</p><div class="om-empty"><p>${H(w('pg_empty'))}</p><div class="om-actions"><button type="button" class="sm-btn primary" data-st-new>${H(w('new_uc'))}</button></div></div>${team}`;
+    // The answer first (how many, what it saves), then the list, then who works on it.
+    const live = rows.filter(r => r.phase === 'measure').length;
+    return `<p class="om-intro">${H(w('pg_intro'))}</p>
+      <p class="st-progress-sum">${H(w('pg_total', { n: String(d.totals.use_cases), h: hours(d.totals.hours_week_saved) }))}${live ? ' ' + H(w('pg_live', { n: String(live) })) : ''}</p>
       <div class="om-table-wrap st-progress"><table class="om-table"><thead><tr><th>${H(w('pg_uc'))}</th><th>${H(w('pg_phase'))}</th><th>${H(w('pg_consultant'))}</th><th class="num">${H(w('pg_saved'))}</th><th class="num">${H(w('pg_measured'))}</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td><button type="button" class="om-link st-progress-open" data-st-open="${H(r.id)}">${H(r.title || w('untitled'))}</button><div class="om-small om-muted">${H(r.team_name || w('none'))}${r.owner_name ? ' · ' + H(r.owner_name) : ''}</div></td>
           <td><span class="om-badge">${H(w('p_' + (r.phase || 'discover')))}</span></td>
           <td>${r.consultant ? `${H(r.consultant_name || r.consultant)}` : `<span class="om-muted">${H(w('consultant_none'))}</span>`}</td>
-          <td class="num">${r.hours_week_saved == null ? `<span class="om-muted">${H(w('pg_unknown'))}</span>` : H(hours(r.hours_week_saved))}</td>
-          <td class="num">${r.measured_hours_saved_30d ? H(hours(r.measured_hours_saved_30d)) + ' ' + H(w('pg_hours')) : '<span class="om-muted">0</span>'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="om-small om-muted st-progress-total">${H(w('pg_total', { n: String(d.totals.use_cases), h: hours(d.totals.hours_week_saved) }))}</p>`;
+          <td class="num">${r.hours_week_saved == null ? `<span class="om-muted">${H(w('pg_unknown'))}</span>` : H(hours(r.hours_week_saved)) + ' ' + H(w('pg_hours'))}</td>
+          <td class="num">${r.measured_hours_saved_30d ? H(hours(r.measured_hours_saved_30d)) + ' ' + H(w('pg_hours')) : `<span class="om-muted">${H(w('pg_not_measured'))}</span>`}</td></tr>`).join('')}</tbody></table></div>
+      ${team}`;
   }
   async function loadProgress(){
     try { St.progress = await call('/api/studio/summary'); if (window.SPPartners) window.SPPartners.set(St.progress.partners); }
@@ -305,7 +309,7 @@
     return `<button type="button" class="st-card" data-st-open="${H(r.id)}">
           <span class="st-card-title ${r.title ? '' : 'st-side-untitled'}">${H(r.title || w('untitled'))}</span>
           <span class="om-muted om-small">${H(audience)} · ${H(w('p_' + (r.phase || 'discover')))}</span>
-          <span class="st-card-meta">${consultantBadge(r.consultant)}<span class="om-badge">${H(r.components || 0)} ${H(w('components'))}</span>${r.built ? `<span class="om-badge ok">${H(r.built)} ${H(w('built_n'))}</span>` : ''}${other ? `<span class="st-card-owner">${window.SPScope.face(sc, r.owner, 'st-face-xs')}${H(window.SPScope.personName(r.owner))}</span>` : ''}</span>
+          <span class="st-card-meta">${consultantBadge(r.consultant)}${r.components ? `<span class="om-badge">${H(r.components)} ${H(w('components'))}</span>` : ''}${r.built ? `<span class="om-badge ok">${H(r.built)} ${H(w('built_n'))}</span>` : ''}${other ? `<span class="st-card-owner">${window.SPScope.face(sc, r.owner, 'st-face-xs')}${H(window.SPScope.personName(r.owner))}</span>` : ''}</span>
         </button>`;
   }
   function renderList(){
@@ -865,7 +869,7 @@
       if (b.hasAttribute('data-st-new')) {
         if (St.live || St.voiceStarting) await stopLive(false);
         St.voiceError = false; St.oppView = 'tree'; St.draft = '';
-        if (St.tab === 'home') { St.backTab = 'home'; St.tab = 'usecases'; await loadList(); render(); return; }
+        if (St.tab === 'home' || St.tab === 'progress') { St.backTab = St.tab; St.tab = 'usecases'; await loadList(); render(); return; }
         try { St.doc = await post('/api/studio/usecase', SPPortfolio.scanPayload(r.querySelector('[data-st-audience]')?.value || St.newAudience)); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); }
         render(); return;
       }

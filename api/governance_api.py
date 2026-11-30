@@ -473,6 +473,8 @@ def _handle_me(handler, parsed, policy, subject, access) -> bool:
             "nav_audience": _nav_audience(access, policy),
             "workspace_navigation": workspace_navigation(access, policy),
             "delegated_scope": delegated_scope(policy, subject).to_dict(),
+            # "hq" or "client": lets the client tell a customer's people from the supplier's own staff.
+            "installation_kind": getattr(policy, "installation_kind", "") or "client",
         },
     )
     return True

@@ -15,6 +15,28 @@ function assistantDisplayName(){
   if(S.activeProfile&&S.activeProfile!=='default') return S.activeProfile.charAt(0).toUpperCase()+S.activeProfile.slice(1);
   return defaultAssistantDisplayName(window._botName);
 }
+// The product is SynthPulse; the agent that speaks in it is the Super Agent. A bot of its own
+// (another profile, or a name somebody gave the default assistant) keeps that name.
+function agentSpeakerName(name){
+  const shown=name||assistantDisplayName();
+  return shown==='SynthPulse'?'Super Agent':shown;
+}
+// YOLO (run every tool without asking) is an operator switch. People of a customer organisation
+// who are not platform administrators do not see it; an HQ installation has no customer people,
+// and without a governance identity (a single-user install) nothing is hidden. The server still
+// decides what a session may do; this only keeps the switch out of sight.
+function spIsCustomerRole(){
+  const me=window.__GOV_ME__;
+  if(!me||!me.email) return false;
+  const scope=(me.delegated_scope&&me.delegated_scope.scope)||'none';
+  return me.installation_kind!=='hq'&&scope!=='platform'&&!me.is_bootstrap_admin;
+}
+function yoloHiddenForRole(){ return spIsCustomerRole(); }
+function composerIdlePlaceholder(name){
+  const shown=name||assistantDisplayName();
+  if(shown==='SynthPulse') return (typeof spT==='function')?spT('composer_placeholder_agent','Ask the Super Agent\u2026'):'Ask the Super Agent\u2026';
+  return (typeof spT==='function')?spT('composer_placeholder_named','Message {0}\u2026',shown):'Message '+shown+'\u2026';
+}
 const INFLIGHT={};  // keyed by session_id while request in-flight
 const SESSION_QUEUES={};  // keyed by session_id for queued follow-up turns
 const MAX_UPLOAD_BYTES=(window.__HERMES_CONFIG__&&window.__HERMES_CONFIG__.maxUploadBytes)||20*1024*1024;
@@ -8854,7 +8876,7 @@ function _applyBusyComposerPlaceholder(){
   if(_compressionPlaceholderSaved!==null) return;
   if(input.disabled) return;
   if(_composerHasContent()) return;
-  const idlePlaceholder=(typeof spT==='function')?spT('composer_placeholder_named','Message {0}\u2026',assistantDisplayName()):'Message '+assistantDisplayName()+'\u2026';
+  const idlePlaceholder=composerIdlePlaceholder(assistantDisplayName());
   if(!window._showBusyPlaceholderHint||!S.busy){
     input.placeholder=idlePlaceholder;
     return;
@@ -11808,8 +11830,9 @@ function isTpsDisplayEnabled(){
 }
 function _assistantRoleHtml(tsTitle='', tpsText=''){
   const _bn=assistantDisplayName();
+  const speaker=agentSpeakerName(_bn);
   const tps=(isTpsDisplayEnabled()&&tpsText)?`<span class="msg-tps-inline" title="Tokens per second">${esc(tpsText)}</span>`:'';
-  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${esc(_bn.charAt(0).toUpperCase())}</div><span class="msg-role-name">${esc(_bn)}</span>${tps}</div>`;
+  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${esc(speaker.charAt(0).toUpperCase())}</div><span class="msg-role-name">${esc(speaker)}</span>${tps}</div>`;
 }
 function _setAssistantTurnTps(turn, tpsText=''){
   if(!turn) return;
@@ -12484,7 +12507,7 @@ function _wireTransparentHeaderToggle(header){
 }
 function _transparentToolDetailHtml(tc, status){
   const args=tc&&tc.args&&typeof tc.args==='object'?tc.args:{};
-  const argEntries=Object.entries(args);
+  const argEntries=typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(args)):Object.entries(args);
   // The tool name is already shown in the row header and the status is shown as
   // a badge, so don't repeat them as pseudo-args in the body. Only surface a
   // duration meta when present. (Trifecta finding V6 — reduce redundancy.)
@@ -13586,9 +13609,12 @@ function _anchorSceneNodeForRow(row, opts){
       });
     }
   }else if(row.role==='control'){
+    // A control row carries the event name ("approval", "clarify"); the reader sees what it means instead.
+    const controlWords={approval:['activity_waiting_approval','Waiting for your approval'],clarify:['activity_waiting_answer','Waiting for your answer']}[String(row.source_event_type||'')];
+    const controlLabel=controlWords?((typeof spT==='function')?spT(controlWords[0],controlWords[1]):controlWords[1]):'';
     node=_activityStatusNode({
       kind:settled?'done':'waiting',
-      label:row.text||row.source_event_type||'Waiting',
+      label:row.text||controlLabel||row.source_event_type||'Waiting',
       status:settled?'done':'running',
       id:row.row_id||row.local_id||'',
     });
@@ -18798,6 +18824,17 @@ function _decodeToolLabelEntities(value){
     .replace(/&amp;/g,'&');
 }
 function _redactToolTargetLabel(value){
+  // A long token with upper and lower case, three digits or more and about four bits per
+  // character: a generated key rather than a hex id, a UUID, a commit hash or a path.
+  const _spHighEntropyToken=t=>{
+    if(t.length<32||/^[/.~]/.test(t)) return false;
+    if(!/[a-z]/.test(t)||!/[A-Z]/.test(t)||(t.match(/[0-9]/g)||[]).length<3) return false;
+    const counts={};
+    for(const ch of t) counts[ch]=(counts[ch]||0)+1;
+    let bits=0;
+    for(const n of Object.values(counts)){ const q=n/t.length; bits-=q*Math.log2(q); }
+    return bits>=4;
+  };
   return String(value||'')
     .replace(/\bsshpass\s+-p\s+(?:"[^"]*"|'[^']*'|\S+)/gi,'sshpass -p "[redacted]"')
     .replace(/(--password(?:=|\s+))(?:"[^"]*"|'[^']*'|\S+)/gi,'$1[redacted]')
@@ -18817,7 +18854,25 @@ function _redactToolTargetLabel(value){
     .replace(/(authorization\s*:?\s*(?:bearer|bot|token)\s+)(?:"[^"]*"|'[^']*'|[^\s'"]+)/gi,'$1[redacted]')
     .replace(/((?:authorization|x-api-key)\s*:\s+)(?:"[^"]*"|'[^']*'|[^\s'"]{12,})/gi,'$1[redacted]')
     // Secret-looking URL query params (?token=... &api_key=... &access_token=...).
-    .replace(/([?&](?:token|api[_-]?key|access[_-]?token|secret|sig|signature|key)=)(?:[^&\s"']+)/gi,'$1[redacted]');
+    .replace(/([?&](?:token|api[_-]?key|access[_-]?token|secret|sig|signature|key)=)(?:[^&\s"']+)/gi,'$1[redacted]')
+    // Bare keys, also without a name in front (a key pasted into the chat that a model put into
+    // a tool argument): the same rules as api/secret_args.py, which masks them on the server too.
+    .replace(/(?:\bsk-(?:ant-|or-|proj-|svcacct-|admin-)?[A-Za-z0-9_-]{8,}|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|\bAKIA[0-9A-Z]{12,}|\bAIza[0-9A-Za-z_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bglpat-[A-Za-z0-9_-]{16,}|\bxox[abeprs]-[A-Za-z0-9-]{8,}|\bey[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g,'[redacted]')
+    .replace(/\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi,'$1 [redacted]')
+    .replace(/[A-Za-z0-9_+/=-]{32,}/g,t=>_spHighEntropyToken(t)?'[redacted]':t);
+}
+// The arguments of a step card for the person looking at it. An administrator sees the raw
+// action name; somebody of a customer organisation sees what the step does, in plain words.
+function _toolArgRowsForViewer(tc, entries){
+  if(!(typeof spIsCustomerRole==='function'&&spIsCustomerRole())) return entries;
+  const args=tc&&tc.args||{};
+  const tool=String((tc&&tc.name==='tool_call'&&typeof args.name==='string'?args.name:tc&&tc.name)||'').replace(/[^A-Za-z0-9_]/g,'');
+  return entries.map(([k,v])=>{
+    if(k!=='action'||typeof v!=='string') return [k,v];
+    const own=(typeof spT==='function')?spT('tool_action_'+tool+'_'+v.replace(/[^A-Za-z0-9_]/g,''),''):'';
+    const label=own||((typeof spT==='function')?spT('tool_action_generic','A step of the Super Agent'):'A step of the Super Agent');
+    return [(typeof spT==='function')?spT('tool_step_label','Step'):'Step', label];
+  });
 }
 function _shortToolLabel(value, limit){
   const text=String(value||'').replace(/\s+/g,' ').trim();
@@ -19413,7 +19468,7 @@ function buildToolCard(tc){
   const detailLeadLabel=typeof _toolDetailLeadLabel==='function'?_toolDetailLeadLabel(toolKind):(toolKind==='shell'?'Shell':'Input');
   const detailLead=handoffTask?`<div class="sp-handoff-brief">${esc(handoffTask)}</div>`
     :detailLeadText?`<div class="tool-card-detail-lead"><div class="tool-card-detail-lead-label">${esc(detailLeadLabel)}</div><pre>${esc(detailLeadText)}</pre></div>`:'';
-  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?Object.entries(tc.args):[];
+  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?(typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(tc.args)):Object.entries(tc.args)):[];
   const visibleArgs=(detailLeadText&&toolKind==='shell')?[]:argsEntries;
   row.innerHTML=`
     <div class="${cardClass}">

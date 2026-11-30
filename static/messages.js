@@ -6913,7 +6913,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
                 ? _isMessageReaderUnpinned()
                 : (typeof _messageUserUnpinned!=='undefined' && _messageUserUnpinned));
             clearLiveToolCards();if(!assistantText)removeThinking();
-            const cancelAgentName=(assistantDisplayName()+'').trim()||'SynthPulse';
+            const cancelAgentName=(agentSpeakerName(assistantDisplayName())+'').trim()||'Super Agent';
             S.messages.push({role:'assistant',content:`**Task cancelled:** Task cancelled.\n\n*The run was cancelled by the user before ${cancelAgentName} finished. No provider failure occurred.*`,provider_details:'Task cancelled.',provider_details_label:'Cancellation details',_error:true});
             _attachProjectedAnchorSceneToLastAssistant(S.messages);
             renderMessages({preserveScroll:true});
@@ -7308,8 +7308,9 @@ async function _fetchYoloState(sid) {
 function _updateYoloPill() {
   const pill = $('yoloPill');
   if (!pill) return;
-  pill.style.display = _yoloEnabled ? '' : 'none';
-  if (_yoloEnabled) {
+  const shown = _yoloEnabled && !(typeof yoloHiddenForRole === 'function' && yoloHiddenForRole());
+  pill.style.display = shown ? '' : 'none';
+  if (shown) {
     pill.title = t('yolo_pill_title_active');
     pill.setAttribute('data-i18n-title', 'yolo_pill_title_active');
   }
@@ -7534,7 +7535,9 @@ function showApprovalCard(pending, pendingCount) {
   const sid = _rememberApprovalPending(pending, pendingCount);
   if (!_approvalPromptBelongsToActiveSession(sid)) return;
   if (pending && pending.approval_id && _isApprovalDismissed(sid, pending.approval_id)) return;
-  const keys = pending.pattern_keys || (pending.pattern_key ? [pending.pattern_key] : []);
+  // Internal keys of a governed change (governance_action:<id>) mean nothing to the reader.
+  const keys = (pending.pattern_keys || (pending.pattern_key ? [pending.pattern_key] : []))
+    .filter(k => !String(k || "").startsWith("governance_action:"));
   const desc = (pending.description || "") + (keys.length ? " [" + keys.join(", ") + "]" : "");
   const cmd = pending.command || "";
   const sig = JSON.stringify({desc, cmd, sid: pending._session_id || (S.session && S.session.session_id) || null, approval_id: pending.approval_id || null});
@@ -7548,7 +7551,8 @@ function showApprovalCard(pending, pendingCount) {
   for (const [id, choice] of [['approvalBtnOnce', 'once'], ['approvalBtnSession', 'session'], ['approvalBtnAlways', 'always'], ['approvalSkipAll', 'session']]) {
     const button = $(id);
     if (button) {
-      const allowed = _approvalChoiceAllowed(pending, choice);
+      // "Skip all" switches YOLO on: not offered where YOLO itself is hidden.
+      const allowed = _approvalChoiceAllowed(pending, choice) && !(id === 'approvalSkipAll' && typeof yoloHiddenForRole === 'function' && yoloHiddenForRole());
       button.hidden = !allowed;
       button.style.display = allowed ? '' : 'none';
     }

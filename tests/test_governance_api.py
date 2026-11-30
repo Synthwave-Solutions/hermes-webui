@@ -171,7 +171,10 @@ def test_me_shape_admin(policy_file, as_user):
         # permissions that gate the panels' APIs (27 Aug 2026 ticket).
         "hidden_nav", "nav_audience", "workspace_navigation", "feature_permissions", "delegated_scope",
         "access_level", "access_mode", "approval_mode", "can_chat", "effective_access",
+        # hq or client: the client hides operator switches (YOLO) from a customer's people.
+        "installation_kind",
     }
+    assert me["installation_kind"] in ("hq", "client")
 
 
 def test_me_shape_viewer_and_bootstrap(policy_file, as_user):

@@ -178,7 +178,7 @@ class FakeModel:
                         result = {}
                     result = result if isinstance(result, dict) else {}
                     if result.get("card"):
-                        reply = "Dit is de route van deze omgeving.\n\n" + result["card"] + "\n\nDe terugval loopt via jullie eigen sleutel."
+                        reply = "Dit is de route van SynthPulse.\n\n" + result["card"] + "\n\nDe terugval loopt via jullie eigen sleutel."
                     elif result.get("link"):
                         reply = "De verbinding is voorbereid. " + result["link"]
                     elif result.get("ok"):
@@ -300,6 +300,20 @@ class FakeGuard:
         return handle
 
 
+# Every server-sent event the page receives, kept next to the page's own listeners
+# (one extra listener per event type), so the gate can check the event stream itself.
+SSE_RECORDER = """(() => {
+  const log = []; window.__spSseLog = log;
+  const ES = window.EventSource; if (!ES) return;
+  const add = ES.prototype.addEventListener;
+  ES.prototype.addEventListener = function (type, fn, opts) {
+    const seen = this.__spSseTypes || (this.__spSseTypes = new Set());
+    if (!seen.has(type)) { seen.add(type); add.call(this, type, e => { try { log.push(type + ' ' + String((e && e.data) || '')); } catch (_e) {} }); }
+    return add.call(this, type, fn, opts);
+  };
+})();"""
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
@@ -355,6 +369,7 @@ def main() -> int:
                                         headers={"Origin": "https://" + base_url.split("//", 1)[1], "X-SynthPulse-Login": "1"})
                 assert resp.ok, (email, resp.status, resp.text()[:200])
                 ctx.route(GUARD, guard.handler(email, admin))
+                ctx.add_init_script(SSE_RECORDER)
                 tab = ctx.new_page()
                 tab.on("pageerror", lambda e: console_errors.append("pageerror: " + str(e)))
                 tab.on("dialog", lambda d: d.accept())
@@ -373,10 +388,12 @@ def main() -> int:
             page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
             mine = page.locator("#intgWhatsApp").inner_text()
             assert "WhatsApp koppelen" in mine and "Actief" in mine and "+31201234567" in mine and "Je hebt nog geen nummer gekoppeld." in mine, mine
+            assert page.locator('#intgWhatsApp .wa-step').count() == 3 and page.locator('[data-wa-step="1"][aria-current="step"]').count() == 1
             page.locator("#intgWhatsApp [data-wa-request]").click()
             page.wait_for_selector("#intgWhatsApp [data-wa-code-value]", timeout=10000)
             code_box = page.locator("[data-wa-code]").inner_text()
             assert "4827 1593" in code_box and "eigen WhatsApp" in code_box and "+31201234567" in code_box, code_box
+            assert page.locator('[data-wa-step="2"][aria-current="step"] [data-wa-code]').count() == 1 and page.locator('[data-wa-step="1"].wa-step-done').count() == 1
             assert page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('[data-wa-code-value]')).fontSize)") >= 34
             first = page.locator("[data-wa-left]").inner_text()
             assert re.fullmatch(r"Nog \d{1,2}:\d\d geldig", first), first
@@ -387,10 +404,16 @@ def main() -> int:
             page.wait_for_selector("#intgWhatsApp [data-wa-link]", timeout=15000)
             linked = page.locator("#intgWhatsApp .wa-links").inner_text()
             assert "+31•••••5678" in linked and "Ontkoppelen" in linked and page.locator("[data-wa-code]").count() == 0, linked
+            assert page.locator('[data-wa-step="3"].wa-step-done').count() == 1
             ok("WhatsApp koppelen: status, a large code with instruction and countdown, the masked number once the phone sent it")
 
             # 2. WhatsApp van de afdeling
             page.wait_for_selector('#intgWhatsAppAdmin [data-wa-row="wl_' + "c3" * 12 + '"]', timeout=15000)
+            # The status in one sentence; the technical facts, the pairing window and the refusals fold open.
+            assert "Alles werkt" in page.locator("#intgWhatsAppAdmin [data-wa-summary]").inner_text()
+            for fold in page.locator("#intgWhatsAppAdmin details > summary").all():
+                if not fold.evaluate("s => s.parentElement.open"):
+                    fold.click()
             admin = page.locator("#intgWhatsAppAdmin").inner_text()
             for part in ("WhatsApp van de afdeling", "Verbonden", "handhaven", "ingesteld", "Lisa", "+31•••••4410", "Recent geweigerd", "Onbekend nummer", "Groep of kanaal"):
                 assert part in admin, part
@@ -417,10 +440,16 @@ def main() -> int:
             m_page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
             assert not m_page.locator("#intgWhatsAppAdmin").is_visible()
             m_ctx.close()
-            i_ctx, i_page = sign_in(MEMBER, FakeGuard(active=False), False)
+            off = FakeGuard(active=False)
+            off.phone_sends_code(MEMBER)                       # linked earlier, while the business number is switched off now
+            i_ctx, i_page = sign_in(MEMBER, off, False)
             channels(i_page)
-            i_page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
+            i_page.wait_for_selector("#intgWhatsApp [data-wa-request]", state="attached", timeout=20000)
             assert i_page.locator("#intgWhatsApp [data-wa-request]").is_disabled() and "Nog niet actief" in i_page.locator("#intgWhatsApp").inner_text()
+            # Step 3 does not promise appen while WhatsApp is off (usability review F8).
+            step3 = i_page.locator('#intgWhatsApp [data-wa-step="3"]')
+            assert "Appen kan zodra je beheerder WhatsApp aanzet" in step3.inner_text() and "je kunt nu appen" not in step3.inner_text(), step3.inner_text()
+            assert "wa-step-wait" in step3.get_attribute("class")
             i_ctx.close()
             n_ctx, n_page = sign_in(ADMIN, FakeGuard(installed=False), True)
             channels(n_page)
@@ -439,18 +468,23 @@ def main() -> int:
 
             page.evaluate("async () => { await switchPanel('chat'); if (typeof newSession === 'function') await newSession(false); }")
             page.wait_for_selector("#msg", state="visible", timeout=20000)
+            # The product is SynthPulse, the agent that speaks is the Super Agent (usability review F27).
+            assert page.locator("#msg").get_attribute("placeholder") == "Vraag het de Super Agent…", page.locator("#msg").get_attribute("placeholder")
+            assert page.locator("#chatModeSuper").inner_text() == "Super Agent"
             say(page, "Geef een overzicht van de AI-routes")
             page.wait_for_function("() => /De terugval loopt via jullie eigen sleutel/.test(document.body.innerText)", timeout=90000)
             overview = json.loads(model.results[-1])
             assert overview["ok"] and overview["card"].startswith("```table") and overview["connections"][0]["label"] == "Eigen Mistral"
-            page.wait_for_function("() => /AI-routes van deze omgeving/.test(document.body.innerText)", timeout=20000)
+            page.wait_for_function("() => /AI-routes van SynthPulse/.test(document.body.innerText)", timeout=20000)
             assert plane.changes() == []
             page.screenshot(path=str(art / "03-ai-routes-card.png"))
             ok("the overview of the AI routes shows as a compact card")
             say(page, "Zet de verbinding Eigen Mistral uit")
             page.wait_for_selector("#approvalCard:not([hidden])", timeout=90000)
             card = page.locator("#approvalCard").inner_text()
-            assert '"Eigen Mistral" (conn-1)' in card and "uitzetten" in card, card
+            assert '"Eigen Mistral"' in card and "uitzetten" in card and "conn-1" not in card, card
+            # The waiting row names the approval in words, not the event name "approval".
+            page.wait_for_function("() => [...document.querySelectorAll('.agent-activity-status-label')].some(e => e.textContent === 'Wacht op je goedkeuring')", timeout=10000)
             assert page.locator("#approvalBtnOnce").is_visible() and page.locator("#approvalBtnDeny").is_visible()
             assert not page.locator("#approvalBtnSession").is_visible() and not page.locator("#approvalBtnAlways").is_visible()
             assert plane.changes() == [], "a change was sent before the approval"
@@ -475,10 +509,59 @@ def main() -> int:
             assert set(plane.changes()[-1]["body"]) == {"provider", "label", "route", "model", "confirmed"}
             before = len(plane.requests)
             say(page, "Gebruik deze sleutel: " + PASTED)
-            page.wait_for_function("() => /Een sleutel hoort niet in de chat/.test(document.body.innerText)", timeout=90000)
-            assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1]
-            assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0
+            page.wait_for_function("() => /Deze sleutel gebruik ik niet/.test(document.body.innerText)", timeout=90000)
+            assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1], model.results[-1][:300]
+            assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0, (len(plane.requests), before)
             assert "sk-proj" not in json.dumps([r["body"] for r in plane.requests])
+            # No tool name in the reply the person reads (usability review F27). The step card above it may still
+            # list the raw arguments of a failed call; that generic card is not part of this change.
+            replies = " ".join(page.locator("#messages .msg-row[data-role='assistant'] .msg-body, #messages .assistant-turn .msg-body").all_inner_texts())
+            assert "Hij staat wel in dit gesprek" in replies and "niet bewaard" not in replies and "prepare_connection" not in replies, replies[-1500:]
+            # The pasted key never travels in the tool call (F27 follow-up): not in the step card, live or
+            # settled, not in any server-sent event, not in the stored tool calls and not in the run journal.
+            def card_text():
+                return " ".join(page.evaluate("() => [...document.querySelectorAll('#messages .tool-card, #messages .tool-call-group, #messages .agent-activity-status')].map(e => e.textContent)"))
+            live_card = card_text()
+            assert PASTED not in live_card and "sk-proj" not in live_card and "[redacted]" in live_card, live_card[-800:]
+            sse = "\n".join(page.evaluate("() => window.__spSseLog || []"))
+            assert "tool " in sse and PASTED not in sse, [line[:200] for line in sse.splitlines() if "sk-" in line][:5]
+            page.wait_for_function("() => !document.querySelector('#liveAssistantTurn')", timeout=60000)
+            page.wait_for_timeout(1500)
+            settled_card = card_text()
+            assert PASTED not in settled_card and "sk-proj" not in settled_card, settled_card[-800:]
+            # An administrator still sees the raw action name in the card.
+            assert "prepare_connection" in live_card + settled_card, (live_card[-600:], settled_card[-600:])
+            sid = page.evaluate("() => S.session && S.session.session_id")
+            stored = json.loads((state / "webui-state" / "sessions" / f"{sid}.json").read_text(encoding="utf-8"))
+            tool_parts = json.dumps([stored.get("tool_calls")] + [m for key in ("messages", "context_messages") for m in stored.get(key) or []
+                                                                  if isinstance(m, dict) and m.get("role") in ("assistant", "tool")], ensure_ascii=False)
+            assert PASTED not in tool_parts and "Sleutel [redacted]" in tool_parts, tool_parts[-800:]
+            # The run journal holds the event stream. (The turn journal keeps what the person typed, as the
+            # session does; masking typed text is not part of this change.)
+            hits = []
+            runs = list((state / "webui-state").rglob("_run_journal/*/*.jsonl"))
+            assert runs, "no run journal written"
+            for f in runs:
+                for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if PASTED in line:
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            row = {}
+                        hits.append((f.parent.name, row.get("event") or row.get("type") or row.get("kind") or "?", line[:300]))
+            assert not hits, hits[:8]
+            # Somebody of a customer organisation sees what the step does instead of the raw action name.
+            rows = page.evaluate("""() => { const real = window.__GOV_ME__, tc = {name: 'ai_routes', args: {action: 'prepare_connection', provider: 'mistral'}};
+              const admin = _toolArgRowsForViewer(tc, Object.entries(tc.args));
+              window.__GOV_ME__ = Object.assign({}, real, {installation_kind: 'client', delegated_scope: {scope: 'none'}, is_bootstrap_admin: false});
+              const customer = _toolArgRowsForViewer(tc, Object.entries(tc.args));
+              const other = _toolArgRowsForViewer({name: 'cronjob', args: {action: 'delete'}}, [['action', 'delete']]);
+              window.__GOV_ME__ = real; return {admin, customer, other}; }""")
+            assert rows["admin"][0] == ["action", "prepare_connection"], rows
+            assert rows["customer"][0] == ["Stap", "Eigen verbinding voorbereiden"] and rows["customer"][1] == ["provider", "mistral"], rows
+            assert rows["other"] == [["Stap", "Een stap van de Super Agent"]], rows
+            speakers = set(page.locator(".msg-role-name").all_inner_texts())
+            assert speakers == {"Super Agent"}, speakers
             page.screenshot(path=str(art / "05-ai-routes-key-refused.png"))
             ok("a change waits for the approval card and then carries confirmed and the personal session; a refusal sends nothing; "
                "a key gets the secure link and a pasted key never reaches the control plane")

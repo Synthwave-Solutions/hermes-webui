@@ -1832,8 +1832,8 @@
   .session-date-header.pinned{color:var(--accent);}
 
   /* ── Batch select mode ── */
-  .session-select-toggle{font-size:11px;padding:6px 10px;color:var(--muted);cursor:pointer;text-align:center;opacity:.6;transition:opacity .15s;user-select:none;margin-top:4px;border-radius:6px;}
-  .session-select-toggle:hover{opacity:1;background:var(--hover-bg);}
+  .session-select-toggle{font-size:11px;padding:6px 10px;color:var(--muted);cursor:pointer;text-align:center;transition:background-color .15s,color .15s;user-select:none;margin-top:4px;border-radius:6px;}
+  .session-select-toggle:hover{color:var(--text);background:var(--hover-bg);}
   .session-select-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;margin-bottom:4px;flex-shrink:0;}
   .batch-exit-btn{width:22px;height:22px;border:none;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;padding:0;flex-shrink:0;}
   .batch-exit-btn:hover{background:var(--hover-bg);color:var(--text);}
@@ -5855,8 +5855,8 @@ main.main > #mainPlugin{display:none;}
    state so it's still obviously selected. */
 .project-chip.no-project{border-style:dashed;}
 .project-chip .color-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;}
-.project-create-btn{font-size:10px;padding:3px 6px;border-radius:12px;cursor:pointer;border:1px dashed var(--border2);background:none;color:var(--muted);opacity:.6;transition:all .15s;}
-.project-create-btn:hover{opacity:1;border-color:var(--blue);color:var(--blue);}
+.project-create-btn{font-size:10px;padding:3px 6px;border-radius:12px;cursor:pointer;border:1px dashed var(--border2);background:none;color:var(--muted);transition:all .15s;}
+.project-create-btn:hover{border-color:var(--blue);color:var(--blue);}
 .project-create-input{font-size:10px;padding:3px 8px;border-radius:12px;border:1px solid var(--accent-bg);background:var(--surface);color:var(--text);outline:none;min-width:40px;max-width:180px;width:auto;font-family:inherit;box-shadow:0 0 0 2px var(--accent-bg);}
 .project-picker{position:absolute;right:0;top:100%;background:var(--sidebar);border:1px solid var(--border2);border-radius:8px;padding:4px;z-index:30;min-width:160px;max-width:220px;width:max-content;box-shadow:0 4px 16px rgba(0,0,0,.3);}
 .batch-action-bar .batch-project-picker{position:static;right:auto;top:auto;min-width:100%;max-width:none;width:100%;box-shadow:none;margin-top:2px;background:var(--input-bg);}
@@ -7673,7 +7673,8 @@ html[data-nav-audience="admin"] .app-titlebar-title.is-brand::after{content:' Co
 .intg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
 .intg-card{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--input-bg);display:flex;flex-direction:column;gap:6px;transition:border-color .15s ease;min-width:0;}
 .intg-card.configured:hover{border-color:var(--accent);}
-.intg-card:not(.configured){opacity:.72;}
+/* Not set up yet: a dashed edge says so. No opacity, so the text in the card keeps its contrast (WCAG 1.4.3). */
+.intg-card:not(.configured){border-style:dashed;}
 .intg-card-head{display:flex;align-items:center;gap:8px;}
 .intg-card-logo{width:24px;height:24px;flex:0 0 24px;object-fit:contain;border-radius:5px;background:#fff;padding:2px;}
 .intg-card-name{font-size:14px;font-weight:700;color:var(--text);line-height:1.3;}
@@ -8289,6 +8290,24 @@ html[data-nav-audience="member"]:not([data-advanced-chat-controls="1"]) #compose
 .wa-facts dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 2px;}
 .wa-facts dd{margin:0;font-size:14px;font-weight:600;overflow-wrap:anywhere;}
 .wa-sub{font-size:12.5px;font-weight:650;}
+.wa-steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:0;}
+.wa-step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:10px 0;position:relative;}
+.wa-step:not(:last-child)::before{content:"";position:absolute;left:13px;top:38px;bottom:-2px;width:2px;background:var(--border);}
+.wa-step-dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:2px solid var(--border);color:var(--muted);background:var(--surface,transparent);}
+.wa-step-now .wa-step-dot{border-color:var(--accent);color:var(--accent);}
+.wa-step-done .wa-step-dot{border-color:var(--success,#2f9e66);background:var(--success,#2f9e66);color:#fff;}
+.wa-step-wait .wa-step-dot{border-color:var(--warning,#b7791f);color:var(--warning,#b7791f);}
+.wa-step-body{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:3px;}
+.wa-step-title{font-size:14px;font-weight:650;}
+.wa-step-later .wa-step-title{color:var(--muted);font-weight:500;}
+.wa-step-body p{margin:0;}
+.wa-more>summary,.wa-fold>summary{cursor:pointer;font-size:12.5px;color:var(--muted);list-style-position:inside;}
+.wa-fold>summary{color:var(--text);}
+.wa-more[open]>summary{margin-bottom:8px;}
+.wa-summary{margin:0;font-size:14px;font-weight:600;}
+.wa-foot{margin:4px 0 0;font-size:12.5px;}
+.wa-quiet{background:transparent;border-color:transparent;color:var(--muted);}
+.wa-quiet:hover{color:var(--text);border-color:var(--border);}
 .wa-link{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;}
 .wa-link code,.wa-table code{font-size:13px;}
 .wa-note{margin:0;font-size:13px;}

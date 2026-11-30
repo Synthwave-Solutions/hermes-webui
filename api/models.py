@@ -1241,6 +1241,16 @@ class Session:
             'enabled_toolsets', 'chat_mode', 'participants', 'bot_participants', 'default_bot', 'project_shared', 'composer_draft', 'anchor_activity_scenes',
             'cron_job',
         ]
+        # Keys never sit in stored tool calls (api/secret_args.py): the arguments a model wrote
+        # into a call are masked in place, so the file, the run's done payload and the next
+        # turn's context all carry the mask. What a person typed is left as it is.
+        try:
+            from api.secret_args import redact_messages_in_place, redact_tool_call_summaries_in_place
+            redact_messages_in_place(self.messages)
+            redact_messages_in_place(getattr(self, 'context_messages', None))
+            redact_tool_call_summaries_in_place(self.tool_calls)
+        except Exception:
+            logger.warning("Masking keys in tool calls failed for %s", self.session_id, exc_info=True)
         meta = {k: getattr(self, k, None) for k in METADATA_FIELDS}
         meta['message_count'] = len(self.messages or [])
         meta['messages'] = self.messages

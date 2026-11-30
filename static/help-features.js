@@ -15095,11 +15095,11 @@ window.SynthPulseFeatureCatalog = {
         "nl": {
           "title": "Een app samen aanvragen",
           "purpose": "Vraag een voorstel aan voor een app die je organisatie of meerdere afdelingen samen gebruiken.",
-          "when": "Als je een app centraal wilt gebruiken of deze omgeving wilt uitbreiden.",
+          "when": "Als je een app centraal wilt gebruiken of deze SynthPulse wilt uitbreiden.",
           "steps": [
             "Open Apps en kies App aanvragen.",
-            "Selecteer de gewenste app, ook als die nog niet in je omgeving staat.",
-            "Kies de hele organisatie, één of meer afdelingen, of deze AI-omgeving.",
+            "Selecteer de gewenste app, ook als die nog niet in SynthPulse staat.",
+            "Kies de hele organisatie, één of meer afdelingen, of alleen deze SynthPulse.",
             "Beschrijf je wens en vraag een voorstel aan. Je volgt de gezamenlijke aanvraag bij Support."
           ],
           "permissions": "Organisatiebeheerders kunnen een appvoorstel aanvragen. Betaalde uitbreidingen behouden hun eigen betaal- en bevestigingsstappen.",
@@ -15977,7 +15977,7 @@ window.SynthPulseFeatureCatalog = {
             "Kies Gesprek verbergen in de kop als je het werkvlak breder wilt."
           ],
           "permissions": "Live praten volgt dezelfde rechten als spraak in de chat.",
-          "limits": "Live praten werkt alleen als realtime spraak op deze werkplek is ingesteld en de spraakdienst tegoed heeft. Dicteren hangt af van je browser.",
+          "limits": "Live praten werkt alleen als realtime spraak in SynthPulse is ingesteld en de spraakdienst tegoed heeft. Dicteren hangt af van je browser.",
           "example": "Zeg: ik plan elke week de diensten van twaalf monteurs in Excel."
         }
       }
@@ -16103,10 +16103,10 @@ window.SynthPulseFeatureCatalog = {
         "en": {
           "title": "Roadmap: the plan from the quickscan, with proof that it runs",
           "purpose": "The roadmap that came out of the quickscan as a chart in months and weeks: a start group and one group per block, steering sessions as stars, foundation work as dashed bars and a marker for today. Every part can be linked to the scheduled tasks, bots, skills, use cases and playbooks that carry it out, and the status of a part follows from what really runs.",
-          "when": "To see how far the agreed plan is, which parts already run in this environment and what that saves per week, and to prepare a steering session.",
+          "when": "To see how far the agreed plan is, which parts already run in SynthPulse and what that saves per week, and to prepare a steering session.",
           "steps": [
             "Open Roadmap in the Studio sidebar.",
-            "Read the strip at the top: how many parts run, the measured saving per week and the report version.",
+            "Read the sentence at the top: which week of the plan it is and how many parts run, are built and are planned, with the measured saving per week and the report version below it.",
             "Choose a part or its bar to open the panel with the evidence and the card of the block.",
             "Link a scheduled task, a bot, a skill, a use case or a playbook from the lists and choose Save.",
             "Choose Link the block on the card to link what holds for the whole block.",
@@ -16120,10 +16120,10 @@ window.SynthPulseFeatureCatalog = {
         "nl": {
           "title": "Roadmap: het plan uit de quickscan, met bewijs dat het draait",
           "purpose": "De roadmap die uit de quickscan kwam als planning in maanden en weken: een startgroep en een groep per blok, stuurgroepen als sterren, fundamentwerk als gestreepte balken en een markering voor vandaag. Elk onderdeel koppel je aan de geplande taken, bots, skills, use cases en playbooks die het uitvoeren, en de status van een onderdeel volgt uit wat er echt draait.",
-          "when": "Om te zien hoe ver het afgesproken plan is, welke onderdelen al draaien in deze omgeving en wat dat per week bespaart, en om een stuurgroep voor te bereiden.",
+          "when": "Om te zien hoe ver het afgesproken plan is, welke onderdelen al draaien in SynthPulse en wat dat per week bespaart, en om een stuurgroep voor te bereiden.",
           "steps": [
             "Open Roadmap in de zijbalk van de Studio.",
-            "Lees de strook bovenaan: hoeveel onderdelen draaien, de gemeten besparing per week en de rapportversie.",
+            "Lees de zin bovenaan: in welke week van het plan je zit en hoeveel onderdelen draaien, gebouwd en gepland zijn, met daaronder de gemeten besparing per week en de rapportversie.",
             "Kies een onderdeel of de balk om het paneel met het bewijs en de kaart van het blok te openen.",
             "Koppel een geplande taak, een bot, een skill, een use case of een playbook uit de lijsten en kies Opslaan.",
             "Kies Blok koppelen op de kaart om te koppelen wat voor het hele blok geldt.",
@@ -16163,7 +16163,7 @@ window.SynthPulseFeatureCatalog = {
           "steps": [
             "Open Overview in the Studio.",
             "Find the block Hours this month under the assigned team.",
-            "Read per role the monthly, used and remaining hours; the rows below a role show the hours per person.",
+            "Read per role the remaining hours first, with how much of the monthly hours is used; open Details per person and team for the table with the hours per person.",
             "Check Updated until at the top to see up to which day the used hours are counted."
           ],
           "permissions": "Organisation admins, department admins and assigned partners see this block. It shows hours only: no rates and no amounts.",
@@ -16177,7 +16177,7 @@ window.SynthPulseFeatureCatalog = {
           "steps": [
             "Open Overzicht in de Studio.",
             "Zoek het blok Uren deze maand onder het toegewezen team.",
-            "Lees per rol de maanduren, de verbruikte en de resterende uren; de regels onder een rol tonen de uren per persoon.",
+            "Lees per rol eerst de resterende uren, met hoeveel van de maanduren is gebruikt; open Details per persoon en team voor de tabel met de uren per persoon.",
             "Kijk bij Bijgewerkt tot bovenaan tot welke dag de verbruikte uren zijn geteld."
           ],
           "permissions": "Organisatiebeheerders, afdelingsbeheerders en toegewezen partners zien dit blok. Het toont alleen uren: geen tarieven en geen bedragen.",

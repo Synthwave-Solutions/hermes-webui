@@ -17,12 +17,15 @@
   'use strict';
   const NL = {
     tab_plan: 'Roadmap', tab_systems: 'Systemen', tab_diagrams: 'Procesdiagrammen',
-    intro: 'De roadmap uit de quickscan, met per onderdeel wat er in deze omgeving echt draait.',
+    intro: 'De roadmap uit de quickscan, met per onderdeel wat er in SynthPulse echt draait.',
     empty_h: 'Nog geen roadmap', empty: 'Zodra de roadmap uit de quickscan is geladen, zie je hier de planning en wat er al draait.',
     empty_edit: 'Laad de roadmap uit de quickscan als JSON. Daarna koppel je per onderdeel de taken, bots en skills die het uitvoeren.',
     import: 'Roadmap laden', import_h: 'Roadmap laden uit JSON', import_p: 'Plak het JSON-document van de roadmap of kies een bestand. Een bestaande roadmap wordt vervangen.',
-    import_go: 'Laden', import_file: 'Kies bestand', import_bad: 'Dit is geen geldig JSON-document.', imported: 'Roadmap geladen', export: 'Download JSON', cancel: 'Annuleren',
+    import_go: 'Laden', import_file: 'Bestand kiezen', import_chosen: 'Gekozen: {n}', import_bad: 'Dit is geen geldig JSON-document. Controleer of je het hele document hebt geplakt.', imported: 'Roadmap geladen', export: 'Downloaden als JSON', more: 'Meer', cancel: 'Annuleren',
+    import_tech: 'Technische melding', import_retry: 'Pas het document aan en kies opnieuw Laden. Je tekst staat er nog.', import_unknown: 'Er ging iets mis bij het laden.',
     running: '{a} van {b} onderdelen draaien', built_n: '{n} gebouwd, nog niet gedraaid', planned_n: '{n} gepland',
+    sum_week: 'Week {a} van {b}:', sum_before: 'Start op {d}:', sum_after: 'Planning van {n} weken voorbij:', built_s: '{n} gebouwd', and: 'en',
+    measured_short: 'Gemeten besparing {h} uur per week',
     measured: 'Gemeten besparing per week', baseline: 'Volgens het ontwerp', hours: 'uur', version: 'Rapportversie', updated: 'bijgewerkt',
     wk: 'Week', today: 'Vandaag', steering: 'Stuurgroep', legend: 'Legenda', plan_of: 'Planning in {n} weken',
     k_fundament: 'Fundament', k_agent: 'Agent', k_werksessie: 'Werksessie', k_borging: 'Borging',
@@ -43,18 +46,22 @@
     dia_empty: 'Geen procesdiagrammen in deze roadmap.', notes: 'Bij deze planning', open_points: 'Governance, privacy en adoptie', pilot_all: 'Pilotcriteria',
     tree_hint: 'De kansenboom en de matrix van impact en moeite staan per use case in Studio.', tree_open: 'Naar de use cases',
     block_status: 'Blok', loading: 'Laden…', failed_load: 'De roadmap kon niet geladen worden.',
-    import_failed: 'De roadmap is niet geladen: {m}', link_one: '1 koppeling', links_n: '{n} koppelingen', runs_30_one: '1 run in 30 dagen',
+    import_failed: 'De roadmap is niet geladen. {m}', link_one: '1 koppeling', links_n: '{n} koppelingen', runs_30_one: '1 run in 30 dagen',
+    today_tag: 'vandaag',
     ahead: 'Handmatig staat dit op {s}, maar dat blijkt nog niet uit wat er draait', hidden_item: 'Niet zichtbaar voor jou',
     block_link: 'Blok koppelen', block_link_hint: 'Koppel wat voor het hele blok geldt, zoals de bot of het playbook van dit blok.', block_save: 'Blok opslaan'
   };
   const EN = {
     tab_plan: 'Roadmap', tab_systems: 'Systems', tab_diagrams: 'Process diagrams',
-    intro: 'The roadmap from the quickscan, with what really runs in this environment per part.',
+    intro: 'The roadmap from the quickscan, with what really runs in SynthPulse per part.',
     empty_h: 'No roadmap yet', empty: 'Once the roadmap from the quickscan is loaded, the planning and what already runs show here.',
     empty_edit: 'Load the roadmap from the quickscan as JSON. Then link the tasks, bots and skills that carry out each part.',
     import: 'Load roadmap', import_h: 'Load roadmap from JSON', import_p: 'Paste the JSON document of the roadmap or choose a file. An existing roadmap is replaced.',
-    import_go: 'Load', import_file: 'Choose file', import_bad: 'This is not a valid JSON document.', imported: 'Roadmap loaded', export: 'Download JSON', cancel: 'Cancel',
+    import_go: 'Load', import_file: 'Choose file', import_chosen: 'Chosen: {n}', import_bad: 'This is not a valid JSON document. Check that you pasted the whole document.', imported: 'Roadmap loaded', export: 'Download as JSON', more: 'More', cancel: 'Cancel',
+    import_tech: 'Technical message', import_retry: 'Adjust the document and choose Load again. Your text is still there.', import_unknown: 'Something went wrong while loading.',
     running: '{a} of {b} parts are running', built_n: '{n} built, not run yet', planned_n: '{n} planned',
+    sum_week: 'Week {a} of {b}:', sum_before: 'Starts on {d}:', sum_after: 'Planning of {n} weeks is over:', built_s: '{n} built', and: 'and',
+    measured_short: 'Measured saving {h} hours per week',
     measured: 'Measured saving per week', baseline: 'By design', hours: 'hours', version: 'Report version', updated: 'updated',
     wk: 'Week', today: 'Today', steering: 'Steering session', legend: 'Legend', plan_of: 'Planning in {n} weeks',
     k_fundament: 'Foundation', k_agent: 'Agent', k_werksessie: 'Team session', k_borging: 'Safeguarding',
@@ -75,7 +82,8 @@
     dia_empty: 'No process diagrams in this roadmap.', notes: 'About this planning', open_points: 'Governance, privacy and adoption', pilot_all: 'Pilot criteria',
     tree_hint: 'The opportunity tree and the impact and effort matrix live in each use case in Studio.', tree_open: 'To the use cases',
     block_status: 'Block', loading: 'Loading…', failed_load: 'The roadmap could not be loaded.',
-    import_failed: 'The roadmap was not loaded: {m}', link_one: '1 link', links_n: '{n} links', runs_30_one: '1 run in 30 days',
+    import_failed: 'The roadmap was not loaded. {m}', link_one: '1 link', links_n: '{n} links', runs_30_one: '1 run in 30 days',
+    today_tag: 'today',
     ahead: 'By hand this is {s}, but what runs does not show that yet', hidden_item: 'Not visible to you',
     block_link: 'Link the block', block_link_hint: 'Link what holds for the whole block, such as the bot or the playbook of this block.', block_save: 'Save block'
   };
@@ -100,7 +108,80 @@
   const ahead = st => !!st.differs && (st.manual === 'parked' || (RANK[st.manual] || 0) > (RANK[st.status] || 0));
   const linkCount = n => (n === 1 ? w('link_one') : w('links_n', { n: String(n) }));
 
-  const P = { host: null, data: null, tab: 'plan', open: '', phaseOpen: '', error: '', importing: false, importError: '', options: null, token: 0 };
+  // ── Import refusals in the person's language ───────────────────────────────
+  // The server says in English what is wrong with a document (api/studio_roadmap.py).
+  // The known refusals become Dutch here; the original stays readable as a small
+  // technical line, so support can still see exactly what the server said.
+  const FIELD_NL = { name: 'naam', title: 'titel', id: 'id', short: 'korte naam', summary: 'samenvatting', prerequisites: 'randvoorwaarden',
+    human_role: 'rol van de mens', steps: 'werkwijze', pilot_criteria: 'pilotcriteria', ready_when: 'klaar als', delivered_at: 'opleverdatum',
+    note: 'notitie', notes: 'notities', start_week: 'startweek', weeks: 'aantal weken', start_date: 'startdatum', planning_note: 'planningsnotitie',
+    open_points: 'open punten', link: 'koppeling', roadmap: 'de roadmap', phases: 'fases', groups: 'blokken', systems: 'systemen',
+    diagrams: 'procesdiagrammen', proposal: 'voorstel', estimate: 'schatting', start: 'start', 'steering week': 'stuurgroepweek' };
+  const PLACE_NL = { group: 'blok', row: 'onderdeel', phase: 'fase', system: 'systeem', diagram: 'procesdiagram' };
+  const LINK_NL = { job: 'taak', bot: 'bot', skill: 'skill', 'use case': 'use case', playbook: 'playbook' };
+  function fieldNl(raw){
+    let rest = String(raw || '').trim(), m;
+    const places = [];
+    while ((m = /^(group|row|phase|system|diagram) (\d+)\s*/.exec(rest))) { places.push(PLACE_NL[m[1]] + ' ' + m[2]); rest = rest.slice(m[0].length); }
+    if (/^safeguarding\b/.test(rest)) { places.push('borging'); rest = rest.replace(/^safeguarding\s*/, ''); }
+    const field = !rest ? '' : FIELD_NL[rest] || rest.split(' ').map(x => FIELD_NL[x] || x).join(' ');
+    const where = places.join(', ');
+    return where && field ? where + ': ' + field : where || field;
+  }
+  const REFUSALS = [
+    [/^(.+) cannot contain markup, links or click actions$/, m => `${fieldNl(m[1])} mag geen opmaakcode, links of klikacties bevatten.`],
+    [/^(.+) cannot contain markup$/, m => `${fieldNl(m[1])} mag geen < of > bevatten.`],
+    [/^(.+) contains a long dash; use a colon, a comma or parentheses$/, m => `${fieldNl(m[1])} bevat een lang streepje. Gebruik een dubbele punt, een komma of haakjes.`],
+    [/^(.+) contains a control character$/, m => `${fieldNl(m[1])} bevat een onzichtbaar stuurteken.`],
+    [/^(.+) must be text$/, m => `${fieldNl(m[1])} moet tekst zijn.`],
+    [/^(.+) is at most (\d+) characters$/, m => `${fieldNl(m[1])} mag hoogstens ${m[2]} tekens lang zijn.`],
+    [/^(.+) is required$/, m => `${fieldNl(m[1])} ontbreekt.`],
+    [/^(.+) must be a list$/, m => `${fieldNl(m[1])} moet een lijst zijn.`],
+    [/^(.+) has at most (\d+) entries$/, m => `${fieldNl(m[1])} mag hoogstens ${m[2]} items hebben.`],
+    [/^(.+) has at most (\d+) links$/, m => `${fieldNl(m[1])} mag hoogstens ${m[2]} koppelingen hebben.`],
+    [/^(.+) has at most (\d+) rows$/, m => `${fieldNl(m[1])} mag hoogstens ${m[2]} onderdelen hebben.`],
+    [/^(.+) must be a whole number$/, m => `${fieldNl(m[1])} moet een heel getal zijn.`],
+    [/^(.+) must be between (\d+) and (\d+)$/, m => `${fieldNl(m[1])} moet tussen ${m[2]} en ${m[3]} liggen.`],
+    [/^(.+) must be an object$/, m => `${fieldNl(m[1])} heeft niet de juiste vorm.`],
+    [/^Unknown field in (.+): (.+)$/, m => `Onbekend veld in ${fieldNl(m[1])}: ${m[2]}.`],
+    [/^(.+) must be lowercase letters, digits, dashes or underscores$/, m => `${fieldNl(m[1])} mag alleen kleine letters, cijfers, - en _ bevatten.`],
+    [/^(.+) must be a date such as (\S+)$/, m => `${fieldNl(m[1])} moet een datum zijn, zoals ${m[2]}.`],
+    [/^A link is a job, bot, skill, use_case or playbook$/, () => 'Een koppeling is een taak, bot, skill, use case of playbook.'],
+    [/^Invalid link reference$/, () => 'Een koppeling heeft een ongeldige verwijzing.'],
+    [/^(.+): status is planned, in_progress, built, live or parked$/, m => `${fieldNl(m[1])}: de status moet planned, in_progress, built, live of parked zijn.`],
+    [/^(.+): kind is fundament, agent, werksessie or borging$/, m => `${fieldNl(m[1])}: het soort moet fundament, agent, werksessie of borging zijn.`],
+    [/^(.+): status is one of (.+)$/, m => `${fieldNl(m[1])}: de status moet een van deze zijn: ${m[2]}.`],
+    [/^(.+) runs past the last week of the roadmap$/, m => `${fieldNl(m[1])} loopt door na de laatste week van de roadmap.`],
+    [/^report_version is required/, () => 'De rapportversie ontbreekt (bijvoorbeeld 1.0).'],
+    [/^start_date is required/, () => 'De startdatum ontbreekt: de maandag van week 1.'],
+    [/^steering_weeks must be a list of week numbers$/, () => 'De stuurgroepweken moeten een lijst met weeknummers zijn.'],
+    [/^(.+): row id (.+) is used twice$/, m => `${fieldNl(m[1])}: onderdeel-id ${m[2]} komt twee keer voor.`],
+    [/^(.+): id (.+) is used twice$/, m => `${fieldNl(m[1])}: id ${m[2]} komt twee keer voor.`],
+    [/^(.+): id is used twice$/, m => `${fieldNl(m[1])}: dit id komt twee keer voor.`],
+    [/^(.+): phase (.+) is not one of the phases$/, m => `${fieldNl(m[1])}: fase ${m[2]} staat niet bij de fases van deze roadmap.`],
+    [/^groups needs between 1 and (\d+) blocks$/, m => `De roadmap heeft tussen 1 en ${m[1]} blokken nodig.`],
+    [/^(.+) needs a Mermaid source$/, m => `${fieldNl(m[1])} heeft een Mermaid-bron nodig.`],
+    [/^(.+) must start with flowchart TD$/, m => `${fieldNl(m[1])} moet beginnen met flowchart TD.`],
+    [/^Linked (.+) not found: (.+)$/, m => `De gekoppelde ${LINK_NL[m[1]] || m[1]} ${m[2]} bestaat niet of is niet zichtbaar voor jou.`],
+    [/^The roadmap must be a JSON document$/, () => 'De roadmap moet een JSON-document zijn.'],
+    [/^The roadmap document is too large$/, () => 'Het roadmapdocument is te groot.'],
+    [/^Only organisation admins and assigned consultants or developers change the roadmap$/,
+      () => 'Alleen beheerders van de organisatie en de toegewezen Agentic Consultant of Agentic Developer laden de roadmap.'],
+    [/^The roadmap is for people with a place in the organisation and for assigned partners$/,
+      () => 'De roadmap is er voor mensen uit de organisatie en het toegewezen team van Synthwave.']
+  ];
+  // { msg, tech }: the sentence for the person and the server's own words (empty when they are the same).
+  function importProblem(raw){
+    const text = String(raw || '').trim();
+    if (lang() === 'en') return { msg: text || w('import_unknown'), tech: '' };
+    for (const [re, make] of REFUSALS) {
+      const m = re.exec(text);
+      if (m) { const msg = make(m); return { msg: msg.charAt(0).toUpperCase() + msg.slice(1), tech: text }; }
+    }
+    return { msg: w('import_unknown'), tech: text };
+  }
+
+  const P = { host: null, data: null, tab: 'plan', open: '', phaseOpen: '', error: '', importing: false, importError: null, importText: '', importFile: '', options: null, token: 0 };
 
   // ── Reading ────────────────────────────────────────────────────────────────
   async function load(){
@@ -118,17 +199,26 @@
   }
 
   // ── Top strip ──────────────────────────────────────────────────────────────
+  // One sentence that answers "how far are we", a bar with the same counts, and the quieter facts after it.
   function stripHtml(){
     const u = P.data.rollup, r = roadmap();
-    const tile = (label, value, unit, sub) => `<div class="rm-tile"><span class="rm-tile-label">${H(label)}</span><span class="rm-tile-value">${H(value)}${unit ? `<small>${H(unit)}</small>` : ''}</span>${sub ? `<span class="pl-tile-sub">${H(sub)}</span>` : ''}</div>`;
-    return `<div class="rm-tiles pl-strip" data-tour="studio-quickscan-strip">
-      ${tile(w('running', { a: String(u.rows_live), b: String(u.rows_total) }), String(u.rows_live), '/ ' + u.rows_total, w('built_n', { n: String(u.rows_built) }) + ' · ' + w('planned_n', { n: String(u.rows_planned) }))}
-      ${tile(w('measured'), num(u.measured_hours_week_saved), w('hours'), u.baseline_hours_week_saved ? w('baseline') + ': ' + num(u.baseline_hours_week_saved) + ' ' + w('hours') : '')}
-      ${tile(w('version'), r.report_version, '', r.updated_at ? w('updated') + ' ' + when(r.updated_at) : '')}</div>`;
+    const total = Math.max(0, u.rows_total || 0), live = u.rows_live || 0, built = u.rows_built || 0, planned = u.rows_planned || 0;
+    const first = day(r.start_date), today = day(P.data.today || new Date().toISOString());
+    const index = Math.floor((today - first) / DAY / 7);
+    const phase = index < 0 ? w('sum_before', { d: fmt(first, { day: 'numeric', month: 'long' }) })
+      : index >= r.weeks ? w('sum_after', { n: String(r.weeks) }) : w('sum_week', { a: String(index + 1), b: String(r.weeks) });
+    const sentence = `${phase} ${w('running', { a: String(live), b: String(total) })}, ${w('built_s', { n: String(built) })} ${w('and')} ${w('planned_n', { n: String(planned) })}.`;
+    const pct = n => total ? (100 * n / total).toFixed(2) + '%' : '0%';
+    const other = Math.max(0, total - live - built - planned);
+    const bar = `<div class="pl-progress" role="img" aria-label="${H(sentence)}"><span class="pl-pg s-live" style="width:${pct(live)}"></span><span class="pl-pg s-built" style="width:${pct(built)}"></span><span class="pl-pg s-in_progress" style="width:${pct(other)}"></span></div>`;
+    const facts = [w('measured_short', { h: num(u.measured_hours_week_saved) }) + (u.baseline_hours_week_saved ? ' (' + w('baseline').toLowerCase() + ' ' + num(u.baseline_hours_week_saved) + ' ' + w('hours') + ')' : ''),
+      w('version') + ' ' + r.report_version + (r.updated_at ? ', ' + w('updated') + ' ' + when(r.updated_at) : '')];
+    return `<div class="pl-strip pl-summary" data-tour="studio-quickscan-strip"><p class="pl-sentence">${H(sentence)}</p>${bar}
+      <p class="pl-facts">${facts.map(f => `<span>${H(f)}</span>`).join('')}</p></div>`;
   }
 
   // ── Gantt ──────────────────────────────────────────────────────────────────
-  function headHtml(r, weeks, nowIndex){
+  function headHtml(r, weeks, nowIndex, todayPct){
     const months = [];
     for (const d of weeks) {
       const key = d.getUTCFullYear() + '-' + d.getUTCMonth(), last = months[months.length - 1];
@@ -139,6 +229,7 @@
         `<span style="grid-column:span ${m.span}">${m.span > 2 ? H(fmt(m.d, { month: 'long' }) + (m.d.getUTCMonth() === 0 || i === 0 ? ' ' + m.d.getUTCFullYear() : '')) : m.span === 2 ? H(fmt(m.d, { month: 'short' }).replace('.', '')) : ''}</span>`).join('')}</div></div>
       <div class="rm-row rm-head rm-weeks" aria-hidden="true"><div class="rm-left">${H(w('wk'))}</div><div class="rm-track">${weeks.map((d, i) =>
         `<span class="${i === nowIndex ? 'now' : ''}" title="${H(fmt(d, { day: 'numeric', month: 'short' }))}">${i + 1}</span>`).join('')}</div></div>
+      ${nowIndex >= 0 ? `<div class="rm-row rm-head pl-today-row"><div class="rm-left"></div><div class="rm-track" style="--rm-today:${todayPct}"><span class="pl-today-tag" data-pl-today>${H(w('today_tag'))}</span></div></div>` : ''}
       <div class="rm-row rm-head pl-steering"><div class="rm-left">${H(w('steering'))}</div><div class="rm-track">${weeks.map((_d, i) =>
         steer.has(i + 1) ? `<span class="pl-star" style="grid-column:${i + 1}" title="${H(w('steering'))}, ${H(w('week_one', { a: String(i + 1) }).toLowerCase())}" role="img" aria-label="${H(w('steering'))}, ${H(w('week_one', { a: String(i + 1) }).toLowerCase())}">★</span>` : '').join('')}</div></div>`;
   }
@@ -148,7 +239,7 @@
     const label = `${row.name}: ${w('k_' + row.kind)}, ${w('s_' + st.status)}, ${span(row)}`;
     return `<div class="rm-row rm-item${open ? ' open' : ''}" data-pl-row="${H(row.id)}"><div class="rm-left">
         <button type="button" class="rm-title" data-pl-open="${H(row.id)}" aria-expanded="${open}">${H(row.name)}</button>
-        <span class="rm-sub"><span>${H(w('k_' + row.kind))}</span>${(row.links || []).length ? `<span class="om-chip pl-linked">${H(linkCount((row.links || []).length))}</span>` : ''}${ahead(st) ? `<span class="om-badge warn pl-differs" title="${H(w('ahead', { s: w('s_' + st.manual).toLowerCase() }))}" role="img" aria-label="${H(w('ahead', { s: w('s_' + st.manual).toLowerCase() }))}">!</span>` : ''}</span></div>
+        <span class="rm-sub"><span>${H(w('k_' + row.kind))}</span><span class="pl-row-status s-${H(st.status)}"><i aria-hidden="true"></i>${H(w('s_' + st.status))}</span>${(row.links || []).length ? `<span class="om-chip pl-linked">${H(linkCount((row.links || []).length))}</span>` : ''}${ahead(st) ? `<span class="om-badge warn pl-differs" title="${H(w('ahead', { s: w('s_' + st.manual).toLowerCase() }))}" role="img" aria-label="${H(w('ahead', { s: w('s_' + st.manual).toLowerCase() }))}">!</span>` : ''}</span></div>
       <div class="rm-track" style="--rm-today:${todayPct}">
         <button type="button" class="rm-bar pl-bar s-${H(st.status)} k-${H(row.kind)}" style="grid-column:${row.start_week} / span ${row.weeks}" data-pl-open="${H(row.id)}" aria-expanded="${open}" aria-label="${H(label)}" title="${H(label)}"><span>${row.weeks >= 3 ? H(w('s_' + st.status)) : ''}</span></button>
       </div></div>${open ? panelHtml(row, group) : ''}`;
@@ -161,11 +252,14 @@
     const todayPct = pos >= 0 && pos <= 1 ? (pos * 100).toFixed(3) + '%' : '-10%';
     const nowIndex = pos >= 0 && pos < 1 ? Math.floor(pos * r.weeks) : -1;
     const blocks = Object.fromEntries((P.data.rollup.blocks || []).map(b => [b.id, b]));
-    return `<div class="rm-scroll"><div class="rm-chart pl-chart" style="--rm-n:${r.weeks}" role="group" aria-label="${H(w('plan_of', { n: String(r.weeks) }))}">${headHtml(r, weeks, nowIndex)}
+    return `${legendHtml()}<div class="rm-scroll"><div class="rm-chart pl-chart" style="--rm-n:${r.weeks}" role="group" aria-label="${H(w('plan_of', { n: String(r.weeks) }))}">${headHtml(r, weeks, nowIndex, todayPct)}
         ${(r.groups || []).map(g => { const b = blocks[g.id] || { rows_total: 0, rows_live: 0 }; return `<section class="rm-group"><div class="rm-row rm-group-head"><div class="rm-left"><strong>${H(g.name)}</strong></div><div class="rm-track pl-group-track"><span class="pl-group-count">${H(w('running', { a: String(b.rows_live), b: String(b.rows_total) }))}</span></div></div>
-          ${(g.rows || []).map(row => rowHtml(row, g, todayPct)).join('')}</section>`; }).join('')}</div></div>
-      <div class="rm-legend" aria-label="${H(w('legend'))}">${['planned', 'in_progress', 'built', 'live', 'parked'].map(s => `<span><i class="rm-bar pl-bar s-${s}"></i>${H(w('s_' + s))}</span>`).join('')}
-        <span><i class="rm-bar pl-bar s-planned k-fundament"></i>${H(w('k_fundament'))}</span><span><span class="pl-star" aria-hidden="true">★</span>${H(w('steering'))}</span><span><i class="rm-now"></i>${H(w('today'))}</span></div>`;
+          ${(g.rows || []).map(row => rowHtml(row, g, todayPct)).join('')}</section>`; }).join('')}</div></div>`;
+  }
+  // The key sits above the chart, where the eye starts; every row also says its status in words.
+  function legendHtml(){
+    return `<div class="rm-legend pl-legend" role="group" aria-label="${H(w('legend'))}"><span class="pl-legend-title">${H(w('legend'))}:</span>${['planned', 'in_progress', 'built', 'live', 'parked'].map(s => `<span><i class="rm-bar pl-bar s-${s}" aria-hidden="true"></i>${H(w('s_' + s))}</span>`).join('')}
+        <span><i class="rm-bar pl-bar s-planned k-fundament" aria-hidden="true"></i>${H(w('k_fundament'))}</span><span><span class="pl-star" aria-hidden="true">★</span>${H(w('steering'))}</span><span><i class="rm-now" aria-hidden="true"></i>${H(w('today'))}</span></div>`;
   }
 
   // ── Side panel of a row ────────────────────────────────────────────────────
@@ -268,13 +362,18 @@
     const body = (texts.length ? `<div class="pl-card-part"><h5>${H(w('notes'))}</h5>${texts.map(t => `<p>${H(t)}</p>`).join('')}</div>` : '') + part(w('prerequisites'), r.prerequisites) + part(w('pilot_all'), r.pilot_criteria) + part(w('open_points'), r.open_points);
     return `<section class="om-card pl-notes">${body}<div class="pl-card-part pl-tree-hint"><p>${H(w('tree_hint'))}</p><button type="button" class="sm-btn" data-pl-usecases>${H(w('tree_open'))}</button></div></section>`;
   }
+  // The pasted text survives every repaint, and a refusal sits right under the buttons, in the
+  // person's language, with what the server said as a small technical line below it.
   function importHtml(){
+    const e = P.importError;
     return `<section class="om-card pl-import" data-pl-import><h4>${H(w('import_h'))}</h4><p class="om-small om-muted">${H(w('import_p'))}</p>
-      <textarea rows="8" spellcheck="false" aria-label="${H(w('import_h'))}" data-pl-json placeholder='{"report_version": "1.0", "start_date": "2026-12-07", "weeks": 20, "groups": []}'></textarea>
-      ${P.importError ? `<p class="pl-import-error" role="alert">${H(P.importError)}</p>` : ''}
-      <div class="rm-edit-actions"><button type="button" class="sm-btn primary" data-pl-import-go>${H(w('import_go'))}</button>
-        <label class="sm-btn pl-file">${H(w('import_file'))}<input type="file" accept="application/json,.json" data-pl-file hidden></label>
-        <button type="button" class="sm-btn" data-pl-import-cancel>${H(w('cancel'))}</button></div></section>`;
+      <textarea rows="8" spellcheck="false" aria-label="${H(w('import_h'))}" data-pl-json placeholder='{"report_version": "1.0", "start_date": "2026-12-07", "weeks": 20, "groups": []}'${e ? ' aria-describedby="plImportError" aria-invalid="true"' : ''}>${H(P.importText)}</textarea>
+      <div class="rm-edit-actions pl-import-actions"><button type="button" class="sm-btn primary" data-pl-import-go>${H(w('import_go'))}</button>
+        <button type="button" class="sm-btn pl-file" data-pl-file-pick>${H(w('import_file'))}</button><input type="file" accept="application/json,.json" data-pl-file class="pl-file-input" tabindex="-1" aria-hidden="true">
+        ${P.importFile ? `<span class="om-small om-muted pl-file-name" data-pl-file-name>${H(w('import_chosen', { n: P.importFile }))}</span>` : ''}
+        <button type="button" class="sm-btn" data-pl-import-cancel>${H(w('cancel'))}</button></div>
+      ${e ? `<div class="pl-import-error" id="plImportError" role="alert" tabindex="-1" data-pl-import-error><p class="pl-import-error-main">${H(w('import_failed', { m: e.msg }))}</p>
+        <p class="pl-import-error-hint">${H(w('import_retry'))}</p>${e.tech ? `<p class="pl-import-error-tech"><span>${H(w('import_tech'))}:</span> <code>${H(e.tech)}</code></p>` : ''}</div>` : ''}</section>`;
   }
 
   // ── Paint ──────────────────────────────────────────────────────────────────
@@ -289,7 +388,10 @@
       return;
     }
     const tabs = `<div class="om-seg pl-tabs" role="tablist">${[['plan', 'tab_plan'], ['systems', 'tab_systems'], ['diagrams', 'tab_diagrams']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${P.tab === k}" aria-pressed="${P.tab === k}" data-pl-tab="${k}">${H(w(l))}</button>`).join('')}</div>`;
-    const actions = editable ? `<span class="pl-actions"><button type="button" class="sm-btn" data-pl-import-open>${H(w('import'))}</button><button type="button" class="sm-btn" data-pl-export>${H(w('export'))}</button></span>` : '';
+    // Loading stays a button; the download is a rare, technical action and sits behind More.
+    const actions = editable ? `<span class="pl-actions"><button type="button" class="sm-btn" data-pl-import-open>${H(w('import'))}</button>
+      <details class="pl-more" data-pl-more><summary class="sm-btn" aria-haspopup="true">${H(w('more'))}</summary><div class="pl-more-menu" role="group" aria-label="${H(w('more'))}">
+        <button type="button" class="pl-more-item" data-pl-export>${H(w('export'))}</button></div></details></span>` : '';
     const main = P.tab === 'systems' ? systemsHtml() : P.tab === 'diagrams' ? diagramsHtml() : ganttHtml() + notesHtml();
     host.innerHTML = `<div class="rm pl" data-tour="studio-quickscan-roadmap"><p class="om-intro">${H(w('intro'))}</p>${stripHtml()}
       <div class="rm-bar-row">${tabs}${actions}</div>${P.importing ? importHtml() : ''}${main}</div>`;
@@ -330,14 +432,27 @@
   }
   async function runImport(text){
     let doc;
-    try { doc = JSON.parse(text); } catch (_e) { P.importError = w('import_bad'); paint(); return; }
+    P.importText = text;
+    try { doc = JSON.parse(text); } catch (e) { P.importError = { msg: w('import_bad'), tech: errMsg(e) }; paint(); focusImportError(); return; }
     if (doc && typeof doc === 'object' && doc.roadmap && !doc.groups) doc = doc.roadmap;
     if (doc && typeof doc === 'object') { delete doc.updated_at; delete doc.updated_by; delete doc.version; }
     const result = await send({ op: 'import', roadmap: doc }, w('imported'));
-    if (result === true) { P.importing = false; P.importError = ''; P.open = ''; P.options = null; }
-    else P.importError = w('import_failed', { m: result });
-    paint();
+    if (result === true) { P.importing = false; P.importError = null; P.importText = ''; P.importFile = ''; P.open = ''; P.options = null; paint(); return; }
+    P.importError = importProblem(result);
+    paint(); focusImportError();
   }
+  // The refusal is announced (role=alert) and takes the focus, so it is read where the button was pressed.
+  function focusImportError(){
+    const box = P.host && P.host.querySelector('[data-pl-import-error]');
+    if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); }
+  }
+  function closeMore(host, refocus){
+    const menu = host && host.querySelector('[data-pl-more][open]');
+    if (!menu) return;
+    menu.open = false;
+    if (refocus) { const summary = menu.querySelector('summary'); if (summary) summary.focus(); }
+  }
+  function closeImport(){ P.importing = false; P.importError = null; P.importText = ''; P.importFile = ''; }
   function exportJson(){
     const blob = new Blob([JSON.stringify(roadmap(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -364,10 +479,11 @@
         return;
       }
       if (el.hasAttribute('data-pl-close')) { const id = P.open; P.open = ''; paint(); const back = host.querySelector(`[data-pl-row="${CSS.escape(id)}"] .rm-title`); if (back) back.focus(); return; }
-      if (el.hasAttribute('data-pl-import-open')) { P.importing = true; P.importError = ''; paint(); const ta = host.querySelector('[data-pl-json]'); if (ta) ta.focus(); return; }
-      if (el.hasAttribute('data-pl-import-cancel')) { P.importing = false; P.importError = ''; paint(); return; }
+      if (el.hasAttribute('data-pl-import-open')) { closeImport(); P.importing = true; closeMore(host); paint(); const ta = host.querySelector('[data-pl-json]'); if (ta) ta.focus(); return; }
+      if (el.hasAttribute('data-pl-import-cancel')) { closeImport(); paint(); return; }
       if (el.hasAttribute('data-pl-import-go')) { el.disabled = true; await runImport((host.querySelector('[data-pl-json]') || {}).value || ''); return; }
-      if (el.hasAttribute('data-pl-export')) { exportJson(); return; }
+      if (el.hasAttribute('data-pl-file-pick')) { const input = host.querySelector('[data-pl-file]'); if (input) input.click(); return; }
+      if (el.hasAttribute('data-pl-export')) { exportJson(); closeMore(host, true); return; }
       if (el.hasAttribute('data-pl-usecases')) { if (window.SPStudio) window.SPStudio.setTab('usecases'); return; }
       if (el.dataset.plJob) {
         if (typeof openCronFromBot === 'function') await openCronFromBot(el.dataset.plJob, el.dataset.plStore || 'default', el.dataset.plBot || el.dataset.plStore || 'default');
@@ -378,12 +494,19 @@
       if (el.dataset.plNav) { if (typeof switchPanel === 'function') await switchPanel(el.dataset.plNav); return; }
       if (el.dataset.plGo) { await go(el.dataset.plGo, el.dataset.plRef); }
     });
+    host.addEventListener('input', ev => { if (ev.target && ev.target.matches && ev.target.matches('[data-pl-json]')) P.importText = ev.target.value; });
+    // The More menu closes on Escape and when the focus or a click goes elsewhere.
+    host.addEventListener('keydown', ev => { const menu = ev.target.closest && ev.target.closest('[data-pl-more]'); if (menu && ev.key === 'Escape' && menu.open) { ev.stopPropagation(); closeMore(host, true); } });
+    document.addEventListener('click', ev => { if (P.host === host && !(ev.target.closest && ev.target.closest('[data-pl-more]'))) closeMore(host); });
     host.addEventListener('toggle', ev => { const d = ev.target; if (d && d.dataset && d.dataset.plPhaseLinks) P.phaseOpen = d.open ? d.dataset.plPhaseLinks : (P.phaseOpen === d.dataset.plPhaseLinks ? '' : P.phaseOpen); }, true);
     host.addEventListener('change', ev => {
       const input = ev.target;
       if (!input.hasAttribute || !input.hasAttribute('data-pl-file') || !input.files || !input.files[0]) return;
-      const reader = new FileReader();
-      reader.onload = () => { const ta = host.querySelector('[data-pl-json]'); if (ta) ta.value = String(reader.result || ''); };
+      const reader = new FileReader(), name = input.files[0].name || '';
+      reader.onload = () => {
+        P.importText = String(reader.result || ''); P.importFile = name; P.importError = null; paint();
+        const pick = host.querySelector('[data-pl-file-pick]'); if (pick) pick.focus();
+      };
       reader.readAsText(input.files[0]);
     });
     host.addEventListener('submit', async ev => {

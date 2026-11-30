@@ -284,7 +284,12 @@ def main() -> int:
 
             # 1. the assigned team and the hours of the month on the overview
             hub(page, "home")
-            page.wait_for_selector("#mainStudio .sp-hours .sp-hours-person", timeout=20000)
+            page.wait_for_selector("#mainStudio .sp-hours .sp-hours-person", state="attached", timeout=20000)
+            # Remaining per role comes first; the table per person sits in a fold.
+            tiles = page.locator("#mainStudio .sp-hours .sp-hours-tiles").first.inner_text()
+            assert "resterend" in tiles.lower() and tiles.index("Agentic Consultant") < tiles.index("8,9 uur") and "7,1 van 16 uur gebruikt" in tiles, tiles
+            for fold in page.locator("#mainStudio .sp-hours-more > summary").all():
+                fold.click()
             hours = page.locator("#mainStudio .sp-hours").inner_text()
             assert "Uren deze maand" in hours and "Bijgewerkt tot" in hours and "Nog niet bekend" in hours and "Maanduren" in hours, hours
             assert "Carla Jansen" in hours and "Noor de Wit" in hours and "Pakket twee" in hours and "Sales" in hours, hours
@@ -294,10 +299,12 @@ def main() -> int:
             assert "1 uur valt buiten de maanduren en de strippenkaarten." in hours, hours
             assert "Strippenkaarten" in hours and "Agentic Developer: 12 van 20 uur over" in hours and "geldig tot" in hours, hours
             team = page.locator("#mainStudio .sp-partners").inner_text()
-            assert "Team van Synthwave" in team and "Carla Jansen" in team and "Synthwave Agentic Consultant" in team, team
-            assert "Synthwave Agentic Developer" in team and "Quinn" not in team and "QA" not in team, team
+            # Under "Team van Synthwave" the role alone, as on the website; on its own a badge reads "Agentic Consultant van Synthwave".
+            assert "Team van Synthwave" in team and "Carla Jansen" in team and "Agentic Consultant" in team and "Synthwave Agentic" not in team, team
+            assert "Agentic Developer" in team and "Quinn" not in team and "QA" not in team, team
             assert "Agentic Consultant: brengt de processen in kaart, kiest en prioriteert de use cases, traint en draagt over." in team, team
-            assert "Agentic Developer: bouwt en onderhoudt de automations in dit platform." in team, team
+            assert "Agentic Developer: bouwt en onderhoudt de automatiseringen in SynthPulse." in team, team
+            assert page.evaluate("() => window.SPPartners.label('consultant')") == "Agentic Consultant van Synthwave"
             assert page.locator("#panelStudio .sp-partner-list.compact .sp-partner-row").count() == 2
             page.screenshot(path=str(art / "01-overview-team-hours.png"))
             ok("the overview shows the assigned team and the hours of the month per role and per person")
@@ -309,6 +316,19 @@ def main() -> int:
             page.locator("[data-pl-json]").fill("{nope")
             page.locator("[data-pl-import-go]").click()
             page.wait_for_selector(".pl-import-error", timeout=5000)
+            # A refusal of the server: in Dutch, right under the buttons, with the server's words as a small technical line,
+            # the focus on the message and the pasted text kept (usability review F14).
+            dashed = dict(roadmap_doc(), title="Roadmap " + chr(0x2014) + " test")
+            page.locator("[data-pl-json]").fill(json.dumps(dashed))
+            page.locator("[data-pl-import-go]").click()
+            page.wait_for_function("() => /lang streepje/.test((document.querySelector('[data-pl-import-error]') || {}).textContent || '')", timeout=8000)
+            refusal = page.locator("[data-pl-import-error]").inner_text()
+            assert "Titel bevat een lang streepje. Gebruik een dubbele punt, een komma of haakjes." in refusal, refusal
+            assert "Technische melding: title contains a long dash" in refusal, refusal
+            assert page.evaluate("() => document.activeElement && document.activeElement.hasAttribute('data-pl-import-error')")
+            assert page.evaluate("() => document.querySelector('[data-pl-import-error]').getBoundingClientRect().top >= document.querySelector('[data-pl-import-go]').getBoundingClientRect().bottom")
+            assert "Roadmap" in page.locator("[data-pl-json]").input_value()
+            assert page.locator("[data-pl-file-pick]").inner_text() == "Bestand kiezen" and not page.locator("[data-pl-file]").is_visible()
             page.locator("[data-pl-json]").fill(json.dumps(roadmap_doc()))
             page.locator("[data-pl-import-go]").click()
             page.wait_for_selector("#mainStudio .pl-chart .pl-bar", timeout=10000)
@@ -324,6 +344,16 @@ def main() -> int:
             assert chart["stars"] == ["1", "5", "9", "13"] and chart["dashed"] == ["dashed", "dashed"] and chart["rows"] == 6, chart
             assert chart["today"].endswith("%") and 20 < float(chart["today"].rstrip("%")) < 35, chart
             assert "0 van 6" in page.locator(".pl-strip").inner_text()
+            # Status in words on every row, the key above the chart, "vandaag" on the line, the download behind More (F26).
+            statuses = page.locator(".pl-chart .rm-item .pl-row-status").all_inner_texts()
+            assert len(statuses) == 6 and all(statuses), statuses
+            assert page.evaluate("() => document.querySelector('.pl-legend').getBoundingClientRect().bottom <= document.querySelector('.pl-chart').getBoundingClientRect().top")
+            assert page.locator("[data-pl-today]").inner_text() == "vandaag"
+            assert not page.locator("[data-pl-export]").is_visible()
+            page.locator("[data-pl-more] > summary").click()
+            assert page.locator("[data-pl-export]").is_visible() and page.locator("[data-pl-export]").inner_text() == "Downloaden als JSON"
+            page.keyboard.press("Escape")
+            assert not page.locator("[data-pl-export]").is_visible()
             page.screenshot(path=str(art / "02-roadmap-gantt.png"))
             ok("the roadmap is loaded from JSON: months, weeks, steering stars, dashed foundation rows and the marker for today")
 
@@ -408,12 +438,12 @@ def main() -> int:
             page.evaluate("(id) => window.SPStudio.openUseCase(id)", uc)
             page.wait_for_selector("[data-st-consultant]", timeout=10000)
             options = page.locator("[data-st-consultant] option").all_inner_texts()
-            assert options == ["Nog niemand", "Carla Jansen (Agentic Consultant)", "Daan Visser (Agentic Developer)"], options
+            assert options == ["Nog niet toegewezen", "Carla Jansen (Agentic Consultant)", "Daan Visser (Agentic Developer)"], options
             page.locator("[data-st-consultant]").select_option(CONSULTANT)
             page.wait_for_function("() => document.querySelector('[data-st-consultant]') && document.querySelector('[data-st-consultant]').value.includes('@')", timeout=10000)
             hub(page, "usecases")
             page.wait_for_selector("#mainStudio .st-card .sp-partner", timeout=10000)
-            assert "Synthwave Agentic Consultant · Carla Jansen" in page.locator("#mainStudio .st-card").first.inner_text()
+            assert "Carla Jansen · Agentic Consultant" in page.locator("#mainStudio .st-card").first.inner_text()
             hub(page, "progress")
             page.wait_for_selector("#mainStudio .st-progress tbody tr", timeout=10000)
             assert "Carla Jansen" in page.locator("#mainStudio .st-progress tbody tr").first.inner_text()
@@ -433,7 +463,7 @@ def main() -> int:
             assert c_ctx.request.post("/api/org/structure", data={"op": "department.save", "key": "x", "name": "X"}).status == 403
             hub(c_page, "home")
             c_page.wait_for_selector("#mainStudio .sp-hours", timeout=20000)
-            assert "Synthwave Agentic Consultant" in c_page.locator("#mainStudio .wp-role").first.inner_text()
+            assert "Agentic Consultant van Synthwave" in c_page.locator("#mainStudio .wp-role").first.inner_text()
             nav = c_page.locator("#panelStudio [data-st-hub]").evaluate_all("els => els.map(e => e.dataset.stHub)")
             assert "plan" in nav and "progress" in nav and not {"mgmt", "teams", "chart"} & set(nav), nav
             hub(c_page, "plan")
@@ -474,6 +504,11 @@ def main() -> int:
             assert m_page.locator("#mainStudio .sp-hours").count() == 0
             assert m_ctx.request.get("/api/msp/invoices").status == 403
             m_page.screenshot(path=str(art / "09-member.png"))
+            # Management through a shared link: no live controls, a way forward instead (usability review F24).
+            m_page.evaluate("async () => { try { await switchPanel('management'); } catch (e) {} }")
+            m_page.wait_for_selector("#mainManagement [data-om-denied]", timeout=15000)
+            assert m_page.locator("#mainManagement [data-om-actions] *").count() == 0
+            assert "om toegang" in m_page.locator("#mainManagement [data-om-denied]").inner_text()
             m_ctx.close()
             ok("somebody the Cloud does not assign gets nothing, and a team member views the roadmap without what they may not see")
 
@@ -505,6 +540,9 @@ def main() -> int:
             assert "F-2026-0012" in ledger and "1.452,00" in ledger and "Betaald" in ledger and "Openstaand" in ledger and "6.050,00" in ledger, ledger
             assert a_page.locator('[data-ledger-invoice="br_voorbeeld1"] button').count() == 1
             assert a_page.locator('[data-ledger-invoice="br_voorbeeld2"] button').count() == 0          # no document: no download
+            # No second, empty "Betalingsoverzicht" under the list of invoices (usability review F25).
+            billing = a_page.locator("#mainMsp").inner_text()
+            assert "Betalingsoverzicht" not in billing and "Nog geen betaalverzoeken of facturen" not in billing, billing[:600]
             with a_page.expect_download(timeout=15000) as download:
                 a_page.locator('[data-ledger-invoice="br_voorbeeld1"] button').click()
             assert download.value.suggested_filename == "factuur-invoice_voorbeeld1.pdf"
@@ -513,7 +551,10 @@ def main() -> int:
             ok("the organisation admin sees payments and invoices and downloads the invoice that has a document")
 
             assert any(method == "POST" and path == "/v1/cloud-session" for method, path, _b in plane.requests)
-            ours = [x for x in console_errors if "pageerror" in x or "studio" in x.lower() or "roadmap" in x.lower()]
+            # The one 400 is the refused import with the long dash in step 2, on purpose.
+            expected = [x for x in console_errors if "400 (Bad Request)" in x and x.rstrip().endswith("/api/studio/roadmap")]
+            assert len(expected) == 1, expected
+            ours = [x for x in console_errors if x not in expected and ("pageerror" in x or "studio" in x.lower() or "roadmap" in x.lower())]
             assert not ours, ours
             ok("no page errors")
             browser.close()

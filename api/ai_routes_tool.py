@@ -63,12 +63,21 @@ _SECRET_PREFIX = re.compile(r"(?i)(?:\bsk-[a-z0-9_-]{8,}|\bsk_(?:live|test)_|\bp
 _SECRET_TOKEN = re.compile(r"[A-Za-z0-9_+/=-]{28,}")
 _SECRET_NAMES = re.compile(r"(?i)(secret|api[_-]?key|\bkey\b|token|password|passwd|authorization|credential)")
 
-SECRET_REFUSED = ("Een sleutel hoort niet in de chat. Er is niets mee gedaan en hij is niet bewaard. Laat de persoon die sleutel nu "
-                  "intrekken bij de aanbieder, omdat hij in een chat heeft gestaan, en een nieuwe maken. Bereid daarna de verbinding voor "
-                  "(prepare_connection): het antwoord bevat een link naar de beveiligde pagina waar de nieuwe sleutel wordt ingevuld.")
+# What the person reads stays free of tool and field names; how the model continues goes in ``next_step``.
+# Truthful about where the key still is: the tool does not use or keep it, but the message the person
+# typed stays in this conversation (and the model has read it), so the way out is named.
+SECRET_REFUSED = ("Deze sleutel gebruik ik niet: een sleutel hoort niet in de chat. Hij staat wel in dit gesprek. "
+                  "Verwijder dit gesprek, of trek de sleutel in bij de aanbieder en maak een nieuwe. "
+                  "Een sleutel vul je voortaan in op het beveiligde formulier: ik bereid de verbinding voor en geef je de link.")
+SECRET_REFUSED_EN = ("I will not use this key: a key does not belong in the chat. It is in this conversation, though. "
+                     "Delete this conversation, or revoke the key with the provider and create a new one. "
+                     "From now on, enter a key on the secure form: I will prepare the connection and give you the link.")
+SECRET_NEXT = ("Geef de persoon de melding in de taal van het gesprek (message in het Nederlands, message_en in het Engels). "
+               "Bereid daarna de verbinding voor met action=prepare_connection, zonder sleutel; het antwoord bevat de link "
+               "naar het beveiligde formulier. Noem geen actie- of veldnamen in je antwoord aan de persoon.")
 NOT_ALLOWED = ("Alleen een eigenaar of beheerder van de organisatie beheert de AI-routes, aangemeld met het eigen Cloud-account. "
                "Vraag een eigenaar of beheerder van je organisatie.")
-NEEDS_PERSONAL = "Open de werkplek vanuit je persoonlijke Cloud-account om de AI-routes te beheren."
+NEEDS_PERSONAL = "Open SynthPulse vanuit je persoonlijke Cloud-account om de AI-routes te beheren."
 NOT_APPROVED = "De wijziging is niet goedgekeurd en is niet uitgevoerd."
 
 _REGISTERED = False
@@ -78,10 +87,12 @@ _REGISTER_LOCK = threading.Lock()
 class Refused(Exception):
     """A refusal with a code and a text for the person. Never carries an argument value."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, next_step: str = "", message_en: str = ""):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.next_step = next_step
+        self.message_en = message_en
 
 
 # ── Who is asking ────────────────────────────────────────────────────────────
@@ -121,7 +132,7 @@ def caller(identity: dict | None = None) -> dict:
         raise Refused("forbidden", NOT_ALLOWED)
     try:
         if not control_plane_client.configured():
-            raise Refused("not_configured", "Deze omgeving is niet gekoppeld aan de Cloud. De AI-routes zijn hier niet te beheren.")
+            raise Refused("not_configured", "SynthPulse is hier niet gekoppeld aan de Cloud. De AI-routes zijn hier niet te beheren.")
         policy = loader.get_policy()
         subject = subject_from_identity(identity, policy)
         if org_structure.partner_for(email) is not None:
@@ -179,7 +190,7 @@ def check_arguments(args) -> dict:
         raise Refused("invalid", "Geef de actie op.")
     extra = set(args) - _ARGUMENTS
     if any(_SECRET_NAMES.search(str(name)) for name in extra):
-        raise Refused("secret_refused", SECRET_REFUSED)
+        raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT, SECRET_REFUSED_EN)
     if extra:
         raise Refused("invalid", "Onbekende velden. Gebruik alleen de velden van deze tool.")
     for name, value in args.items():
@@ -187,7 +198,7 @@ def check_arguments(args) -> dict:
             raise Refused("invalid", "Onbekende velden. Gebruik alleen de velden van deze tool.")
         # An id has its own strict shape below; everything free to type is checked for a key.
         if isinstance(value, str) and name not in ("job_id",) and _looks_secret(value, tokens=name in ("label", "note")):
-            raise Refused("secret_refused", SECRET_REFUSED)
+            raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT, SECRET_REFUSED_EN)
     action = args.get("action")
     if action not in ACTIONS:
         raise Refused("invalid", "Onbekende actie. Kies uit: " + ", ".join(ACTIONS) + ".")
@@ -247,16 +258,17 @@ def describe(a: dict) -> tuple[str, str]:
                 "Gebruik op een eigen sleutel rekent de aanbieder af met de organisatie.")
     if action == "set_limits":
         limit = "geen maandlimiet" if a["monthly_limit_cents"] is None else "een maandlimiet van " + _euros(a["monthly_limit_cents"])
-        return ("AI-routes: maandlimiet van deze omgeving",
-                f"AI-gebruik van deze omgeving {'aan' if a['enabled'] else 'pauzeren'}, met {limit}. Reden: {a['note']}")
+        return ("AI-routes: maandlimiet van SynthPulse",
+                f"AI-gebruik van SynthPulse {'aan' if a['enabled'] else 'pauzeren'}, met {limit}. Reden: {a['note']}")
     what = {"test": "testen", "enable": "aanzetten", "disable": "uitzetten", "delete": "verwijderen",
             "place_in_route": "in de route plaatsen"}[action]
-    name = f"\"{a['connection_label']}\" ({a['connection_id']})" if a.get("connection_label") else a["connection_id"]
+    # The card names the connection the way the organisation knows it; the internal id stays out of it.
+    name = f"\"{a['connection_label']}\"" if a.get("connection_label") else (f"met {a['connection_provider']}" if a.get("connection_provider") else "zonder naam")
     detail = ""
     if action == "place_in_route":
         detail = {"none": " (uit de route halen)", "primary": f" (als eerste, model {a.get('model')})",
                   "fallback": f" (als terugval, model {a.get('model')})"}[a["route"]]
-    return (f"AI-routes: verbinding {a['connection_id']} {what}", f"De verbinding {name} van deze omgeving {what}{detail}.")
+    return (f"AI-routes: verbinding {name} {what}", f"De verbinding {name} van SynthPulse {what}{detail}.")
 
 
 def request_approval(target: str, reason: str, operation_id: str) -> dict:
@@ -330,21 +342,30 @@ _BILLING_NL = {"prepaid_ledger": "AI-tegoed", "customer_own_key": "Eigen sleutel
                "subscription": "Abonnement", "mixed": "Gemengd"}
 
 
+def _place(position) -> str:
+    """Plain words for a place in the route: the first choice, then the fallbacks."""
+    try:
+        n = int(position)
+    except (TypeError, ValueError):
+        return str(position)
+    return "Eerste keus" if n <= 1 else ("Terugval" if n == 2 else f"Terugval {n - 1}")
+
+
 def overview_card(view: dict) -> str:
     """The overview as one compact table block that the chat draws itself (no model code)."""
-    rows = [[r["position"] or index, r["model"], r["provider_label"] or r["provider"],
+    rows = [[_place(r["position"] or index), r["model"], r["provider_label"] or r["provider"],
              _BILLING_NL.get(r["billing"] or "", "Onbekend"), "Ja" if r["available"] else "Nee"]
             for index, r in enumerate(view["active_route"], 1)]
     own = sum(1 for c in view["connections"] if c["editable"])
     waiting = len(view["connection_requests"])
-    parts = [("Via de modelrouter" if view["mode"] == "router" else "Rechtstreeks, nog niet via de modelrouter"),
+    parts = [("Loopt via de modelrouter" if view["mode"] == "router" else "Rechtstreeks, nog niet via de modelrouter"),
              f"{own} eigen verbinding" + ("" if own == 1 else "en")]
     if waiting:
         parts.append(f"{waiting} wacht op een sleutel")
     if view["stale"]:
         parts.append("overzicht ouder dan tien minuten")
-    spec = {"title": "AI-routes van deze omgeving", "subtitle": ", ".join(parts), "lang": "nl",
-            "columns": ["Plek", "Model", "Aanbieder", "Afrekening", "Beschikbaar"], "rows": rows}
+    spec = {"title": "AI-routes van SynthPulse", "subtitle": ", ".join(parts), "lang": "nl",
+            "columns": ["Volgorde", "Model", "Aanbieder", "Betaald via", "Beschikbaar"], "rows": rows}
     return "```table\n" + json.dumps(spec, ensure_ascii=False) + "\n```"
 
 
@@ -355,7 +376,7 @@ def _error_text(status: int, data) -> str:
         detail = _t(raw, 300)
     if detail and not _looks_secret(detail):
         return detail
-    return {403: NOT_ALLOWED, 404: "Niet gevonden in deze omgeving.", 409: "Dit kan nu niet. Lees het overzicht opnieuw.",
+    return {403: NOT_ALLOWED, 404: "Niet gevonden in SynthPulse.", 409: "Dit kan nu niet. Lees het overzicht opnieuw.",
             422: "Controleer de gegevens. Een sleutel hoort niet in de chat."}.get(status, "De Cloud is nu niet bereikbaar. Probeer het later opnieuw.")
 
 
@@ -369,7 +390,12 @@ def run(args, identity: dict | None = None, approve=None) -> dict:
         a = check_arguments(args)
         who = caller(identity)
     except Refused as refusal:
-        return {"ok": False, "error": refusal.code, "message": refusal.message}
+        out = {"ok": False, "error": refusal.code, "message": refusal.message}
+        if refusal.message_en:
+            out["message_en"] = refusal.message_en
+        if refusal.next_step:
+            out["next_step"] = refusal.next_step
+        return out
 
     def send(method, path, body=None):
         return control_plane_client.call(method, PREFIX + path, body=body, acting=who["acting"], cloud_session=who["proof"])
@@ -390,10 +416,11 @@ def run(args, identity: dict | None = None, approve=None) -> dict:
                 return {"ok": False, "error": "refused", "message": _error_text(status, data)}
             found = next((c for c in clean_overview(data)["connections"] if c["id"] == a["connection_id"]), None)
             if found is None:
-                return {"ok": False, "error": "not_found", "message": "Deze verbinding staat niet in het overzicht van deze omgeving."}
+                return {"ok": False, "error": "not_found", "message": "Deze verbinding staat niet in het overzicht van SynthPulse."}
             if not found["editable"]:
                 return {"ok": False, "error": "not_editable", "message": "Deze verbinding wordt beheerd door Synthwave en is hier niet te wijzigen."}
             a["connection_label"] = found["label"]
+            a["connection_provider"] = found["provider_label"] or found["provider"]
         # A change: the person approves this one change on the approval card, and only then is it sent.
         target, reason = describe(a)
         decision = (approve or request_approval)(target, reason, uuid.uuid4().hex)

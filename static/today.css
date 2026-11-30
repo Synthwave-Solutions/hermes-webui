@@ -24,6 +24,9 @@
 .sp-today-item-sub{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-today-list .sm-btn{flex:0 0 auto}
 .sp-today-more{margin:0 20px 16px;align-self:flex-start}
+/* Own requests wait on somebody else: one quieter row under what waits on you. */
+.sp-today-mine{border-top:1px dashed var(--border);padding-top:4px}
+.sp-today-mine .sp-today-item-title{font-weight:500;font-size:13.5px;color:var(--text)}
 .wp-hero [data-today-sub]{margin-top:6px;color:var(--text);font-size:14px}
 
 /* Counter on a navigation item. */

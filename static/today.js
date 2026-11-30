@@ -74,20 +74,25 @@
       state.mine = ((mine && mine.requests) || []).filter(r => String((r && r.status) || '').toLowerCase() === 'pending').length;
       state.decide = Array.isArray(queue && queue.pending) ? queue.pending.length : 0;
       if (state.decide) items.unshift({ title: w(state.decide === 1 ? 'wait_access_one' : 'wait_access_many', { n: state.decide }), sub: '', go: 'governance' });
-      if (state.mine) items.push({ title: w(state.mine === 1 ? 'wait_mine_one' : 'wait_mine_many', { n: state.mine }), sub: '', go: 'approvals' });
+      if (state.mine) items.push({ title: w(state.mine === 1 ? 'wait_mine_one' : 'wait_mine_many', { n: state.mine }), sub: '', go: 'approvals', mine: true });
       state.items = items; state.at = Date.now();
       return state;
     })();
     try { return await state.loading; } finally { state.loading = null; }
   }
   // What needs this person: their own pending requests are shown, but only work
-  // that asks for an action from them counts.
+  // that asks for an action from them counts. The access requests are one row
+  // (and one thing) however many there are. The subtitle, the card and the rail
+  // all read from here, so they never disagree.
   function count(){ return state.items ? state.items.length - (state.mine ? 1 : 0) : 0; }
+  // My approvals: the same count without the access-request row, which belongs to Governance.
+  function approvalsCount(){ return Math.max(0, count() - (state.decide ? 1 : 0)); }
 
   function badge(panel, n){
     document.querySelectorAll('.nav-tab[data-panel="' + panel + '"]').forEach(tab => {
       let el = tab.querySelector('.sp-nav-count');
-      if (!n) { if (el) el.remove(); return; }
+      // Never a badge of zero or less.
+      if (!(n > 0)) { if (el) el.remove(); return; }
       if (!el) { el = document.createElement('span'); el.className = 'sp-nav-count'; tab.appendChild(el); }
       el.textContent = n > 99 ? '99+' : String(n);
       el.title = w(n === 1 ? 'badge_one' : 'badge_many', { n });
@@ -95,7 +100,7 @@
   }
   function paintBadges(){
     if (!state.items) return;
-    badge('approvals', count() - state.decide);
+    badge('approvals', approvalsCount());
     badge('governance', state.decide);
   }
 
@@ -108,21 +113,24 @@
   }
   function waitingHtml(){
     if (!state.items) return '<p class="sp-today-note" aria-busy="true">…</p>';
-    if (!state.items.length) return '<p class="sp-today-note">' + H(w('wait_none')) + '</p>';
-    return '<ul class="sp-today-list">' + state.items.slice(0, 4).map(it =>
-      '<li>' + avatar(it.bot) + '<span class="sp-today-item"><span class="sp-today-item-title">' + H(it.title) + '</span>' +
+    // What waits on this person, then (quieter) their own requests that wait on somebody else.
+    const act = state.items.filter(it => !it.mine), mine = state.items.find(it => it.mine);
+    const row = it => '<li>' + avatar(it.bot) + '<span class="sp-today-item"><span class="sp-today-item-title">' + H(it.title) + '</span>' +
       (it.sub ? '<span class="sp-today-item-sub">' + H(it.sub) + '</span>' : '') + '</span>' +
-      '<button type="button" class="sm-btn" data-today-go="' + H(it.go) + '">' + H(w('view')) + '</button></li>').join('') + '</ul>' +
-      (state.items.length > 4 ? '<button type="button" class="om-link sp-today-more" data-today-go="approvals">' + H(w('wait_all')) + '</button>' : '');
+      '<button type="button" class="sm-btn" data-today-go="' + H(it.go) + '">' + H(w('view')) + '</button></li>';
+    const list = act.length ? '<ul class="sp-today-list">' + act.slice(0, 4).map(row).join('') + '</ul>' +
+      (act.length > 4 ? '<button type="button" class="om-link sp-today-more" data-today-go="approvals">' + H(w('wait_all')) + '</button>' : '')
+      : '<p class="sp-today-note">' + H(w('wait_none')) + '</p>';
+    return list + (mine ? '<ul class="sp-today-list sp-today-mine">' + row(mine) + '</ul>' : '');
   }
   function paintWaiting(){
     if (!root) return;
     const box = root.querySelector('[data-today-waiting]');
     if (box) box.innerHTML = waitingHtml();
-    const n = root.querySelector('[data-today-count]');
-    if (n) { n.textContent = state.items && state.items.length ? String(state.items.length) : ''; n.hidden = !(state.items && state.items.length); }
+    const n = root.querySelector('[data-today-count]'), c = count();
+    if (n) { n.textContent = c > 0 ? String(c) : ''; n.hidden = !(c > 0); }
     const sub = document.querySelector('[data-today-sub]');
-    if (sub && state.items) { const c = count(); sub.textContent = w(c === 0 ? 'sub_none' : c === 1 ? 'sub_one' : 'sub_many', { n: c }); sub.hidden = false; }
+    if (sub && state.items) { sub.textContent = w(c === 0 ? 'sub_none' : c === 1 ? 'sub_one' : 'sub_many', { n: c }); sub.hidden = false; }
   }
   async function refresh(force){
     await load(force);
@@ -193,7 +201,7 @@
     void refresh(false);
   }
 
-  window.SPToday = { mount, refresh, count };
+  window.SPToday = { mount, refresh, count, approvalsCount };
   // Badges stay current without opening the overview: on load, when the tab
   // becomes visible again and after every panel switch that may have changed them.
   function tick(){ if (!document.hidden) void refresh(false); }
