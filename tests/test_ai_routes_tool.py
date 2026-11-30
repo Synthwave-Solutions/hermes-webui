@@ -255,6 +255,7 @@ def test_a_secret_is_never_accepted_used_or_repeated(env):
         got = tool.run(args, ident(ADMIN), env.yes)
         assert got["ok"] is False and got["error"] == "secret_refused", args
         assert got["message"] == tool.SECRET_REFUSED and "prepare_connection" not in got["message"]
+        assert got["message_en"] == tool.SECRET_REFUSED_EN and "prepare_connection" not in got["message_en"]
         assert "action=prepare_connection" in got["next_step"]
         assert FAKE_KEY not in json.dumps(got) and "abcdefgh12345678" not in json.dumps(got)
     assert env.plane.requests == [] and env.approvals == []            # nothing sent, and no card that would show the value
@@ -299,3 +300,15 @@ def test_the_toolset_is_only_offered_to_who_can_use_the_tool(env, monkeypatch):
         assert tool.toolsets_for(base, who) == ["file", "web"], who
     from api.capability_risk import TOOLSET_RISKS
     assert tool.TOOLSET in TOOLSET_RISKS
+
+
+def test_the_key_refusal_is_truthful_about_the_conversation():
+    """The tool does not use the key, but the typed message stays in the conversation: say so, and name the way out."""
+    for text in (tool.SECRET_REFUSED, tool.SECRET_REFUSED_EN):
+        assert "\u2013" not in text and "\u2014" not in text          # no en or em dash
+    nl, en = tool.SECRET_REFUSED, tool.SECRET_REFUSED_EN
+    assert "niet bewaard" not in nl and "not stored" not in en and "not saved" not in en
+    assert nl.startswith("Deze sleutel gebruik ik niet") and "Hij staat wel in dit gesprek" in nl
+    assert "Verwijder dit gesprek" in nl and "trek de sleutel in bij de aanbieder" in nl and "beveiligde formulier" in nl
+    assert en.startswith("I will not use this key") and "It is in this conversation" in en
+    assert "Delete this conversation" in en and "revoke the key with the provider" in en and "secure form" in en

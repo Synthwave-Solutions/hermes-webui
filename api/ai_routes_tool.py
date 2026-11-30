@@ -64,12 +64,17 @@ _SECRET_TOKEN = re.compile(r"[A-Za-z0-9_+/=-]{28,}")
 _SECRET_NAMES = re.compile(r"(?i)(secret|api[_-]?key|\bkey\b|token|password|passwd|authorization|credential)")
 
 # What the person reads stays free of tool and field names; how the model continues goes in ``next_step``.
-SECRET_REFUSED = ("Een sleutel hoort niet in de chat. Er is niets mee gedaan en hij is niet bewaard. Trek die sleutel nu in bij de "
-                  "aanbieder, omdat hij in een chat heeft gestaan, en maak een nieuwe. Daarna bereid ik de verbinding opnieuw voor en "
-                  "krijg je een link naar de beveiligde pagina waar je de nieuwe sleutel invult.")
-SECRET_NEXT = ("Vraag de persoon de sleutel in te trekken en een nieuwe te maken. Bereid daarna de verbinding voor met "
-               "action=prepare_connection, zonder sleutel; het antwoord bevat de link naar de beveiligde pagina. "
-               "Noem geen actie- of veldnamen in je antwoord aan de persoon.")
+# Truthful about where the key still is: the tool does not use or keep it, but the message the person
+# typed stays in this conversation (and the model has read it), so the way out is named.
+SECRET_REFUSED = ("Deze sleutel gebruik ik niet: een sleutel hoort niet in de chat. Hij staat wel in dit gesprek. "
+                  "Verwijder dit gesprek, of trek de sleutel in bij de aanbieder en maak een nieuwe. "
+                  "Een sleutel vul je voortaan in op het beveiligde formulier: ik bereid de verbinding voor en geef je de link.")
+SECRET_REFUSED_EN = ("I will not use this key: a key does not belong in the chat. It is in this conversation, though. "
+                     "Delete this conversation, or revoke the key with the provider and create a new one. "
+                     "From now on, enter a key on the secure form: I will prepare the connection and give you the link.")
+SECRET_NEXT = ("Geef de persoon de melding in de taal van het gesprek (message in het Nederlands, message_en in het Engels). "
+               "Bereid daarna de verbinding voor met action=prepare_connection, zonder sleutel; het antwoord bevat de link "
+               "naar het beveiligde formulier. Noem geen actie- of veldnamen in je antwoord aan de persoon.")
 NOT_ALLOWED = ("Alleen een eigenaar of beheerder van de organisatie beheert de AI-routes, aangemeld met het eigen Cloud-account. "
                "Vraag een eigenaar of beheerder van je organisatie.")
 NEEDS_PERSONAL = "Open SynthPulse vanuit je persoonlijke Cloud-account om de AI-routes te beheren."
@@ -82,11 +87,12 @@ _REGISTER_LOCK = threading.Lock()
 class Refused(Exception):
     """A refusal with a code and a text for the person. Never carries an argument value."""
 
-    def __init__(self, code: str, message: str, next_step: str = ""):
+    def __init__(self, code: str, message: str, next_step: str = "", message_en: str = ""):
         super().__init__(message)
         self.code = code
         self.message = message
         self.next_step = next_step
+        self.message_en = message_en
 
 
 # ── Who is asking ────────────────────────────────────────────────────────────
@@ -184,7 +190,7 @@ def check_arguments(args) -> dict:
         raise Refused("invalid", "Geef de actie op.")
     extra = set(args) - _ARGUMENTS
     if any(_SECRET_NAMES.search(str(name)) for name in extra):
-        raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT)
+        raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT, SECRET_REFUSED_EN)
     if extra:
         raise Refused("invalid", "Onbekende velden. Gebruik alleen de velden van deze tool.")
     for name, value in args.items():
@@ -192,7 +198,7 @@ def check_arguments(args) -> dict:
             raise Refused("invalid", "Onbekende velden. Gebruik alleen de velden van deze tool.")
         # An id has its own strict shape below; everything free to type is checked for a key.
         if isinstance(value, str) and name not in ("job_id",) and _looks_secret(value, tokens=name in ("label", "note")):
-            raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT)
+            raise Refused("secret_refused", SECRET_REFUSED, SECRET_NEXT, SECRET_REFUSED_EN)
     action = args.get("action")
     if action not in ACTIONS:
         raise Refused("invalid", "Onbekende actie. Kies uit: " + ", ".join(ACTIONS) + ".")
@@ -385,6 +391,8 @@ def run(args, identity: dict | None = None, approve=None) -> dict:
         who = caller(identity)
     except Refused as refusal:
         out = {"ok": False, "error": refusal.code, "message": refusal.message}
+        if refusal.message_en:
+            out["message_en"] = refusal.message_en
         if refusal.next_step:
             out["next_step"] = refusal.next_step
         return out

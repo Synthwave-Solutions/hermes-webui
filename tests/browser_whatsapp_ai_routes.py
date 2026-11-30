@@ -509,14 +509,14 @@ def main() -> int:
             assert set(plane.changes()[-1]["body"]) == {"provider", "label", "route", "model", "confirmed"}
             before = len(plane.requests)
             say(page, "Gebruik deze sleutel: " + PASTED)
-            page.wait_for_function("() => /Een sleutel hoort niet in de chat/.test(document.body.innerText)", timeout=90000)
+            page.wait_for_function("() => /Deze sleutel gebruik ik niet/.test(document.body.innerText)", timeout=90000)
             assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1], model.results[-1][:300]
             assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0, (len(plane.requests), before)
             assert "sk-proj" not in json.dumps([r["body"] for r in plane.requests])
             # No tool name in the reply the person reads (usability review F27). The step card above it may still
             # list the raw arguments of a failed call; that generic card is not part of this change.
             replies = " ".join(page.locator("#messages .msg-row[data-role='assistant'] .msg-body, #messages .assistant-turn .msg-body").all_inner_texts())
-            assert "Een sleutel hoort niet in de chat" in replies and "prepare_connection" not in replies, replies[-1500:]
+            assert "Hij staat wel in dit gesprek" in replies and "niet bewaard" not in replies and "prepare_connection" not in replies, replies[-1500:]
             # The pasted key never travels in the tool call (F27 follow-up): not in the step card, live or
             # settled, not in any server-sent event, not in the stored tool calls and not in the run journal.
             def card_text():
