@@ -1138,8 +1138,8 @@ function _appendCronProfileToggle(parent){
   btn.className = 'sm-btn';
   btn.style.cssText = 'width:100%;justify-content:center';
   btn.textContent = _showAllCronProfiles
-    ? 'Show active profile only'
-    : `Show ${_cronOtherProfileCount} from other profiles`;
+    ? (typeof t === 'function' ? t('cron_other_profiles_hide') : 'Show active profile only')
+    : (typeof t === 'function' ? t('cron_other_profiles_show', _cronOtherProfileCount) : `Show ${_cronOtherProfileCount} from other profiles`);
   btn.onclick = async () => {
     _showAllCronProfiles = !_showAllCronProfiles;
     await loadCrons();
@@ -5783,7 +5783,7 @@ function _renderLlmWikiStatus(d) {
       ? _insightsText('LLM Wiki exists but has no entity, concept, comparison, or query pages yet.', 'De wiki bestaat, maar heeft nog geen pagina\'s.')
       : isError
         ? _insightsText(`Unable to inspect LLM Wiki status${status.error ? ': ' + status.error : ''}.`, `De status van de wiki is niet op te halen${status.error ? ': ' + status.error : ''}.`)
-        : _insightsText('No LLM Wiki directory was found. Set WIKI_PATH or skills.config.wiki.path to enable status visibility.', 'Er is nog geen wiki ingericht voor deze omgeving.');
+        : _insightsText('No LLM Wiki directory was found. Set WIKI_PATH or skills.config.wiki.path to enable status visibility.', 'Er is nog geen wiki ingericht in SynthPulse.');
   return `
     <div class="insights-card wiki-status-card" id="llmWikiStatusCard">
       <div class="wiki-status-head">
@@ -10110,6 +10110,7 @@ async function loadGovernanceNavVisibility(){
     const me = window.__GOV_ME__ || await api('/api/governance/me',{redirect401:false,timeoutToast:false});
     if(!me||!Array.isArray(me.hidden_nav)) return;
     window.__GOV_ME__=me;
+    if(typeof _updateYoloPill==='function') _updateYoloPill();
     _applyNavigationAudience(me);
     window._govHiddenNav = me.hidden_nav.filter(x=>typeof x==='string'&&x.trim());
     if(typeof _applyTabVisibility==='function'&&typeof _getHiddenTabs==='function'){
@@ -10263,7 +10264,9 @@ function _ensureComposerControlVisibilityState(settings){
 function _composerControlDefsForSettings(){
   const baseDefs=Array.isArray(window._COMPOSER_CONTROL_TOGGLE_DEFS)?window._COMPOSER_CONTROL_TOGGLE_DEFS:[];
   const situationalDefs=Array.isArray(window._COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS)?window._COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS:[];
-  return baseDefs.concat(situationalDefs);
+  // The YOLO pill is not shown to a customer's people, so its show/hide switch is not either.
+  const yoloHidden=typeof yoloHiddenForRole==='function'&&yoloHiddenForRole();
+  return baseDefs.concat(situationalDefs).filter(def=>!(yoloHidden&&def.key==='hide_composer_yolo'));
 }
 
 function _getComposerControlOrder(){

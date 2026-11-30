@@ -99,5 +99,10 @@ class TestComposerPlaceholderProfile:
         m = re.search(r'function applyBotName\(\)\{.*?\n\}', src, re.DOTALL)
         assert m, "applyBotName function must exist"
         body = m.group(0)
-        assert re.search(r"msg\.placeholder\s*=\s*.*Message.*name", body), \
-            "applyBotName must set composer placeholder to 'Message <name>…'"
+        assert re.search(r"msg\.placeholder\s*=\s*composerIdlePlaceholder\(name\)", body), \
+            "applyBotName must set the composer placeholder from the resolved name"
+        # The shared helper: a named bot gets 'Message <name>…', the default assistant is the Super Agent.
+        ui = _src("ui.js")
+        helper = re.search(r'function composerIdlePlaceholder\(name\)\{.*?\n\}', ui, re.DOTALL)
+        assert helper, "composerIdlePlaceholder must exist in ui.js"
+        assert "composer_placeholder_named" in helper.group(0) and "composer_placeholder_agent" in helper.group(0)

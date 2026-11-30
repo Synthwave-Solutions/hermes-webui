@@ -34,8 +34,8 @@
     loading: 'Laden…', failed: 'Laden is niet gelukt. Probeer het opnieuw.', retry: 'Opnieuw', people: 'Mensen', nothing: 'Nog niets',
     p_discover: 'Ontdekken', p_design: 'Inrichten', p_playbook: 'Bouwplan', p_build: 'Bouwen', p_measure: 'Meten',
     role_consultant: 'Agentic Consultant', role_developer: 'Agentic Developer', role_reader: 'leest mee',
-    role_consultant_does: 'brengt de processen in kaart, kiest en prioriteert de use cases, traint en draagt over.', role_developer_does: 'bouwt en onderhoudt de automations in dit platform.',
-    partner_team: 'Team van Synthwave', partner_team_sub: 'Zij werken met jullie aan de use cases in SynthPulse.',
+    role_consultant_does: 'brengt de processen in kaart, kiest en prioriteert de use cases, traint en draagt over.', role_developer_does: 'bouwt en onderhoudt de automatiseringen in SynthPulse.',
+    partner_team: 'Team van Synthwave', partner_team_sub: 'Zij werken met jullie aan de use cases in SynthPulse.', partner_label: '{r} van Synthwave',
     hrs_title: 'Uren deze maand', hrs_package: 'Pakket', hrs_allocated: 'Maanduren', hrs_used: 'Verbruikt', hrs_left: 'Resterend', hrs_unknown: 'Nog niet bekend',
     hrs_basis: 'Basis {a} uur, extra blokken {b} uur', hrs_from_card: 'Uit strippenkaart gebruikt: {h} uur', hrs_uncovered: '{h} uur valt buiten de maanduren en de strippenkaarten.',
     hrs_closed: 'Maand afgesloten', hrs_cards: 'Strippenkaarten', hrs_card: '{l}: {r} van {p} uur over', hrs_card_until: 'geldig tot {d}', hrs_card_expired: 'verlopen op {d}', hrs_card_used: 'opgebruikt', hrs_card_voided: 'vervallen',
@@ -66,8 +66,8 @@
     loading: 'Loading…', failed: 'Loading failed. Try again.', retry: 'Retry', people: 'People', nothing: 'Nothing yet',
     p_discover: 'Discover', p_design: 'Design', p_playbook: 'Build plan', p_build: 'Build', p_measure: 'Measure',
     role_consultant: 'Agentic Consultant', role_developer: 'Agentic Developer', role_reader: 'read only',
-    role_consultant_does: 'maps the processes, chooses and prioritises the use cases, trains and hands over.', role_developer_does: 'builds and maintains the automations in this platform.',
-    partner_team: 'Synthwave team', partner_team_sub: 'They work with you on the use cases in SynthPulse.',
+    role_consultant_does: 'maps the processes, chooses and prioritises the use cases, trains and hands over.', role_developer_does: 'builds and maintains the automations in SynthPulse.',
+    partner_team: 'Synthwave team', partner_team_sub: 'They work with you on the use cases in SynthPulse.', partner_label: '{r} at Synthwave',
     hrs_title: 'Hours this month', hrs_package: 'Package', hrs_allocated: 'Monthly hours', hrs_used: 'Used', hrs_left: 'Remaining', hrs_unknown: 'Not known yet',
     hrs_basis: 'Base {a} hours, extra blocks {b} hours', hrs_from_card: 'Used from hour card: {h} hours', hrs_uncovered: '{h} hours fall outside the monthly hours and the hour cards.',
     hrs_closed: 'Month closed', hrs_cards: 'Hour cards', hrs_card: '{l}: {r} of {p} hours left', hrs_card_until: 'valid until {d}', hrs_card_expired: 'expired on {d}', hrs_card_used: 'used up', hrs_card_voided: 'withdrawn',
@@ -208,7 +208,9 @@
     // The one place where a role id becomes a name: `consultant` is the Agentic Consultant, `developer` the
     // Agentic Developer (role_* above, Dutch and English). Ids and API fields keep their own names.
     short(role){ return ['consultant', 'developer'].includes(role) ? w('role_' + role) : role === 'qa' ? w('role_reader') : ''; },
-    label(role){ const name = Partners.short(role); return name ? 'Synthwave ' + name : ''; },
+    // On its own a badge says whose person it is, in the website's form ("Medewerker van Synthwave",
+    // "Je team van Synthwave"): "Agentic Consultant van Synthwave".
+    label(role){ const name = Partners.short(role); return name ? w('partner_label', { r: name }) : ''; },
     // Who can be named on a use case or take an idea: the people who work along.
     workers(){ return Partners.rows.filter(p => ['consultant', 'developer'].includes(p.role)); },
     name(p){ return p.name || String(p.email).replace(/@.*/, '').split(/[._-]+/).filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join(' '); },
@@ -217,10 +219,12 @@
       const role = ['consultant', 'developer', 'qa'].includes(who) ? who : (Partners.get(who) || {}).role;
       return role ? `<span class="om-badge sp-partner">${H(Partners.label(role))}</span>` : '';
     },
+    // Under the heading "Team van Synthwave" the role alone is enough (as on the website).
+    roleBadge(role){ const name = Partners.short(role); return name ? `<span class="om-badge sp-partner">${H(name)}</span>` : ''; },
     // "Team van Synthwave": who is assigned. `compact` is the sidebar form.
     teamHtml(compact){
       if (!Partners.rows.length) return '';
-      const rows = Partners.rows.map(p => `<div class="sp-partner-row"><span class="om-face ${compact ? 'st-face-xs' : ''}" style="--h:${hue(p.email)}" aria-hidden="true">${H(initials(Partners.name(p)))}</span><span class="sp-partner-name">${H(Partners.name(p))}</span>${compact ? `<span class="sp-partner-role">${H(Partners.short(p.role))}</span>` : Partners.badge(p.role)}</div>`).join('');
+      const rows = Partners.rows.map(p => `<div class="sp-partner-row"><span class="om-face ${compact ? 'st-face-xs' : ''}" style="--h:${hue(p.email)}" aria-hidden="true">${H(initials(Partners.name(p)))}</span><span class="sp-partner-name">${H(Partners.name(p))}</span>${compact ? `<span class="sp-partner-role">${H(Partners.short(p.role))}</span>` : Partners.roleBadge(p.role)}</div>`).join('');
       return compact ? `<div class="om-side-label">${H(w('partner_team'))}</div><div class="sp-partner-list compact">${rows}</div>`
         : `<section class="wp-card sp-partners" aria-label="${H(w('partner_team'))}"><div class="wp-card-head"><h3>${H(w('partner_team'))}</h3><span class="om-muted om-small">${H(w('partner_team_sub'))}</span></div><div class="sp-partner-list">${rows}</div><ul class="sp-partner-roles">${['consultant', 'developer'].filter(r => Partners.rows.some(p => p.role === r)).map(r => `<li><strong>${H(Partners.short(r))}:</strong> ${H(w('role_' + r + '_does'))}</li>`).join('')}</ul></section>`;
     }

@@ -15095,11 +15095,11 @@ window.SynthPulseFeatureCatalog = {
         "nl": {
           "title": "Een app samen aanvragen",
           "purpose": "Vraag een voorstel aan voor een app die je organisatie of meerdere afdelingen samen gebruiken.",
-          "when": "Als je een app centraal wilt gebruiken of deze omgeving wilt uitbreiden.",
+          "when": "Als je een app centraal wilt gebruiken of deze SynthPulse wilt uitbreiden.",
           "steps": [
             "Open Apps en kies App aanvragen.",
-            "Selecteer de gewenste app, ook als die nog niet in je omgeving staat.",
-            "Kies de hele organisatie, één of meer afdelingen, of deze AI-omgeving.",
+            "Selecteer de gewenste app, ook als die nog niet in SynthPulse staat.",
+            "Kies de hele organisatie, één of meer afdelingen, of alleen deze SynthPulse.",
             "Beschrijf je wens en vraag een voorstel aan. Je volgt de gezamenlijke aanvraag bij Support."
           ],
           "permissions": "Organisatiebeheerders kunnen een appvoorstel aanvragen. Betaalde uitbreidingen behouden hun eigen betaal- en bevestigingsstappen.",
@@ -15977,7 +15977,7 @@ window.SynthPulseFeatureCatalog = {
             "Kies Gesprek verbergen in de kop als je het werkvlak breder wilt."
           ],
           "permissions": "Live praten volgt dezelfde rechten als spraak in de chat.",
-          "limits": "Live praten werkt alleen als realtime spraak op deze werkplek is ingesteld en de spraakdienst tegoed heeft. Dicteren hangt af van je browser.",
+          "limits": "Live praten werkt alleen als realtime spraak in SynthPulse is ingesteld en de spraakdienst tegoed heeft. Dicteren hangt af van je browser.",
           "example": "Zeg: ik plan elke week de diensten van twaalf monteurs in Excel."
         }
       }

@@ -425,10 +425,16 @@ def main() -> int:
             m_page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
             assert not m_page.locator("#intgWhatsAppAdmin").is_visible()
             m_ctx.close()
-            i_ctx, i_page = sign_in(MEMBER, FakeGuard(active=False), False)
+            off = FakeGuard(active=False)
+            off.phone_sends_code(MEMBER)                       # linked earlier, while the business number is switched off now
+            i_ctx, i_page = sign_in(MEMBER, off, False)
             channels(i_page)
-            i_page.wait_for_selector("#intgWhatsApp [data-wa-request]", timeout=20000)
+            i_page.wait_for_selector("#intgWhatsApp [data-wa-request]", state="attached", timeout=20000)
             assert i_page.locator("#intgWhatsApp [data-wa-request]").is_disabled() and "Nog niet actief" in i_page.locator("#intgWhatsApp").inner_text()
+            # Step 3 does not promise appen while WhatsApp is off (usability review F8).
+            step3 = i_page.locator('#intgWhatsApp [data-wa-step="3"]')
+            assert "Appen kan zodra je beheerder WhatsApp aanzet" in step3.inner_text() and "je kunt nu appen" not in step3.inner_text(), step3.inner_text()
+            assert "wa-step-wait" in step3.get_attribute("class")
             i_ctx.close()
             n_ctx, n_page = sign_in(ADMIN, FakeGuard(installed=False), True)
             channels(n_page)
@@ -447,6 +453,9 @@ def main() -> int:
 
             page.evaluate("async () => { await switchPanel('chat'); if (typeof newSession === 'function') await newSession(false); }")
             page.wait_for_selector("#msg", state="visible", timeout=20000)
+            # The product is SynthPulse, the agent that speaks is the Super Agent (usability review F27).
+            assert page.locator("#msg").get_attribute("placeholder") == "Vraag het de Super Agent…", page.locator("#msg").get_attribute("placeholder")
+            assert page.locator("#chatModeSuper").inner_text() == "Super Agent"
             say(page, "Geef een overzicht van de AI-routes")
             page.wait_for_function("() => /De terugval loopt via jullie eigen sleutel/.test(document.body.innerText)", timeout=90000)
             overview = json.loads(model.results[-1])
@@ -458,7 +467,9 @@ def main() -> int:
             say(page, "Zet de verbinding Eigen Mistral uit")
             page.wait_for_selector("#approvalCard:not([hidden])", timeout=90000)
             card = page.locator("#approvalCard").inner_text()
-            assert '"Eigen Mistral" (conn-1)' in card and "uitzetten" in card, card
+            assert '"Eigen Mistral"' in card and "uitzetten" in card and "conn-1" not in card, card
+            # The waiting row names the approval in words, not the event name "approval".
+            page.wait_for_function("() => [...document.querySelectorAll('.agent-activity-status-label')].some(e => e.textContent === 'Wacht op je goedkeuring')", timeout=10000)
             assert page.locator("#approvalBtnOnce").is_visible() and page.locator("#approvalBtnDeny").is_visible()
             assert not page.locator("#approvalBtnSession").is_visible() and not page.locator("#approvalBtnAlways").is_visible()
             assert plane.changes() == [], "a change was sent before the approval"
@@ -485,8 +496,14 @@ def main() -> int:
             say(page, "Gebruik deze sleutel: " + PASTED)
             page.wait_for_function("() => /Een sleutel hoort niet in de chat/.test(document.body.innerText)", timeout=90000)
             assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1]
-            assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0
+            assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0, (len(plane.requests), before)
             assert "sk-proj" not in json.dumps([r["body"] for r in plane.requests])
+            # No tool name in the reply the person reads (usability review F27). The step card above it may still
+            # list the raw arguments of a failed call; that generic card is not part of this change.
+            replies = " ".join(page.locator("#messages .msg-row[data-role='assistant'] .msg-body, #messages .assistant-turn .msg-body").all_inner_texts())
+            assert "Een sleutel hoort niet in de chat" in replies and "prepare_connection" not in replies, replies[-1500:]
+            speakers = set(page.locator(".msg-role-name").all_inner_texts())
+            assert speakers == {"Super Agent"}, speakers
             page.screenshot(path=str(art / "05-ai-routes-key-refused.png"))
             ok("a change waits for the approval card and then carries confirmed and the personal session; a refusal sends nothing; "
                "a key gets the secure link and a pasted key never reaches the control plane")

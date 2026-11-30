@@ -184,9 +184,14 @@ function executeCommand(text){
   return {noEcho:!!cmd.noEcho};
 }
 
+// Commands a role does not see (YOLO for a customer's people, see yoloHiddenForRole in ui.js).
+function _commandShown(c){
+  return !(c&&c.name==='yolo'&&typeof yoloHiddenForRole==='function'&&yoloHiddenForRole());
+}
+
 function getMatchingCommands(prefix){
   const q=prefix.toLowerCase();
-  const matches=COMMANDS.filter(c=>c.name.startsWith(q)).map(c=>({...c,source:'builtin'}));
+  const matches=COMMANDS.filter(c=>c.name.startsWith(q)&&_commandShown(c)).map(c=>({...c,source:'builtin'}));
   const seen=new Set(matches.map(c=>c.name));
   const reserved=_getReservedSlashCommandSlugs();
   for(const [name, spec] of Object.entries(SLASH_SUBARG_SOURCES)){
@@ -557,7 +562,7 @@ function _compressionAnchorMessageKey(m){
 // ── Command handlers ────────────────────────────────────────────────────────
 
 function cmdHelp(){
-  const lines=COMMANDS.map(c=>{
+  const lines=COMMANDS.filter(_commandShown).map(c=>{
     const usage=c.arg ? (String(c.arg).startsWith('[') ? ` ${c.arg}` : ` <${c.arg}>`) : '';
     return `  /${c.name}${usage} — ${c.desc}`;
   });
@@ -1917,6 +1922,7 @@ function cmdVoice(){
 // Session-scoped: skips all approval prompts for the current session.
 // Toggles on/off; state is not persisted across page reloads.
 async function cmdYolo(){
+  if(typeof yoloHiddenForRole==='function'&&yoloHiddenForRole()){showToast(t('command_unavailable'));return;}
   const sid=S.session&&S.session.session_id;
   if(!sid){showToast(t('yolo_no_session'));return;}
   try{

@@ -15,6 +15,27 @@ function assistantDisplayName(){
   if(S.activeProfile&&S.activeProfile!=='default') return S.activeProfile.charAt(0).toUpperCase()+S.activeProfile.slice(1);
   return defaultAssistantDisplayName(window._botName);
 }
+// The product is SynthPulse; the agent that speaks in it is the Super Agent. A bot of its own
+// (another profile, or a name somebody gave the default assistant) keeps that name.
+function agentSpeakerName(name){
+  const shown=name||assistantDisplayName();
+  return shown==='SynthPulse'?'Super Agent':shown;
+}
+// YOLO (run every tool without asking) is an operator switch. People of a customer organisation
+// who are not platform administrators do not see it; an HQ installation has no customer people,
+// and without a governance identity (a single-user install) nothing is hidden. The server still
+// decides what a session may do; this only keeps the switch out of sight.
+function yoloHiddenForRole(){
+  const me=window.__GOV_ME__;
+  if(!me||!me.email) return false;
+  const scope=(me.delegated_scope&&me.delegated_scope.scope)||'none';
+  return me.installation_kind!=='hq'&&scope!=='platform'&&!me.is_bootstrap_admin;
+}
+function composerIdlePlaceholder(name){
+  const shown=name||assistantDisplayName();
+  if(shown==='SynthPulse') return (typeof spT==='function')?spT('composer_placeholder_agent','Ask the Super Agent\u2026'):'Ask the Super Agent\u2026';
+  return (typeof spT==='function')?spT('composer_placeholder_named','Message {0}\u2026',shown):'Message '+shown+'\u2026';
+}
 const INFLIGHT={};  // keyed by session_id while request in-flight
 const SESSION_QUEUES={};  // keyed by session_id for queued follow-up turns
 const MAX_UPLOAD_BYTES=(window.__HERMES_CONFIG__&&window.__HERMES_CONFIG__.maxUploadBytes)||20*1024*1024;
@@ -8854,7 +8875,7 @@ function _applyBusyComposerPlaceholder(){
   if(_compressionPlaceholderSaved!==null) return;
   if(input.disabled) return;
   if(_composerHasContent()) return;
-  const idlePlaceholder=(typeof spT==='function')?spT('composer_placeholder_named','Message {0}\u2026',assistantDisplayName()):'Message '+assistantDisplayName()+'\u2026';
+  const idlePlaceholder=composerIdlePlaceholder(assistantDisplayName());
   if(!window._showBusyPlaceholderHint||!S.busy){
     input.placeholder=idlePlaceholder;
     return;
@@ -11808,8 +11829,9 @@ function isTpsDisplayEnabled(){
 }
 function _assistantRoleHtml(tsTitle='', tpsText=''){
   const _bn=assistantDisplayName();
+  const speaker=agentSpeakerName(_bn);
   const tps=(isTpsDisplayEnabled()&&tpsText)?`<span class="msg-tps-inline" title="Tokens per second">${esc(tpsText)}</span>`:'';
-  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${esc(_bn.charAt(0).toUpperCase())}</div><span class="msg-role-name">${esc(_bn)}</span>${tps}</div>`;
+  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${esc(speaker.charAt(0).toUpperCase())}</div><span class="msg-role-name">${esc(speaker)}</span>${tps}</div>`;
 }
 function _setAssistantTurnTps(turn, tpsText=''){
   if(!turn) return;
@@ -13586,9 +13608,12 @@ function _anchorSceneNodeForRow(row, opts){
       });
     }
   }else if(row.role==='control'){
+    // A control row carries the event name ("approval", "clarify"); the reader sees what it means instead.
+    const controlWords={approval:['activity_waiting_approval','Waiting for your approval'],clarify:['activity_waiting_answer','Waiting for your answer']}[String(row.source_event_type||'')];
+    const controlLabel=controlWords?((typeof spT==='function')?spT(controlWords[0],controlWords[1]):controlWords[1]):'';
     node=_activityStatusNode({
       kind:settled?'done':'waiting',
-      label:row.text||row.source_event_type||'Waiting',
+      label:row.text||controlLabel||row.source_event_type||'Waiting',
       status:settled?'done':'running',
       id:row.row_id||row.local_id||'',
     });

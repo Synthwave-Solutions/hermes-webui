@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!result.ok) throw new Error();
       location.replace('/');
     }).catch(function () {
-      showErr('Deze inloglink is verlopen. Open de werkplek opnieuw vanuit je SynthPulse Cloud-account.');
+      showErr('Deze inloglink is verlopen. Open SynthPulse opnieuw vanuit je SynthPulse Cloud-account.');
     });
     return;
   }

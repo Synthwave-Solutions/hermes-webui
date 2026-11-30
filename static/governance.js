@@ -48,6 +48,8 @@ async function _govFetchMe() {
     window.__GOV_ME__ = null;
   }
   if (typeof refreshChatBots === 'function') refreshChatBots();
+  // Who this is decides whether the YOLO pill may show (yoloHiddenForRole in ui.js).
+  if (typeof _updateYoloPill === 'function') _updateYoloPill();
   return window.__GOV_ME__;
 }
 

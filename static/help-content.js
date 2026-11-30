@@ -1283,7 +1283,7 @@ window.SynthPulseHelpContent = {
         },
         "projects": {
           "title": "Projecten",
-          "summary": "Alles wat deze werkplek over een project weet op één plek: chats, taken, bestanden en notities.",
+          "summary": "Alles wat SynthPulse over een project weet op één plek: chats, taken, bestanden en notities.",
           "sections": [
             {
               "id": "list",

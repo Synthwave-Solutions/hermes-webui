@@ -53,6 +53,12 @@ function _intgT(key, fallback) {
   return (val && val !== key) ? val : fallback;
 }
 
+// The channel catalog comes from the server in English (api/gateway_channels.py). A translated
+// line for a platform, field or id hint wins when the locale has one; otherwise the server text stays.
+function _chCopy(kind, key, fallback) {
+  return key ? _intgT('channel_' + kind + '_' + key, fallback || '') : (fallback || '');
+}
+
 function _intgSafeDocsUrl(value) {
   const raw = String(value || '').trim();
   try {
@@ -942,9 +948,10 @@ function chRenderGrid() {
       + (function () {
           // Plain one-liner for everyone; the technical setup note behind Details.
           const plain = _intgT('channel_plain_' + p.key, '');
-          if (!plain || plain === 'channel_plain_' + p.key) return '<div class="ch-card-summary">' + _intgEsc(p.summary) + '</div>';
+          const summary = _chCopy('summary', p.key, p.summary);
+          if (!plain || plain === 'channel_plain_' + p.key) return '<div class="ch-card-summary">' + _intgEsc(summary) + '</div>';
           return '<div class="ch-card-summary">' + _intgEsc(plain) + '</div>'
-            + '<details class="sp-tech-details ch-card-tech"><summary>' + _intgT('details_label', 'Details') + '</summary><div>' + _intgEsc(p.summary) + '</div></details>';
+            + '<details class="sp-tech-details ch-card-tech"><summary>' + _intgT('details_label', 'Details') + '</summary><div>' + _intgEsc(summary) + '</div></details>';
         })() + meta
       + '<div class="intg-card-actions">'
       + '<button type="button" class="sm-btn' + (p.configured ? '' : ' primary') + '" onclick="chOpenConfigure(\'' + _intgEsc(p.key) + '\')">' + (p.configured ? _intgT('channels_edit', 'Edit') : _intgT('channels_configure', 'Connect')) + '</button>'
@@ -962,7 +969,7 @@ function chOpenConfigure(key) {
   dialog.style.cssText = 'max-width:520px;width:calc(100% - 32px);max-height:90vh;overflow:auto;margin:auto';
   const form = document.createElement('form'); form.method = 'dialog';
   const title = document.createElement('div'); title.className = 'app-dialog-title'; title.textContent = p.label; form.appendChild(title);
-  const desc = document.createElement('div'); desc.className = 'app-dialog-desc'; desc.textContent = p.summary + ' ' + _intgT('channels_dialog_hint', ''); form.appendChild(desc);
+  const desc = document.createElement('div'); desc.className = 'app-dialog-desc'; desc.textContent = _chCopy('summary', p.key, p.summary) + ' ' + _intgT('channels_dialog_hint', ''); form.appendChild(desc);
   if (p.public) {
     const pub = document.createElement('div'); pub.className = 'app-dialog-desc ch-public';
     pub.textContent = p.public.state === 'published'
@@ -973,12 +980,12 @@ function chOpenConfigure(key) {
   const inputs = {};
   p.fields.forEach(f => {
     const wrap = document.createElement('div'); wrap.className = 'ch-field';
-    const label = document.createElement('label'); label.textContent = f.label + (f.required ? ' *' : ''); wrap.appendChild(label);
+    const label = document.createElement('label'); label.textContent = _chCopy('field_label', f.key, f.label) + (f.required ? ' *' : ''); wrap.appendChild(label);
     const input = document.createElement('input');
     input.type = f.secret ? 'password' : 'text'; input.autocomplete = 'off'; input.className = 'app-dialog-input';
     input.placeholder = f.set ? _intgT('channels_secret_stored', 'Stored. Leave blank to keep.') : '';
     wrap.appendChild(input);
-    const hint = document.createElement('div'); hint.className = 'ch-hint'; hint.textContent = f.hint || ''; wrap.appendChild(hint);
+    const hint = document.createElement('div'); hint.className = 'ch-hint'; hint.textContent = _chCopy('field_hint', f.key, f.hint); wrap.appendChild(hint);
     inputs[f.key] = input; form.appendChild(wrap);
   });
   const toggle = document.createElement('label'); toggle.className = 'ch-field-toggle';
@@ -1100,12 +1107,12 @@ function chRenderPeople() {
     : '<div class="intg-muted">' + _intgT('channels_no_people', 'Nobody is mapped yet. Approve a pairing request or map a person by id.') + '</div>')
     + '<div class="ch-people-add">'
     + '<label>' + _intgT('channels_platform', 'Platform') + '<select id="chAddPlatform">' + platforms.map(p => '<option value="' + _intgEsc(p.key) + '">' + _intgEsc(p.label) + '</option>').join('') + '</select></label>'
-    + '<label>' + _intgT('channels_user_id', 'Platform user id') + '<input type="text" id="chAddUserId" placeholder="' + _intgEsc((platforms[0] || {}).user_id_hint || '') + '"></label>'
+    + '<label>' + _intgT('channels_user_id', 'Platform user id') + '<input type="text" id="chAddUserId" placeholder="' + _intgEsc(_chCopy('uid_hint', (platforms[0] || {}).key, (platforms[0] || {}).user_id_hint)) + '"></label>'
     + '<label>' + _intgT('channels_person', 'Person') + _chPersonPickerHtml('chAddPerson') + '</label>'
     + '<button type="button" class="sm-btn primary" onclick="chAddPerson()">' + _intgT('channels_add_person', '+ Map a person') + '</button>'
     + '</div>';
   const sel = $('chAddPlatform');
-  if (sel) sel.addEventListener('change', () => { const p = platforms.find(x => x.key === sel.value); const inp = $('chAddUserId'); if (inp && p) inp.placeholder = p.user_id_hint || ''; });
+  if (sel) sel.addEventListener('change', () => { const p = platforms.find(x => x.key === sel.value); const inp = $('chAddUserId'); if (inp && p) inp.placeholder = _chCopy('uid_hint', p.key, p.user_id_hint); });
   if (window.SpPicker) SpPicker.mountAll(host);
 }
 
@@ -1177,19 +1184,19 @@ function chRenderMine() {
     const b = own[key];
     html += '<div class="intg-card' + (b.token_set ? ' configured' : '') + '"><div class="intg-card-head">' + (typeof li === 'function' ? li(icons[key] || 'message-square', 16) : '') + '<div class="intg-card-name">' + _intgEsc(b.label) + '</div></div>';
     if (m.shared_bot) {
-      html += '<div class="ch-card-summary">' + _intgEsc(b.summary || '') + '</div>';
+      html += '<div class="ch-card-summary">' + _intgEsc(_chCopy('summary', key, b.summary)) + '</div>';
     } else {
       html += '<div class="ch-card-status">' + (b.token_set ? '<span class="intg-badge intg-badge-ok">' + _intgT('mychannels_token_stored', 'Token stored') + '</span>' : '<span class="intg-badge">' + _intgT('mychannels_token_missing', 'No bot yet') + '</span>')
         + '<span class="intg-badge">' + _intgT('mychannels_profile', 'Profile') + ': ' + _intgEsc(m.profile) + '</span></div>';
-      html += '<div class="ch-card-summary">' + _intgEsc(b.summary || '') + '</div>';
+      html += '<div class="ch-card-summary">' + _intgEsc(_chCopy('summary', key, b.summary)) + '</div>';
       if (key === 'telegram') html += '<details class="ch-steps"><summary>' + _intgT('help', 'How') + '</summary><div class="ch-card-summary">' + _intgEsc(_intgT('mychannels_steps', '')) + '</div></details>';
       (b.fields || []).forEach(f => {
-        html += '<div class="ch-field"><label>' + _intgEsc(f.label) + (f.required ? ' *' : '') + '</label><input type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off" data-mine-field="' + _intgEsc(key) + ':' + _intgEsc(f.key) + '" placeholder="' + (f.set ? _intgEsc(_intgT('channels_secret_stored', 'Stored. Leave blank to keep.')) : '') + '"><div class="ch-hint">' + _intgEsc(f.hint || '') + '</div></div>';
+        html += '<div class="ch-field"><label>' + _intgEsc(_chCopy('field_label', f.key, f.label)) + (f.required ? ' *' : '') + '</label><input type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off" data-mine-field="' + _intgEsc(key) + ':' + _intgEsc(f.key) + '" placeholder="' + (f.set ? _intgEsc(_intgT('channels_secret_stored', 'Stored. Leave blank to keep.')) : '') + '"><div class="ch-hint">' + _intgEsc(_chCopy('field_hint', f.key, f.hint)) + '</div></div>';
       });
       html += '<div class="ch-inline"><button type="button" class="sm-btn primary" onclick="chSaveMyBot(\'' + _intgEsc(key) + '\')">' + _intgT('mychannels_save_token', 'Save') + '</button>'
         + (b.token_set ? '<button type="button" class="sm-btn" onclick="chRemoveMyBot(\'' + _intgEsc(key) + '\')">' + _intgT('mychannels_remove_bot', 'Remove bot') + '</button>' : '') + '</div>';
     }
-    html += '<div class="ch-field"><label>' + _intgT('mychannels_my_id', 'My {platform} id').replace('{platform}', b.label) + '</label><div class="ch-inline"><input type="text" data-mine-id="' + _intgEsc(key) + '" placeholder="' + _intgEsc(b.user_id_hint || '') + '"><button type="button" class="sm-btn primary" onclick="chLinkMe(\'' + _intgEsc(key) + '\')">' + _intgT('mychannels_link', 'Link') + '</button></div>' + (key === 'telegram' ? '<div class="ch-hint">' + _intgEsc(_intgT('mychannels_your_id_hint', '')) + '</div>' : '') + '</div>';
+    html += '<div class="ch-field"><label>' + _intgT('mychannels_my_id', 'My {platform} id').replace('{platform}', b.label) + '</label><div class="ch-inline"><input type="text" data-mine-id="' + _intgEsc(key) + '" placeholder="' + _intgEsc(_chCopy('uid_hint', key, b.user_id_hint)) + '"><button type="button" class="sm-btn primary" onclick="chLinkMe(\'' + _intgEsc(key) + '\')">' + _intgT('mychannels_link', 'Link') + '</button></div>' + (key === 'telegram' ? '<div class="ch-hint">' + _intgEsc(_intgT('mychannels_your_id_hint', '')) + '</div>' : '') + '</div>';
     html += '</div>';
   });
   html += '<div class="intg-card"><div class="intg-card-name">' + _intgT('mychannels_links', 'Your linked platform ids') + '</div>';
