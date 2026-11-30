@@ -44,3 +44,43 @@ def test_reasoning_cap():
     assert _cap_reasoning_effort('low', 'medium') == 'low'
     assert _cap_reasoning_effort('', 'medium') == 'medium'
     assert _cap_reasoning_effort(None, 'medium') == 'medium'
+
+
+def _queue_db():
+    import sqlite3
+    db = sqlite3.connect(':memory:')
+    db.row_factory = sqlite3.Row
+    db.execute('CREATE TABLE specialists (session_id TEXT, target_bot TEXT, state TEXT, child_id TEXT, updated REAL)')
+    return db
+
+
+def test_follow_up_reuses_recent_private_sub_conversation(monkeypatch):
+    import time
+    from api import models
+    db = _queue_db()
+    db.execute("INSERT INTO specialists VALUES ('p1','scheduling-ops','delivered','c1',?)", (time.time(),))
+    sessions = {
+        'p1': SimpleNamespace(session_id='p1', participants=[], owner_email='a@x.nl'),
+        'c1': SimpleNamespace(session_id='c1', parent_session_id='p1', owner_email='a@x.nl', active_stream_id=None),
+    }
+    monkeypatch.setattr(models, 'get_session', lambda sid: sessions[sid])
+    turn = SimpleNamespace(session_id='p1')
+    assert bot_specialists._reusable_child(db, turn, 'scheduling-ops') == 'c1'
+    assert bot_specialists._reusable_child(db, turn, 'executive-ops') is None
+    sessions['p1'].participants = ['b@x.nl']
+    assert bot_specialists._reusable_child(db, turn, 'scheduling-ops') is None
+
+
+def test_no_reuse_when_old_or_busy(monkeypatch):
+    import time
+    from api import models
+    db = _queue_db()
+    db.execute("INSERT INTO specialists VALUES ('p1','bot','delivered','c1',?)", (time.time() - 5 * 3600,))
+    monkeypatch.setattr(models, 'get_session', lambda sid: SimpleNamespace(
+        session_id=sid, participants=[], owner_email='a@x.nl', parent_session_id='p1', active_stream_id=None))
+    turn = SimpleNamespace(session_id='p1')
+    assert bot_specialists._reusable_child(db, turn, 'bot') is None
+    db.execute("DELETE FROM specialists")
+    db.execute("INSERT INTO specialists VALUES ('p1','bot','delivered','c1',?)", (time.time(),))
+    db.execute("INSERT INTO specialists VALUES ('p1','bot','started','c1',?)", (time.time(),))
+    assert bot_specialists._reusable_child(db, turn, 'bot') is None

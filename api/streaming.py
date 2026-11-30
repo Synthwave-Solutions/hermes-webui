@@ -9354,6 +9354,15 @@ def _run_agent_streaming(
             # run_conversation() predates the moa_config kwarg.
             if moa_config is not None:
                 _run_conversation_kwargs["moa_config"] = moa_config
+            # Speed (30-11-2026): the coordinator only routes and a delegated
+            # specialist runs a substantive task. Neither needs the per-turn model
+            # classifier, which costs 10 to 26 seconds on a fresh conversation.
+            if _coordinator or getattr(s, 'source_tag', None) == 'subagent':
+                try:
+                    if (getattr(agent, '_semantic_routing_config', None) or {}).get('candidates'):
+                        agent._semantic_routing_config = {}
+                except Exception:
+                    logger.debug('Could not skip model routing for a delegated turn', exc_info=True)
             _preparation_phase('conversation_ready')
             with _run_timing_stage('agent_run'):
                 result = agent.run_conversation(**_run_conversation_kwargs)

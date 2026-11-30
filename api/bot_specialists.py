@@ -53,6 +53,39 @@ def _db():
         yield db
 
 
+# A follow-up for the same bot in the same private chat continues the bot's
+# existing sub-conversation: no cold start, a warm prompt cache and the bot
+# still knows what it just did (30-11-2026).
+_REUSE_CHILD_SECONDS = 3 * 3600
+
+
+def _reusable_child(db, turn, target):
+    try:
+        row = db.execute(
+            "SELECT child_id, updated FROM specialists WHERE session_id=? AND target_bot=? "
+            "AND state IN ('delivered','notified') AND child_id IS NOT NULL ORDER BY updated DESC LIMIT 1",
+            (turn.session_id, target)).fetchone()
+        if not row or time.time() - float(row['updated'] or 0) > _REUSE_CHILD_SECONDS:
+            return None
+        if db.execute("SELECT 1 FROM specialists WHERE child_id=? AND state NOT IN ('delivered','notified','failed','cancelled') LIMIT 1",
+                      (row['child_id'],)).fetchone():
+            return None
+        from api import models
+        parent = models.get_session(turn.session_id)
+        child = models.get_session(row['child_id'])
+        # Only in a one-person chat: the sub-conversation belongs to its requester.
+        if getattr(parent, 'participants', None):
+            return None
+        owner = str(getattr(parent, 'owner_email', '') or '').lower()
+        if not owner or str(getattr(child, 'owner_email', '') or '').lower() != owner:
+            return None
+        if child.parent_session_id != parent.session_id or getattr(child, 'active_stream_id', None):
+            return None
+        return row['child_id']
+    except Exception:
+        return None
+
+
 def enqueue(turn, target, task, ceiling):
     with _db() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -66,7 +99,8 @@ def enqueue(turn, target, task, ceiling):
             if db.execute("SELECT 1 FROM specialists WHERE origin_stream=? AND state!='pending' LIMIT 1",
                           (turn.stream_id,)).fetchone():
                 raise ValueError('This delegation turn has already ended')
-            job_id, child_id = uuid.uuid4().hex, uuid.uuid4().hex[:12]
+            job_id = uuid.uuid4().hex
+            child_id = _reusable_child(db, turn, target) or uuid.uuid4().hex[:12]
             now = time.time()
             db.execute('INSERT INTO specialists VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                        (job_id, turn.session_id, turn.stream_id, turn.profile, target, task,
