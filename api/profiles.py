@@ -1968,9 +1968,33 @@ def profile_scope_for_detached_worker(
         clear_request_profile()
 
 
+def _pin_process_profile_home(home: Path) -> None:
+    """Tell Hermes Agent which profile home this process serves as its own.
+
+    Streaming turns mirror their profile into ``os.environ['HERMES_HOME']``
+    (streaming.py), and the Agent decides "is this turn a routed profile?" by
+    comparing the turn's home override with that env var. Without a pin, a
+    turn whose profile equals the mirrored env value looks like the launch
+    profile: its MCP registry scope becomes None, the MCP check_fns look up
+    bare server names while the profile's connections are keyed by
+    (profile home, name), and every MCP tool drops out of the turn and out of
+    tool_search. Concurrent turns restore the mirror out of order, so the env
+    value can stay on one profile for hours (30-11-2026, engineering-ops
+    specialists without MCP tools). Ported from upstream 90b814f67.
+    """
+    try:
+        import hermes_constants
+        pin = getattr(hermes_constants, 'pin_process_hermes_home', None)
+        if callable(pin):
+            pin(str(home))
+    except Exception:
+        logger.debug("Hermes Agent process-home pin unavailable", exc_info=True)
+
+
 def _set_hermes_home(home: Path):
     """Set HERMES_HOME env var and monkey-patch cached module-level paths."""
     os.environ['HERMES_HOME'] = str(home)
+    _pin_process_profile_home(home)
 
     patch_skill_home_modules(home)
 
