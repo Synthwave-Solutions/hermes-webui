@@ -46,6 +46,8 @@ from api.config import (
     normalize_chat_mode,
 )
 from api.helpers import redact_session_data, _redact_text
+from api.secret_args import (redact_args as redact_tool_args, redact_text as redact_secret_text,
+                             redact_messages_in_place, redact_tool_call_summaries_in_place)
 from api.interaction_context import INTERACTION_GUIDANCE, actor_identity_prompt, interaction_preference_prompt
 from api.governance.agent_context import (
     GovernanceBindingError,
@@ -102,12 +104,16 @@ def _session_payload_with_full_messages(session, *, tool_calls=None):
     reconcile paths can mistake a complete payload for a stale short window.
     """
     messages = list(getattr(session, 'messages', None) or [])
+    # The terminal SSE payload carries the transcript: keys in tool calls are masked
+    # here as well, whether or not the session was saved first (api/secret_args.py).
+    redact_messages_in_place(messages)
     raw = session.compact() | {
         'messages': messages,
         'message_count': len(messages),
     }
     attach_todo_state(raw, messages)
     if tool_calls is not None:
+        redact_tool_call_summaries_in_place(tool_calls)
         raw['tool_calls'] = tool_calls
     return raw
 
@@ -6226,11 +6232,28 @@ def _truncate_tool_args(args, limit: int = 6) -> dict:
     out = {}
     if not isinstance(args, dict):
         return out
-    for k, v in list(args.items())[:limit]:
+    # Keys are masked first (api/secret_args.py), so a stored card never holds one.
+    for k, v in list(redact_tool_args(args).items())[:limit]:
         s = str(v)
         cap = _TOOL_ARG_CONTENT_CAP if str(k).lower() in _TOOL_ARG_CONTENT_KEYS else 120
         out[k] = s[:cap] + ('...' if len(s) > cap else '')
     return out
+
+
+def _tool_event_args(args) -> dict:
+    """The arguments of a live ``tool`` SSE event (also written to the run journal).
+
+    Four at most, each cut short. Keys are masked before the cut
+    (api/secret_args.py), so a key never reaches the browser, the journal or the
+    step card, not even in part.
+    """
+    args_snap = {}
+    if isinstance(args, dict):
+        for k, v in list(redact_tool_args(args).items())[:4]:
+            s2 = str(v)
+            cap = _TOOL_ARG_CONTENT_CAP if str(k).lower() in _TOOL_ARG_CONTENT_KEYS else 120
+            args_snap[k] = s2[:cap] + ('...' if len(s2) > cap else '')
+    return args_snap
 
 
 def _nearest_assistant_msg_idx(messages, msg_idx: int) -> int:
@@ -8216,13 +8239,7 @@ def _run_agent_streaming(
             _live_tool_event_complete_ids = set()
 
             def _tool_args_snapshot(args):
-                args_snap = {}
-                if isinstance(args, dict):
-                    for k, v in list(args.items())[:4]:
-                        s2 = str(v)
-                        cap = _TOOL_ARG_CONTENT_CAP if str(k).lower() in _TOOL_ARG_CONTENT_KEYS else 120
-                        args_snap[k] = s2[:cap] + ('...' if len(s2) > cap else '')
-                return args_snap
+                return _tool_event_args(args)
 
             def _record_live_tool_start(tool_call_id, name, args):
                 if not tool_call_id or tool_call_id in _live_prompt_estimate_seen_ids:
@@ -8338,19 +8355,19 @@ def _run_agent_streaming(
                 if event_type in (None, 'tool.started'):
                     _live_tool_calls.append({
                         'name': name,
-                        'args': args if isinstance(args, dict) else {},
+                        'args': redact_tool_args(args) if isinstance(args, dict) else {},
                     })
                     # Mirror to shared dict so cancel_stream() can persist it (#1361 §B)
                     if stream_id in STREAM_LIVE_TOOL_CALLS:
                         STREAM_LIVE_TOOL_CALLS[stream_id].append({
                             'name': name,
-                            'args': args if isinstance(args, dict) else {},
+                            'args': redact_tool_args(args) if isinstance(args, dict) else {},
                             'done': False,
                         })
                     put('tool', {
                         'event_type': event_type or 'tool.started',
                         'name': name,
-                        'preview': preview,
+                        'preview': redact_secret_text(preview),
                         'args': args_snap,
                     })
                     _tool_stats = meter().get_stats()
@@ -8418,7 +8435,7 @@ def _run_agent_streaming(
                     put('tool_complete', {
                         'event_type': event_type,
                         'name': name,
-                        'preview': preview,
+                        'preview': redact_secret_text(preview),
                         'args': args_snap,
                         'duration': cb_kwargs.get('duration'),
                         'is_error': bool(cb_kwargs.get('is_error', False)),
@@ -8465,14 +8482,14 @@ def _run_agent_streaming(
                         _live_tool_event_start_ids.add(tool_call_id)
                         _live_tool_calls.append({
                             'name': name,
-                            'args': args if isinstance(args, dict) else {},
+                            'args': redact_tool_args(args) if isinstance(args, dict) else {},
                             'tid': tool_call_id,
                         })
                         # Mirror to shared dict so cancel_stream() can persist it (#1361 §B)
                         if stream_id in STREAM_LIVE_TOOL_CALLS:
                             STREAM_LIVE_TOOL_CALLS[stream_id].append({
                                 'name': name,
-                                'args': args if isinstance(args, dict) else {},
+                                'args': redact_tool_args(args) if isinstance(args, dict) else {},
                                 'done': False,
                                 'tid': tool_call_id,
                             })

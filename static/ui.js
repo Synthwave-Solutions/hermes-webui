@@ -25,12 +25,13 @@ function agentSpeakerName(name){
 // who are not platform administrators do not see it; an HQ installation has no customer people,
 // and without a governance identity (a single-user install) nothing is hidden. The server still
 // decides what a session may do; this only keeps the switch out of sight.
-function yoloHiddenForRole(){
+function spIsCustomerRole(){
   const me=window.__GOV_ME__;
   if(!me||!me.email) return false;
   const scope=(me.delegated_scope&&me.delegated_scope.scope)||'none';
   return me.installation_kind!=='hq'&&scope!=='platform'&&!me.is_bootstrap_admin;
 }
+function yoloHiddenForRole(){ return spIsCustomerRole(); }
 function composerIdlePlaceholder(name){
   const shown=name||assistantDisplayName();
   if(shown==='SynthPulse') return (typeof spT==='function')?spT('composer_placeholder_agent','Ask the Super Agent\u2026'):'Ask the Super Agent\u2026';
@@ -12506,7 +12507,7 @@ function _wireTransparentHeaderToggle(header){
 }
 function _transparentToolDetailHtml(tc, status){
   const args=tc&&tc.args&&typeof tc.args==='object'?tc.args:{};
-  const argEntries=Object.entries(args);
+  const argEntries=typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(args)):Object.entries(args);
   // The tool name is already shown in the row header and the status is shown as
   // a badge, so don't repeat them as pseudo-args in the body. Only surface a
   // duration meta when present. (Trifecta finding V6 — reduce redundancy.)
@@ -18823,6 +18824,17 @@ function _decodeToolLabelEntities(value){
     .replace(/&amp;/g,'&');
 }
 function _redactToolTargetLabel(value){
+  // A long token with upper and lower case, three digits or more and about four bits per
+  // character: a generated key rather than a hex id, a UUID, a commit hash or a path.
+  const _spHighEntropyToken=t=>{
+    if(t.length<32||/^[/.~]/.test(t)) return false;
+    if(!/[a-z]/.test(t)||!/[A-Z]/.test(t)||(t.match(/[0-9]/g)||[]).length<3) return false;
+    const counts={};
+    for(const ch of t) counts[ch]=(counts[ch]||0)+1;
+    let bits=0;
+    for(const n of Object.values(counts)){ const q=n/t.length; bits-=q*Math.log2(q); }
+    return bits>=4;
+  };
   return String(value||'')
     .replace(/\bsshpass\s+-p\s+(?:"[^"]*"|'[^']*'|\S+)/gi,'sshpass -p "[redacted]"')
     .replace(/(--password(?:=|\s+))(?:"[^"]*"|'[^']*'|\S+)/gi,'$1[redacted]')
@@ -18842,7 +18854,25 @@ function _redactToolTargetLabel(value){
     .replace(/(authorization\s*:?\s*(?:bearer|bot|token)\s+)(?:"[^"]*"|'[^']*'|[^\s'"]+)/gi,'$1[redacted]')
     .replace(/((?:authorization|x-api-key)\s*:\s+)(?:"[^"]*"|'[^']*'|[^\s'"]{12,})/gi,'$1[redacted]')
     // Secret-looking URL query params (?token=... &api_key=... &access_token=...).
-    .replace(/([?&](?:token|api[_-]?key|access[_-]?token|secret|sig|signature|key)=)(?:[^&\s"']+)/gi,'$1[redacted]');
+    .replace(/([?&](?:token|api[_-]?key|access[_-]?token|secret|sig|signature|key)=)(?:[^&\s"']+)/gi,'$1[redacted]')
+    // Bare keys, also without a name in front (a key pasted into the chat that a model put into
+    // a tool argument): the same rules as api/secret_args.py, which masks them on the server too.
+    .replace(/(?:\bsk-(?:ant-|or-|proj-|svcacct-|admin-)?[A-Za-z0-9_-]{8,}|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|\bAKIA[0-9A-Z]{12,}|\bAIza[0-9A-Za-z_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bglpat-[A-Za-z0-9_-]{16,}|\bxox[abeprs]-[A-Za-z0-9-]{8,}|\bey[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g,'[redacted]')
+    .replace(/\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi,'$1 [redacted]')
+    .replace(/[A-Za-z0-9_+/=-]{32,}/g,t=>_spHighEntropyToken(t)?'[redacted]':t);
+}
+// The arguments of a step card for the person looking at it. An administrator sees the raw
+// action name; somebody of a customer organisation sees what the step does, in plain words.
+function _toolArgRowsForViewer(tc, entries){
+  if(!(typeof spIsCustomerRole==='function'&&spIsCustomerRole())) return entries;
+  const args=tc&&tc.args||{};
+  const tool=String((tc&&tc.name==='tool_call'&&typeof args.name==='string'?args.name:tc&&tc.name)||'').replace(/[^A-Za-z0-9_]/g,'');
+  return entries.map(([k,v])=>{
+    if(k!=='action'||typeof v!=='string') return [k,v];
+    const own=(typeof spT==='function')?spT('tool_action_'+tool+'_'+v.replace(/[^A-Za-z0-9_]/g,''),''):'';
+    const label=own||((typeof spT==='function')?spT('tool_action_generic','A step of the Super Agent'):'A step of the Super Agent');
+    return [(typeof spT==='function')?spT('tool_step_label','Step'):'Step', label];
+  });
 }
 function _shortToolLabel(value, limit){
   const text=String(value||'').replace(/\s+/g,' ').trim();
@@ -19438,7 +19468,7 @@ function buildToolCard(tc){
   const detailLeadLabel=typeof _toolDetailLeadLabel==='function'?_toolDetailLeadLabel(toolKind):(toolKind==='shell'?'Shell':'Input');
   const detailLead=handoffTask?`<div class="sp-handoff-brief">${esc(handoffTask)}</div>`
     :detailLeadText?`<div class="tool-card-detail-lead"><div class="tool-card-detail-lead-label">${esc(detailLeadLabel)}</div><pre>${esc(detailLeadText)}</pre></div>`:'';
-  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?Object.entries(tc.args):[];
+  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?(typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(tc.args)):Object.entries(tc.args)):[];
   const visibleArgs=(detailLeadText&&toolKind==='shell')?[]:argsEntries;
   row.innerHTML=`
     <div class="${cardClass}">

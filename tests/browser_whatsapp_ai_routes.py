@@ -300,6 +300,20 @@ class FakeGuard:
         return handle
 
 
+# Every server-sent event the page receives, kept next to the page's own listeners
+# (one extra listener per event type), so the gate can check the event stream itself.
+SSE_RECORDER = """(() => {
+  const log = []; window.__spSseLog = log;
+  const ES = window.EventSource; if (!ES) return;
+  const add = ES.prototype.addEventListener;
+  ES.prototype.addEventListener = function (type, fn, opts) {
+    const seen = this.__spSseTypes || (this.__spSseTypes = new Set());
+    if (!seen.has(type)) { seen.add(type); add.call(this, type, e => { try { log.push(type + ' ' + String((e && e.data) || '')); } catch (_e) {} }); }
+    return add.call(this, type, fn, opts);
+  };
+})();"""
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
@@ -355,6 +369,7 @@ def main() -> int:
                                         headers={"Origin": "https://" + base_url.split("//", 1)[1], "X-SynthPulse-Login": "1"})
                 assert resp.ok, (email, resp.status, resp.text()[:200])
                 ctx.route(GUARD, guard.handler(email, admin))
+                ctx.add_init_script(SSE_RECORDER)
                 tab = ctx.new_page()
                 tab.on("pageerror", lambda e: console_errors.append("pageerror: " + str(e)))
                 tab.on("dialog", lambda d: d.accept())
@@ -495,13 +510,56 @@ def main() -> int:
             before = len(plane.requests)
             say(page, "Gebruik deze sleutel: " + PASTED)
             page.wait_for_function("() => /Een sleutel hoort niet in de chat/.test(document.body.innerText)", timeout=90000)
-            assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1]
+            assert json.loads(model.results[-1])["error"] == "secret_refused" and PASTED not in model.results[-1], model.results[-1][:300]
             assert len(plane.requests) == before and page.locator("#approvalCard:not([hidden])").count() == 0, (len(plane.requests), before)
             assert "sk-proj" not in json.dumps([r["body"] for r in plane.requests])
             # No tool name in the reply the person reads (usability review F27). The step card above it may still
             # list the raw arguments of a failed call; that generic card is not part of this change.
             replies = " ".join(page.locator("#messages .msg-row[data-role='assistant'] .msg-body, #messages .assistant-turn .msg-body").all_inner_texts())
             assert "Een sleutel hoort niet in de chat" in replies and "prepare_connection" not in replies, replies[-1500:]
+            # The pasted key never travels in the tool call (F27 follow-up): not in the step card, live or
+            # settled, not in any server-sent event, not in the stored tool calls and not in the run journal.
+            def card_text():
+                return " ".join(page.evaluate("() => [...document.querySelectorAll('#messages .tool-card, #messages .tool-call-group, #messages .agent-activity-status')].map(e => e.textContent)"))
+            live_card = card_text()
+            assert PASTED not in live_card and "sk-proj" not in live_card and "[redacted]" in live_card, live_card[-800:]
+            sse = "\n".join(page.evaluate("() => window.__spSseLog || []"))
+            assert "tool " in sse and PASTED not in sse, [line[:200] for line in sse.splitlines() if "sk-" in line][:5]
+            page.wait_for_function("() => !document.querySelector('#liveAssistantTurn')", timeout=60000)
+            page.wait_for_timeout(1500)
+            settled_card = card_text()
+            assert PASTED not in settled_card and "sk-proj" not in settled_card, settled_card[-800:]
+            # An administrator still sees the raw action name in the card.
+            assert "prepare_connection" in live_card + settled_card, (live_card[-600:], settled_card[-600:])
+            sid = page.evaluate("() => S.session && S.session.session_id")
+            stored = json.loads((state / "webui-state" / "sessions" / f"{sid}.json").read_text(encoding="utf-8"))
+            tool_parts = json.dumps([stored.get("tool_calls")] + [m for key in ("messages", "context_messages") for m in stored.get(key) or []
+                                                                  if isinstance(m, dict) and m.get("role") in ("assistant", "tool")], ensure_ascii=False)
+            assert PASTED not in tool_parts and "Sleutel [redacted]" in tool_parts, tool_parts[-800:]
+            # The run journal holds the event stream. (The turn journal keeps what the person typed, as the
+            # session does; masking typed text is not part of this change.)
+            hits = []
+            runs = list((state / "webui-state").rglob("_run_journal/*/*.jsonl"))
+            assert runs, "no run journal written"
+            for f in runs:
+                for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if PASTED in line:
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            row = {}
+                        hits.append((f.parent.name, row.get("event") or row.get("type") or row.get("kind") or "?", line[:300]))
+            assert not hits, hits[:8]
+            # Somebody of a customer organisation sees what the step does instead of the raw action name.
+            rows = page.evaluate("""() => { const real = window.__GOV_ME__, tc = {name: 'ai_routes', args: {action: 'prepare_connection', provider: 'mistral'}};
+              const admin = _toolArgRowsForViewer(tc, Object.entries(tc.args));
+              window.__GOV_ME__ = Object.assign({}, real, {installation_kind: 'client', delegated_scope: {scope: 'none'}, is_bootstrap_admin: false});
+              const customer = _toolArgRowsForViewer(tc, Object.entries(tc.args));
+              const other = _toolArgRowsForViewer({name: 'cronjob', args: {action: 'delete'}}, [['action', 'delete']]);
+              window.__GOV_ME__ = real; return {admin, customer, other}; }""")
+            assert rows["admin"][0] == ["action", "prepare_connection"], rows
+            assert rows["customer"][0] == ["Stap", "Eigen verbinding voorbereiden"] and rows["customer"][1] == ["provider", "mistral"], rows
+            assert rows["other"] == [["Stap", "Een stap van de Super Agent"]], rows
             speakers = set(page.locator(".msg-role-name").all_inner_texts())
             assert speakers == {"Super Agent"}, speakers
             page.screenshot(path=str(art / "05-ai-routes-key-refused.png"))
