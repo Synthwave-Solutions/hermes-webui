@@ -8840,6 +8840,7 @@ def _run_agent_streaming(
                 _effort_raw = _effort_cfg.get('reasoning_effort') if isinstance(_effort_cfg, dict) else None
                 # The person who started this turn may have their own level
                 # for this bot (api/user_prefs.py); it wins over the default.
+                _mine = None
                 try:
                     from api import user_prefs as _user_prefs
                     _mine = _user_prefs.get_reasoning_effort(
@@ -8848,6 +8849,12 @@ def _run_agent_streaming(
                         _effort_raw = _mine
                 except Exception:
                     pass
+                # Speed (30-11-2026): the coordinator only routes and summarizes,
+                # and a delegated specialist runs a bounded task while the user
+                # waits. Cap their default effort at medium; a level the person
+                # chose for this bot themselves still wins.
+                if not _mine and (_coordinator or getattr(s, 'source_tag', None) == 'subagent'):
+                    _effort_raw = _cap_reasoning_effort(_effort_raw, 'medium')
                 _effort = coerce_reasoning_effort_for_model(
                     _effort_raw,
                     resolved_model,
@@ -11574,3 +11581,16 @@ def cancel_stream(stream_id: str) -> bool:
             logger.debug("Failed to put cancel event to queue")
 
     return True
+
+
+_REASONING_ORDER = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def _cap_reasoning_effort(value, ceiling):
+    """Lower an effort above ``ceiling``; empty (model default) becomes the ceiling."""
+    level = str(value or '').strip().lower()
+    if not level or level not in _REASONING_ORDER:
+        return ceiling
+    if _REASONING_ORDER.index(level) > _REASONING_ORDER.index(ceiling):
+        return ceiling
+    return level
