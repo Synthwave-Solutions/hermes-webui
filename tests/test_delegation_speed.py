@@ -84,3 +84,10 @@ def test_no_reuse_when_old_or_busy(monkeypatch):
     db.execute("INSERT INTO specialists VALUES ('p1','bot','delivered','c1',?)", (time.time(),))
     db.execute("INSERT INTO specialists VALUES ('p1','bot','started','c1',?)", (time.time(),))
     assert bot_specialists._reusable_child(db, turn, 'bot') is None
+
+
+def test_chief_does_quick_work_itself():
+    from api import bot_delegation
+    assert bot_delegation.ROUTE_ONLY is False
+    assert 'do quick work yourself' in bot_delegation.CHIEF_BRIEF
+    assert 'Never perform delegated work yourself' not in bot_delegation.CHIEF_BRIEF

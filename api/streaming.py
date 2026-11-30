@@ -8620,7 +8620,10 @@ def _run_agent_streaming(
             from api.profiles import _is_root_profile
             _coordinator = _bot_delegation_token is not None and _is_root_profile(
                 execution_profile or getattr(s, 'profile', None) or 'default')
-            if _coordinator:
+            # Hybrid chief (30-11-2026): the account assistant does quick work itself
+            # and delegates only substantive specialist work. Route-only mode is opt-in.
+            _route_only = _coordinator and bot_delegation.ROUTE_ONLY
+            if _route_only:
                 _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
 
             # Initialize SessionDB so session_search works in WebUI sessions
@@ -8726,7 +8729,7 @@ def _run_agent_streaming(
             # can never re-widen a session that pinned a narrow custom list.
             # The chief has only the routing tool in either chat mode. Its
             # specialists inherit the original chat mode for their actual work.
-            if _coordinator:
+            if _route_only:
                 _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
             else:
                 _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
@@ -8853,7 +8856,7 @@ def _run_agent_streaming(
                 # and a delegated specialist runs a bounded task while the user
                 # waits. Cap their default effort at medium; a level the person
                 # chose for this bot themselves still wins.
-                if not _mine and (_coordinator or getattr(s, 'source_tag', None) == 'subagent'):
+                if not _mine and (_route_only or getattr(s, 'source_tag', None) == 'subagent'):
                     _effort_raw = _cap_reasoning_effort(_effort_raw, 'medium')
                 _effort = coerce_reasoning_effort_for_model(
                     _effort_raw,
@@ -8947,7 +8950,7 @@ def _run_agent_streaming(
                 _credential_pool = _rt.get('credential_pool')
                 from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
-                    _coordinator, sorted(disabled_chat_toolsets()),
+                    _route_only, sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',
@@ -9357,7 +9360,7 @@ def _run_agent_streaming(
             # Speed (30-11-2026): the coordinator only routes and a delegated
             # specialist runs a substantive task. Neither needs the per-turn model
             # classifier, which costs 10 to 26 seconds on a fresh conversation.
-            if _coordinator or getattr(s, 'source_tag', None) == 'subagent':
+            if _route_only or getattr(s, 'source_tag', None) == 'subagent':
                 try:
                     if (getattr(agent, '_semantic_routing_config', None) or {}).get('candidates'):
                         agent._semantic_routing_config = {}
