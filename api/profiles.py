@@ -223,7 +223,14 @@ def _unwrap_profile_home_to_base(home: Path) -> Path:
 # are operator/deployment-level postures, not per-profile toggles. Letting a
 # profile .env set HERMES_WEBUI_ISOLATED_PROFILE=0 would let a contained user
 # escape isolation (#4589).
-_PROTECTED_ENV_KEYS = frozenset({'HERMES_WEBUI_ISOLATED_PROFILE'})
+# The DWD identity keys are decided per session by governance. A profile .env
+# that set them leaked into the shared process env and bound every later
+# session to that profile's mailbox limits (30-11-2026).
+_PROTECTED_ENV_KEYS = frozenset({
+    'HERMES_WEBUI_ISOLATED_PROFILE',
+    'HERMES_DWD_IDENTITY',
+    'HERMES_DWD_IDENTITY_BOT_CEILING',
+})
 
 
 def _isolated_profile_opt_in() -> bool:
