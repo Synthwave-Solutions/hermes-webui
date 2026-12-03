@@ -871,7 +871,7 @@ class TestFrontendWiring:
         subprocess.run([node, "-e", script], check=True, capture_output=True, text=True)
 
     def test_send_busy_steer_accepts_file_only_input(self):
-        idx = self.msgs.find("if(S.busy||compressionRunning)")
+        idx = self.msgs.find("if((S.busy||compressionRunning)&&!queueDrainOwnsSend)")
         assert idx >= 0
         block = self.msgs[idx:idx + 500]
         assert "if(text||S.pendingFiles.length)" in block, (
@@ -990,23 +990,15 @@ class TestFrontendWiring:
 # ── i18n keys ─────────────────────────────────────────────────────────────
 
 class TestI18nKeys:
-    """The two new keys (cmd_steer_delivered, steer_leftover_queued) must be in all 6 locales."""
+    """Each shipped locale has messages for delivered and queued guidance."""
 
-    @classmethod
-    def setup_class(cls):
-        cls.i18n = (Path(__file__).parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")
-
-    def test_cmd_steer_delivered_in_all_locales(self):
-        assert self.i18n.count("cmd_steer_delivered:") >= 6, (
-            f"cmd_steer_delivered appears {self.i18n.count('cmd_steer_delivered:')} times; "
-            f"expected ≥6 (one per locale)"
-        )
-
-    def test_steer_leftover_queued_in_all_locales(self):
-        assert self.i18n.count("steer_leftover_queued:") >= 6, (
-            f"steer_leftover_queued appears {self.i18n.count('steer_leftover_queued:')} times; "
-            f"expected ≥6 (one per locale)"
-        )
+    @pytest.mark.parametrize("key", ["cmd_steer_delivered", "steer_leftover_queued"])
+    def test_steer_feedback_in_locale_bundles(self, key):
+        locale_dir = Path(__file__).parent.parent / "static" / "i18n"
+        bundles = sorted(locale_dir.glob("*.js"))
+        assert bundles
+        for bundle in bundles:
+            assert f"{key}:" in bundle.read_text(encoding="utf-8"), bundle.name
 
 
 # ── Leftover SSE delivery: streaming.py emits pending_steer_leftover ─────
