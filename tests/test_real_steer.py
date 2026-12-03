@@ -135,6 +135,36 @@ class TestHandleChatSteerFallbacks:
         assert body["accepted"] is False
         assert body["fallback"] == "no_cached_agent"
 
+    @pytest.mark.parametrize("alive", [True, False])
+    def test_cache_miss_resolves_current_stream(self, _clear_caches, monkeypatch, alive):
+        from api import config, streaming
+        from types import SimpleNamespace
+
+        sid, stream_id = "uncached-session", "uncached-stream"
+        agent = MagicMock(session_id=sid)
+        monkeypatch.setattr(streaming, "get_session", lambda _: SimpleNamespace(active_stream_id=stream_id))
+        if alive:
+            monkeypatch.setitem(config.STREAMS, stream_id, object())
+            monkeypatch.setitem(config.AGENT_INSTANCES, stream_id, agent)
+        handler = _make_handler()
+        streaming._handle_chat_steer(handler, {"session_id": sid, "text": "hint"})
+        response = _captured_response(handler)
+        if alive:
+            agent.steer.assert_called_once_with("hint")
+            assert response == {"accepted": True, "fallback": None, "stream_id": stream_id}
+        else:
+            agent.steer.assert_not_called()
+            assert response["fallback"] == "stream_dead"
+
+    def test_idle_session_after_restart_releases_busy_composer(self, _clear_caches, monkeypatch):
+        from api import streaming
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(streaming, "get_session", lambda _: SimpleNamespace(active_stream_id=None))
+        handler = _make_handler()
+        streaming._handle_chat_steer(handler, {"session_id": "recovered-session", "text": "hint"})
+        assert _captured_response(handler)["fallback"] == "stream_dead"
+
     def test_gateway_owned_stream_without_cached_agent_queues_fallback(self, _clear_caches):
         from api.streaming import _handle_chat_steer
         from api.config import ACTIVE_RUNS, ACTIVE_RUNS_LOCK, STREAMS, STREAMS_LOCK

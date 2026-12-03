@@ -11179,34 +11179,45 @@ def _handle_chat_steer(handler, body: dict) -> bool:
             _close_cached_agent_entry_at_session_boundary(sid, evicted_cached_entry)
         except Exception:
             logger.debug("Failed to close steer identity-mismatched cached agent for session %s", sid, exc_info=True)
-    if not cached:
-        # No active agent for this session — caller surfaces a steer failure
-        # without cancelling the active run.
-        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
-                           "stream_id": None})
-    agent = cached[0]
-    if not hasattr(agent, "steer"):
-        # Older hermes-agent that pre-dates the steer() method
+    agent = cached[0] if cached else None
+    if agent is not None and not hasattr(agent, "steer"):
         return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
-
-    # Verify the agent is currently running. Use the session's
-    # active_stream_id rather than calling load_session_locked() which
-    # would block on the streaming thread's lock.
     try:
-        s = get_session(sid)
+        session = get_session(sid)
     except KeyError:
-        return j(handler, {"accepted": False, "fallback": "session_not_found",
-                           "stream_id": None})
-    active_stream_id = getattr(s, "active_stream_id", None) or None
+        session = None
+    active_stream_id = getattr(session, "active_stream_id", None)
     if not active_stream_id:
-        return j(handler, {"accepted": False, "fallback": "not_running",
-                           "stream_id": None})
+        if agent is None:
+            reason = "no_cached_agent"
+            if session is not None:
+                from api.routes import _active_run_stream_for_session
+                if not _active_run_stream_for_session(sid):
+                    reason = "stream_dead"
+        else:
+            reason = "session_not_found" if session is None else "not_running"
+        return j(handler, {"accepted": False, "fallback": reason, "stream_id": None})
+
     with _cfg.STREAMS_LOCK:
-        stream_alive = active_stream_id in _cfg.STREAMS
-    if not stream_alive:
-        # Active stream id is stale — stream has ended; caller falls back
+        alive = active_stream_id in _cfg.STREAMS
+        live_agent = _cfg.AGENT_INSTANCES.get(active_stream_id)
+    if not alive:
         return j(handler, {"accepted": False, "fallback": "stream_dead",
+                           "stream_id": None})
+    if live_agent is not None:
+        agent = live_agent if _cached_agent_matches_session(live_agent, sid) else None
+    if agent is None:
+        with _cfg.ACTIVE_RUNS_LOCK:
+            run = _cfg.ACTIVE_RUNS.get(active_stream_id) or {}
+            gateway = run.get("session_id") == sid and run.get("backend") == "gateway"
+        if gateway:
+            return j(handler, {"accepted": False, "fallback": "gateway_steer_queued",
+                               "stream_id": active_stream_id})
+        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
+                           "stream_id": None})
+    if not hasattr(agent, "steer"):
+        return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
 
     try:
