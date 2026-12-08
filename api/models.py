@@ -51,7 +51,9 @@ _CLI_SESSIONS_CACHE_LOCK = threading.Lock()
 _CLI_SESSIONS_CACHE_INFLIGHT: "dict[tuple, threading.Event]" = {}
 _CLI_SESSIONS_CACHE_INVALIDATION_VERSION = 0
 _CLI_SESSIONS_CACHE = {}
-_CLI_SESSIONS_CACHE_WAIT_SECONDS = 0.25
+# Distinct sidebar views can share one database projection. Reserve a second
+# independent scan for a genuinely stalled owner, not a normal cold read.
+_CLI_SESSIONS_CACHE_WAIT_SECONDS = 30.0
 # Event waits that keep stale rows visible while a rebuild is in flight.
 _CLI_SESSIONS_CACHE_STALE_WAIT_SECONDS = 0.10
 

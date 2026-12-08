@@ -17018,6 +17018,7 @@ let _progressPollTimer = null;
 let _progressPollPending = false;
 let _progressPollSid = null;
 function _refreshSessionProgress() {
+  if (document.hidden) return;
   const sid = S.session && S.session.session_id;
   const inner = $('msgInner');
   if (!inner || !inner.parentNode) return;
@@ -17033,7 +17034,7 @@ function _refreshSessionProgress() {
   if (_progressPollSid !== sid) { row.textContent = ''; _progressPollSid = sid; }
   if (!sid || _progressPollPending) return;
   _progressPollPending = true;
-  api('/api/session/status?session_id=' + encodeURIComponent(sid), {redirect401:false, timeoutToast:false})
+  api('/api/session/status?session_id=' + encodeURIComponent(sid) + '&include=progress', {redirect401:false, timeoutToast:false})
     .then(data => {
       if (!S.session || S.session.session_id !== sid) return;
       const progress = data && data.progress;

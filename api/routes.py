@@ -3416,6 +3416,17 @@ def _get_cached_session_list_payload(
         return stale
 
     event, is_owner = _session_list_cache_claim_rebuild(key)
+    # A cold reader has no previous list to show. Join the existing build:
+    # issuing the same disk scans on every poll makes every reader slower.
+    # The owner always signals in finally, including on exceptions.
+    while stale is None and not is_owner:
+        if diag is not None:
+            diag.stage("session_list_cache_wait")
+        event.wait()
+        latest, _ = _session_list_cache_get(key, allow_stale=False)
+        if latest is not None:
+            return latest
+        event, is_owner = _session_list_cache_claim_rebuild(key)
     if is_owner:
         if diag is not None:
             try:
@@ -3447,48 +3458,14 @@ def _get_cached_session_list_payload(
             _session_list_cache_done(key, event)
 
     if diag is not None:
-        try:
-            if stale is not None:
-                diag.stage("session_list_cache_wait_stale")
-            else:
-                diag.stage("session_list_cache_wait")
-        except Exception:
-            pass
-
-    if stale is not None:
-        timeout = _SESSIONS_CACHE_STALE_WAIT_SECONDS
-    else:
-        timeout = _SESSIONS_CACHE_WAIT_SECONDS
-    event.wait(timeout)
-
-    latest, is_fresh = _session_list_cache_get(key, allow_stale=False)
+        diag.stage("session_list_cache_wait_stale")
+    event.wait(_SESSIONS_CACHE_STALE_WAIT_SECONDS)
+    latest, _ = _session_list_cache_get(key, allow_stale=False)
     if latest is not None:
-        if diag is not None:
-            try:
-                diag.stage("session_list_cache_wait_hit")
-            except Exception:
-                pass
         return latest
-
-    if stale is not None:
-        if diag is not None:
-            try:
-                diag.stage("session_list_cache_wait_stale_fallback")
-            except Exception:
-                pass
-        return stale
-
-    # Safety path if the owner died before storing anything.
     if diag is not None:
-        try:
-            diag.stage("session_list_cache_fallback_rebuild")
-        except Exception:
-            pass
-    invalidation_stamp = _session_list_cache_invalidation_stamp(key)
-    payload = builder()
-    if _session_list_cache_invalidation_stamp(key) == invalidation_stamp:
-        _session_list_cache_set(key, payload)
-    return payload
+        diag.stage("session_list_cache_wait_stale_fallback")
+    return stale
 
 from api.config import (
     STATE_DIR,
@@ -13612,8 +13589,14 @@ def handle_get(handler, parsed) -> bool:
             if not _session_visible_to_request(meta, handler):
                 return bad(handler, "Session not found", 404)
             _clear_stale_stream_state(meta)
-            snapshot = session_status(sid)
             watch_query = parse_qs(parsed.query)
+            if watch_query.get("include") == ["progress"] and not (
+                "watch_chat" in watch_query or "watch_run" in watch_query
+            ):
+                from api.session_ops import session_progress
+                progress = session_progress(meta, attention=_session_attention_summary(sid))
+                return j(handler, {"session_id": sid, "progress": progress})
+            snapshot = session_status(sid)
             if watch_query.get("watch_chat") == ["1"]:
                 from api.watch_voice import live_reply
                 snapshot["watch_text"] = live_reply(sid, snapshot.get("active_stream_id"))

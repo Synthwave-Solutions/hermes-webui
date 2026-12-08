@@ -126,6 +126,9 @@ def test_session_list_cache_singleflight_rebuild_once(monkeypatch):
     owner.start()
     assert started.wait(1.0)
     follower.start()
+    # The same projection can take seconds on a large database. A second
+    # caller must still join it after the old 250 ms fallback threshold.
+    follower.join(0.40)
     release.set()
     owner.join(2)
     follower.join(2)
