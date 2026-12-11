@@ -19892,13 +19892,31 @@ def _message_content_text(content) -> str:
     return str(content or "")
 
 
-def _session_media_token_allows_path(sid: str, target: Path, allowed_mimes: set[str]) -> bool:
-    """Allow exact safe MEDIA: paths already present in the requested session."""
+# Deliverable documents the agent links with MEDIA: are download-only (served
+# as attachment, never inline), so they are safe to authorize through the same
+# exact-path session token as images/PDF/HTML. Without this, a generated .docx,
+# .xlsx, .csv or .zip outside the active workspace returned 403 and users had to
+# ask the agent to move the file before they could download it.
+_SESSION_MEDIA_DOWNLOAD_SUFFIXES = frozenset({
+    ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".odt", ".ods", ".odp",
+    ".rtf", ".csv", ".tsv", ".md", ".txt", ".zip",
+})
+
+
+def _session_media_token_allows_path(sid: str, target: Path, allowed_mimes: set[str],
+                                     handler=None,
+                                     download_suffixes=frozenset()) -> bool:
+    """Allow exact safe MEDIA: paths already present in the requested session.
+
+    For the download-only document types, the session must also be visible to
+    the requesting person, so a session id alone never grants such a file.
+    """
     sid = str(sid or "").strip()
     if not sid:
         return False
     mime = MIME_MAP.get(target.suffix.lower(), "application/octet-stream")
-    if mime not in allowed_mimes:
+    download_only = mime not in allowed_mimes
+    if download_only and target.suffix.lower() not in download_suffixes:
         return False
     try:
         target_resolved = target.resolve()
@@ -19908,6 +19926,12 @@ def _session_media_token_allows_path(sid: str, target: Path, allowed_mimes: set[
         session = get_session(sid)
     except Exception:
         return False
+    if download_only and handler is not None:
+        try:
+            if not _session_visible_to_request(session, handler):
+                return False
+        except Exception:
+            return False
 
     for message in getattr(session, "messages", []) or []:
         if not isinstance(message, dict):
@@ -20037,6 +20061,8 @@ def _handle_media(handler, parsed):
         qs.get("session_id", [""])[0],
         target,
         _SESSION_MEDIA_TOKEN_TYPES,
+        handler=handler,
+        download_suffixes=_SESSION_MEDIA_DOWNLOAD_SUFFIXES,
     )
 
     # ── #3234: hard-deny Hermes's own state + secret/config files ────────────
