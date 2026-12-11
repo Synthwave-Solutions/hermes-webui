@@ -8620,7 +8620,10 @@ def _run_agent_streaming(
             from api.profiles import _is_root_profile
             _coordinator = _bot_delegation_token is not None and _is_root_profile(
                 execution_profile or getattr(s, 'profile', None) or 'default')
-            if _coordinator:
+            # Hybrid chief (30-11-2026): the account assistant does quick work itself
+            # and delegates only substantive specialist work. Route-only mode is opt-in.
+            _route_only = _coordinator and bot_delegation.ROUTE_ONLY
+            if _route_only:
                 _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
 
             # Initialize SessionDB so session_search works in WebUI sessions
@@ -8726,7 +8729,7 @@ def _run_agent_streaming(
             # can never re-widen a session that pinned a narrow custom list.
             # The chief has only the routing tool in either chat mode. Its
             # specialists inherit the original chat mode for their actual work.
-            if _coordinator:
+            if _route_only:
                 _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
             else:
                 _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
@@ -8840,6 +8843,7 @@ def _run_agent_streaming(
                 _effort_raw = _effort_cfg.get('reasoning_effort') if isinstance(_effort_cfg, dict) else None
                 # The person who started this turn may have their own level
                 # for this bot (api/user_prefs.py); it wins over the default.
+                _mine = None
                 try:
                     from api import user_prefs as _user_prefs
                     _mine = _user_prefs.get_reasoning_effort(
@@ -8848,6 +8852,12 @@ def _run_agent_streaming(
                         _effort_raw = _mine
                 except Exception:
                     pass
+                # Speed (30-11-2026): the coordinator only routes and summarizes,
+                # and a delegated specialist runs a bounded task while the user
+                # waits. Cap their default effort at medium; a level the person
+                # chose for this bot themselves still wins.
+                if not _mine and (_route_only or getattr(s, 'source_tag', None) == 'subagent'):
+                    _effort_raw = _cap_reasoning_effort(_effort_raw, 'medium')
                 _effort = coerce_reasoning_effort_for_model(
                     _effort_raw,
                     resolved_model,
@@ -8940,7 +8950,7 @@ def _run_agent_streaming(
                 _credential_pool = _rt.get('credential_pool')
                 from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
-                    _coordinator, sorted(disabled_chat_toolsets()),
+                    _route_only, sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',
@@ -9347,6 +9357,15 @@ def _run_agent_streaming(
             # run_conversation() predates the moa_config kwarg.
             if moa_config is not None:
                 _run_conversation_kwargs["moa_config"] = moa_config
+            # Speed (30-11-2026): the coordinator only routes and a delegated
+            # specialist runs a substantive task. Neither needs the per-turn model
+            # classifier, which costs 10 to 26 seconds on a fresh conversation.
+            if _route_only or getattr(s, 'source_tag', None) == 'subagent':
+                try:
+                    if (getattr(agent, '_semantic_routing_config', None) or {}).get('candidates'):
+                        agent._semantic_routing_config = {}
+                except Exception:
+                    logger.debug('Could not skip model routing for a delegated turn', exc_info=True)
             _preparation_phase('conversation_ready')
             with _run_timing_stage('agent_run'):
                 result = agent.run_conversation(**_run_conversation_kwargs)
@@ -11160,34 +11179,45 @@ def _handle_chat_steer(handler, body: dict) -> bool:
             _close_cached_agent_entry_at_session_boundary(sid, evicted_cached_entry)
         except Exception:
             logger.debug("Failed to close steer identity-mismatched cached agent for session %s", sid, exc_info=True)
-    if not cached:
-        # No active agent for this session — caller surfaces a steer failure
-        # without cancelling the active run.
-        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
-                           "stream_id": None})
-    agent = cached[0]
-    if not hasattr(agent, "steer"):
-        # Older hermes-agent that pre-dates the steer() method
+    agent = cached[0] if cached else None
+    if agent is not None and not hasattr(agent, "steer"):
         return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
-
-    # Verify the agent is currently running. Use the session's
-    # active_stream_id rather than calling load_session_locked() which
-    # would block on the streaming thread's lock.
     try:
-        s = get_session(sid)
+        session = get_session(sid)
     except KeyError:
-        return j(handler, {"accepted": False, "fallback": "session_not_found",
-                           "stream_id": None})
-    active_stream_id = getattr(s, "active_stream_id", None) or None
+        session = None
+    active_stream_id = getattr(session, "active_stream_id", None)
     if not active_stream_id:
-        return j(handler, {"accepted": False, "fallback": "not_running",
-                           "stream_id": None})
+        if agent is None:
+            reason = "no_cached_agent"
+            if session is not None:
+                from api.routes import _active_run_stream_for_session
+                if not _active_run_stream_for_session(sid):
+                    reason = "stream_dead"
+        else:
+            reason = "session_not_found" if session is None else "not_running"
+        return j(handler, {"accepted": False, "fallback": reason, "stream_id": None})
+
     with _cfg.STREAMS_LOCK:
-        stream_alive = active_stream_id in _cfg.STREAMS
-    if not stream_alive:
-        # Active stream id is stale — stream has ended; caller falls back
+        alive = active_stream_id in _cfg.STREAMS
+        live_agent = _cfg.AGENT_INSTANCES.get(active_stream_id)
+    if not alive:
         return j(handler, {"accepted": False, "fallback": "stream_dead",
+                           "stream_id": None})
+    if live_agent is not None:
+        agent = live_agent if _cached_agent_matches_session(live_agent, sid) else None
+    if agent is None:
+        with _cfg.ACTIVE_RUNS_LOCK:
+            run = _cfg.ACTIVE_RUNS.get(active_stream_id) or {}
+            gateway = run.get("session_id") == sid and run.get("backend") == "gateway"
+        if gateway:
+            return j(handler, {"accepted": False, "fallback": "gateway_steer_queued",
+                               "stream_id": active_stream_id})
+        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
+                           "stream_id": None})
+    if not hasattr(agent, "steer"):
+        return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
 
     try:
@@ -11574,3 +11604,16 @@ def cancel_stream(stream_id: str) -> bool:
             logger.debug("Failed to put cancel event to queue")
 
     return True
+
+
+_REASONING_ORDER = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def _cap_reasoning_effort(value, ceiling):
+    """Lower an effort above ``ceiling``; empty (model default) becomes the ceiling."""
+    level = str(value or '').strip().lower()
+    if not level or level not in _REASONING_ORDER:
+        return ceiling
+    if _REASONING_ORDER.index(level) > _REASONING_ORDER.index(ceiling):
+        return ceiling
+    return level

@@ -114,10 +114,10 @@ def test_hidden_poll_started_on_both_hidden_paths():
 
     # Path 2: inside startSessionStream's hidden early-return skip.
     start_idx = MESSAGES_JS.find("function startSessionStream(sid)")
-    block = MESSAGES_JS[start_idx:start_idx + 2900]
+    block = MESSAGES_JS[start_idx:].split("\n}", 1)[0]
     skip_idx = block.find("!== 'undefined' && document.hidden) {")
     assert skip_idx != -1
-    skip_block = block[skip_idx:skip_idx + 400]
+    skip_block = block[skip_idx:].split("\n  }", 1)[0]
     assert "_startHiddenActiveStreamPoll(sid)" in skip_block
 
 

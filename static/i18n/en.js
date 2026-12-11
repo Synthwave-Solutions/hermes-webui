@@ -3079,7 +3079,7 @@ window.__registerHermesLocale('en', {
     channel_plain_google_chat: 'Use the bot in Google Chat; people are recognised by their work e-mail.',
     channels_publish_tech: 'Makes the webhook address reachable from the internet.',
     profile_default_display: 'Standard bot',
-    reasoning_opt_default: 'Normal',
+    reasoning_opt_default: 'Bot default',
     reasoning_opt_auto: 'Auto',
     reasoning_opt_none: 'Off',
     reasoning_opt_minimal: 'Minimal',

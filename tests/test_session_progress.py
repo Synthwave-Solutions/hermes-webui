@@ -51,9 +51,11 @@ const $=id=>id==='msgInner'?inner:row;
 const document={createElement(){return {style:{},dataset:{},setAttribute(){},removeAttribute(){}}}};
 const S={session:{session_id:'first'}};
 const t=x=>x;
-let api=()=>Promise.resolve(response);
+let calls=0;
+let api=url=>{assert.ok(url.includes('include=progress')); calls++; return Promise.resolve(response);};
 ''' + helper + r'''
 (async()=>{
+ document.hidden=true; _refreshSessionProgress(); assert.equal(calls,0); document.hidden=false;
  for(const status of ['queued','running','waiting','completed','failed','canceled']){
   response={progress:{status}}; _refreshSessionProgress();
   await new Promise(r=>setImmediate(r));
@@ -83,3 +85,29 @@ def test_live_governance_wait_is_owner_scoped(tmp_path, monkeypatch):
     s.owner_email='other@example.test'
     assert session_ops.session_progress(s)['status']=='running'
     assert calls==[('owner@example.test','s'),('other@example.test','s')]
+
+
+def test_progress_only_route_uses_authorized_metadata(monkeypatch):
+    import io
+    import json
+    from urllib.parse import urlparse
+    from api import routes
+
+    session = SimpleNamespace(session_id='s', active_stream_id=None, pending_started_at=1)
+    def metadata(sid, *, metadata_only):
+        assert sid == 's' and metadata_only
+        return session
+    monkeypatch.setattr(routes, 'get_session', metadata)
+    monkeypatch.setattr(routes, '_session_attention_summary', lambda sid: None)
+    monkeypatch.setattr(run_journal, 'latest_session_run_summary', lambda sid: None)
+    for allowed in (False, True):
+        status = []
+        h = SimpleNamespace(wfile=io.BytesIO(), send_response=status.append,
+                            send_header=lambda *args: None, end_headers=lambda: None)
+        monkeypatch.setattr(routes, '_session_visible_to_request', lambda *_: allowed)
+        routes.handle_get(h, urlparse('/api/session/status?session_id=s&include=progress'))
+        assert status == [200 if allowed else 404]
+        if allowed:
+            data = json.loads(h.wfile.getvalue())
+            assert set(data) == {'session_id', 'progress'}
+            assert data['progress']['status'] == 'queued'

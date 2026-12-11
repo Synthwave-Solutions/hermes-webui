@@ -30,6 +30,10 @@
     links: 'Gebruikt', bots: 'Bots', tasks: 'Taken', skills: 'Skills', delete_pb: 'Playbook verwijderen', confirm_delete_pb: 'Dit playbook verwijderen voor iedereen? Dit kan niet ongedaan worden.',
     by: 'door', updated: 'bijgewerkt', from_uc: 'Uit use case',
     save_prompt: 'Bewaar als prompt', prompt_saved_team: 'Bewaard bij de prompts van het team', prompt_saved_org: 'Bewaard bij de prompts van de organisatie',
+    edit: 'Bewerken', done_edit: 'Klaar', sort: 'Sorteren', sort_recent: 'Laatst bijgewerkt', sort_saved: 'Meeste tijdwinst', sort_az: 'A tot Z',
+    sum_books: 'playbooks', sum_known: 'met tijdwaarde', sum_saved: 'uur per maand bespaard', when: 'Wanneer', open: 'Openen',
+    value_title: 'Tijdwaarde', v_before: 'Minuten met de hand, per keer', v_now: 'Minuten nu, per keer', v_per_month: 'Keer per maand', v_note: 'Toelichting (optioneel)',
+    links_title: 'Koppelingen', links_hint: 'Namen gescheiden door komma\u2019s. Ze worden klikbaar in het playbook.', l_bots: 'Bots', l_skills: 'Skills', l_tasks: 'Geplande taken',
     prompt: 'Prompt voor de Super Agent (optioneel)', try_chat: 'Probeer in de chat', run: 'Uitvoeren', run_intro: 'Vink af wat je gedaan hebt. De tijd loopt mee; zo zien we wat dit proces nu kost.', finish: 'Afronden', note: 'Notitie (optioneel)', cancel: 'Annuleren', run_saved: 'Uitvoering vastgelegd', runs: 'keer uitgevoerd', avg: 'gem.', min: 'min', elapsed: 'Verstreken'
   };
   const EN = {
@@ -51,6 +55,10 @@
     links: 'Uses', bots: 'Bots', tasks: 'Tasks', skills: 'Skills', delete_pb: 'Delete playbook', confirm_delete_pb: 'Delete this playbook for everyone? This cannot be undone.',
     by: 'by', updated: 'updated', from_uc: 'From use case',
     save_prompt: 'Save as prompt', prompt_saved_team: 'Saved to the team prompts', prompt_saved_org: 'Saved to the organisation prompts',
+    edit: 'Edit', done_edit: 'Done', sort: 'Sort', sort_recent: 'Recently updated', sort_saved: 'Most time saved', sort_az: 'A to Z',
+    sum_books: 'playbooks', sum_known: 'with a time value', sum_saved: 'hours saved per month', when: 'When', open: 'Open',
+    value_title: 'Time value', v_before: 'Minutes by hand, per run', v_now: 'Minutes now, per run', v_per_month: 'Runs per month', v_note: 'Note (optional)',
+    links_title: 'Links', links_hint: 'Names separated by commas. They become clickable in the playbook.', l_bots: 'Bots', l_skills: 'Skills', l_tasks: 'Scheduled tasks',
     prompt: 'Prompt for the Super Agent (optional)', try_chat: 'Try in chat', run: 'Run it', run_intro: 'Tick what you did. The clock runs along; that shows what this process costs now.', finish: 'Finish', note: 'Note (optional)', cancel: 'Cancel', run_saved: 'Run recorded', runs: 'runs', avg: 'avg.', min: 'min', elapsed: 'Elapsed'
   };
   const lang = () => ((document.documentElement.lang || 'nl').toLowerCase().startsWith('en') ? 'en' : 'nl');
@@ -64,9 +72,11 @@
   const BLOCK = { task: 'Geplande taak', skill: 'Skill', bot: 'Bot', human: 'Mens', connection: 'Koppeling', custom: 'Maatwerk' };
 
   const L = { cat: '', group: (() => { try { return localStorage.getItem('sp-pb-group') || 'category'; } catch (_e) { return 'category'; } })(),
-    runMode: null, body: null, tab: '', teams: [], items: [], team: '', status: '', pbs: [], processes: [], departments: [], q: '', pb: null, poll: null, rec: null, removedItem: null,
+    runMode: null, editing: false, estimating: false, sort: (() => { try { return localStorage.getItem('sp-pb-sort') || 'recent'; } catch (_e) { return 'recent'; } })(), body: null, tab: '', teams: [], items: [], team: '', status: '', pbs: [], processes: [], departments: [], q: '', pb: null, poll: null, rec: null, removedItem: null,
     view: (() => { try { return localStorage.getItem('sp-bl-view') === 'plan' ? 'plan' : 'list'; } catch (_e) { return 'list'; } })() };
   const teamName = k => (L.teams.find(t => t.key === k) || {}).name || '';
+  const V = () => window.SPPlaybookView;
+  const afterPaint = () => { if (V() && L.body) V().renderOpenFlows(L.body); };
   const mediaUrl = (pb, f) => '/api/studio/media?pb=' + encodeURIComponent(pb) + '&f=' + encodeURIComponent(f);
 
   async function render(body, tab, teams){
@@ -136,11 +146,16 @@
     } catch (e) { toast(errMsg(e)); L.pbs = []; L.processes = []; L.departments = []; }
   }
   function pbCard(p){
-    return `<button type="button" class="pb-card" data-pb-open="${H(p.id)}">
-          <span class="pb-cover">${p.cover ? `<img src="${H(mediaUrl(p.id, p.cover))}" alt="" loading="lazy">` : '<span class="pb-cover-icon" aria-hidden="true">📘</span>'}</span>
-          <span class="pb-body"><span class="pb-title">${H(p.title)}</span><span class="om-small om-muted pb-summary">${H(p.summary || '')}</span>
-          <span class="om-chips">${L.group !== 'team' && p.team ? `<span class="om-chip">${H(teamName(p.team) || p.team)}</span>` : ''}${L.group !== 'category' && p.category ? `<span class="om-chip">${H(p.category)}</span>` : ''}<span class="om-chip">${p.steps} ${H(w('steps'))}</span>${p.media ? `<span class="om-chip">${p.media} ${H(w('media'))}</span>` : ''}${p.stats && p.stats.complete ? `<span class="om-chip">${p.stats.complete}× · ${H(w('avg'))} ${p.stats.avg_minutes ?? '·'} ${H(w('min'))}</span>` : ''}<span class="om-badge ${p.status === 'published' ? 'ok' : ''}">${H(w(p.status === 'published' ? 'published' : 'draft'))}</span></span></span>
-        </button>`;
+    const v = V();
+    return `<article class="pb-card pbx-card">
+          <button type="button" class="pbx-card-open" data-pb-open="${H(p.id)}" aria-label="${H(w('open'))}: ${H(p.title)}">
+            <span class="pb-cover">${p.cover ? `<img src="${H(mediaUrl(p.id, p.cover))}" alt="" loading="lazy">` : '<span class="pb-cover-icon" aria-hidden="true">📘</span>'}</span>
+            <span class="pb-body"><span class="pb-title">${H(p.title)}</span><span class="pbx-card-summary">${H(p.summary || '')}</span></span>
+          </button>
+          <div class="pbx-card-meta">${v ? v.impactBadge(p.impact) : ''}${v ? v.linkCounts(p.links) : ''}
+            <span class="om-chips">${L.group !== 'team' && p.team ? `<span class="om-chip">${H(teamName(p.team) || p.team)}</span>` : ''}${L.group !== 'category' && p.category ? `<span class="om-chip">${H(p.category)}</span>` : ''}<span class="om-chip">${p.steps} ${H(w('steps'))}</span>${p.stats && p.stats.complete ? `<span class="om-chip">${p.stats.complete}× · ${H(w('avg'))} ${p.stats.avg_minutes ?? '·'} ${H(w('min'))}</span>` : ''}${p.status === 'published' ? '' : `<span class="om-badge">${H(w('draft'))}</span>`}</span></div>
+          ${v ? v.flowPanel('card:' + p.id, p.flow, p.links, { compact: true }) : ''}
+        </article>`;
   }
   function paintPlaybooks(){
     if (window.SPProcesses?.active) {
@@ -149,6 +164,13 @@
     }
     const q = L.q.toLowerCase();
     const rows = L.pbs.filter(p => (!L.team || p.team === L.team) && (!L.cat || (p.category || '') === L.cat) && (!q || (p.title + ' ' + (p.summary || '') + ' ' + (p.category || '')).toLowerCase().includes(q)));
+    const savedOf = p => (p.impact && p.impact.known) ? (p.impact.saved_hours_month ?? (p.impact.saved_per_run || 0) / 60) : -1;
+    if (L.sort === 'saved') rows.sort((a, b) => savedOf(b) - savedOf(a));
+    else if (L.sort === 'az') rows.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+    const known = rows.filter(p => p.impact && p.impact.known);
+    const totalSaved = known.reduce((n, p) => n + (p.impact.saved_hours_month || 0), 0);
+    const fmt = n => (V() ? V().fmtNum(n) : n);
+    const strip = `<div class="pbx-summary"><div><strong>${rows.length}</strong> ${H(w('sum_books'))}</div><div><strong>${known.length}</strong> ${H(w('sum_known'))}</div><div class="good"><strong>${fmt(Math.round(totalSaved * 10) / 10)}</strong> ${H(w('sum_saved'))}</div></div>`;
     const cats = [...new Set(L.pbs.map(p => p.category).filter(Boolean))].sort();
     const keyOf = p => L.group === 'team' ? (teamName(p.team) || (p.team ? p.team : w('no_team'))) : L.group === 'category' ? (p.category || w('no_category')) : '';
     const groups = new Map();
@@ -157,20 +179,23 @@
     const ordered = [...groups.entries()].sort((a, b) => last(a[0]) - last(b[0]) || a[0].localeCompare(b[0]));
     let open = {}; try { open = JSON.parse(localStorage.getItem('sp-pb-open') || '{}') || {}; } catch (_e) {}
     const grid = list => `<div class="pb-grid">${list.map(pbCard).join('')}</div>`;
-    L.body.innerHTML = (window.SPProcesses?.nav() || '') + `<p class="om-intro">${H(w('pb_intro'))}</p>
+    L.body.innerHTML = (window.SPProcesses?.nav() || '') + `<p class="om-intro">${H(w('pb_intro'))}</p>${rows.length ? strip : ''}
       <div class="bl-filters"><input class="om-select pb-search" type="search" data-pb-q value="${H(L.q)}" placeholder="${H(w('search'))}" aria-label="${H(w('search'))}">
         <select class="om-select" data-pb-team><option value="">${H(w('all_teams'))}</option>${L.teams.map(t => `<option value="${H(t.key)}" ${L.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select>
         ${cats.length ? `<select class="om-select" data-pb-cat><option value="">${H(w('all_categories'))}</option>${cats.map(c => `<option value="${H(c)}" ${L.cat === c ? 'selected' : ''}>${H(c)}</option>`).join('')}</select>` : ''}
         <div class="om-seg" role="group" aria-label="${H(w('group_by'))}">${['category', 'team', 'none'].map(g => `<button type="button" aria-pressed="${L.group === g}" data-pb-group="${g}">${H(w('g_' + g))}</button>`).join('')}</div>
+        <select class="om-select" data-pb-sort aria-label="${H(w('sort'))}">${['recent', 'saved', 'az'].map(o => `<option value="${o}" ${L.sort === o ? 'selected' : ''}>${H(w('sort_' + o))}</option>`).join('')}</select>
         <button type="button" class="sm-btn primary" data-pb-new data-tour="studio-playbook-new" style="margin-left:auto">${H(w('new_pb'))}</button></div>
       ${!rows.length ? `<div class="om-empty"><p>${H(w('empty_pb'))}</p><div class="om-actions"><button type="button" class="sm-btn primary" data-pb-new>${H(w('new_pb'))}</button></div></div>`
         : L.group === 'none' ? grid(rows)
         : `<div class="pb-groups" data-tour="studio-playbooks">${ordered.map(([k, list]) => { const id = L.group + ':' + k; return `<details class="pb-group" data-pb-gopen="${H(id)}" ${open[id] === false ? '' : 'open'}>
             <summary><span class="om-chev" aria-hidden="true"></span><strong>${H(k)}</strong><span class="om-side-count">${list.length}</span></summary>${grid(list)}</details>`; }).join('')}</div>`}`;
+    afterPaint();
   }
 
   // ── One playbook ───────────────────────────────────────────────────────────
   async function openPlaybook(id){
+    L.editing = false;
     try { L.pb = await call('/api/studio/playbook?id=' + encodeURIComponent(id)); } catch (e) { toast(errMsg(e)); return false; }
     if (window.SPStudio && L.tab !== 'playbooks') { window.SPStudio.setTab('playbooks'); return true; }
     paintPlaybook(); return true;
@@ -190,12 +215,12 @@
   function paintRun(){
     const pb = L.pb, r = L.runMode;
     const mins = Math.max(0, Math.round((Date.now() - r.started) / 60000));
+    const steps = V() ? V().stepsHtml(pb, { run: r, tryLabel: w('try_chat'), saveLabel: w('save_prompt'), media: (m, i, j) => mediaHtml(m, i, j, false) })
+      : `<ol class="pb-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step"><label><input type="checkbox" data-pb-done="${i}" ${r.done.has(i) ? 'checked' : ''}> ${H(s.title)}</label></li>`).join('')}</ol>`;
     L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-run-cancel>${H(w('cancel'))}</button><strong>${H(pb.title)}</strong><span style="margin-left:auto" class="om-badge warn">${H(w('elapsed'))}: <span data-pb-clock>${mins}</span> ${H(w('min'))}</span></div>
-      <p class="om-intro">${H(w('run_intro'))}</p>
-      <ol class="pb-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step pb-run-step ${r.done.has(i) ? 'done' : ''}"><label class="pb-check"><input type="checkbox" data-pb-done="${i}" ${r.done.has(i) ? 'checked' : ''}><span class="st-num">${i + 1}</span><strong>${H(s.title)}</strong>${s.actor ? `<span class="om-badge">${H(s.actor)}</span>` : ''}</label>
-        <div class="pb-text">${H(s.text)}</div>${promptBox(s, i)}<div class="pb-media-row">${(s.media || []).map((m, j) => mediaHtml(m, i, j, false)).join('')}</div></li>`).join('')}</ol>
+      <div class="pbx-page"><p class="om-intro">${H(w('run_intro'))}</p>${steps}
       <label class="om-field wide">${H(w('note'))}<input data-pb-run-note maxlength="400"></label>
-      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-pb-run-finish>${H(w('finish'))}</button></div>`;
+      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-pb-run-finish>${H(w('finish'))}</button></div></div>`;
     clearInterval(r.tick);
     r.tick = setInterval(() => { const c = L.body.querySelector('[data-pb-clock]'); if (!c || !L.runMode) { clearInterval(r.tick); return; } c.textContent = Math.max(0, Math.round((Date.now() - r.started) / 60000)); }, 15000);
   }
@@ -212,15 +237,25 @@
     const backLabel = window.SPProcesses?.active ? SPProcesses.backLabel(L.departments) : w('back');
     const links = pb.links || {};
     const linkHtml = ['bots', 'tasks', 'skills'].filter(k => (links[k] || []).length).map(k => `<span class="om-small"><strong>${H(w(k))}:</strong> ${H(links[k].join(', '))}</span>`).join(' · ');
-    if (!ed) {
-      L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(backLabel)}</button>${statsLine(pb)}<button type="button" class="sm-btn primary" data-pb-run style="margin-left:auto">▶ ${H(w('run'))}</button></div>
-        ${processNav}<article class="pb-read"><h2>${H(pb.title)}</h2><p class="om-intro">${H(pb.summary || '')}</p>${pb.trigger ? `<p class="om-small"><strong>${H(w('trigger'))}</strong> ${H(pb.trigger)}</p>` : ''}${linkHtml ? `<p>${linkHtml}</p>` : ''}
-        <ol class="pb-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step"><div class="pb-step-head"><span class="st-num">${i + 1}</span><strong>${H(s.title)}</strong>${s.actor ? `<span class="om-badge">${H(s.actor)}</span>` : ''}</div><div class="pb-text">${H(s.text)}</div>${promptBox(s, i)}<div class="pb-media-row">${(s.media || []).map((m, j) => mediaHtml(m, i, j, false)).join('')}</div></li>`).join('')}</ol></article>`;
+    if (!ed || !L.editing) {
+      const v = V();
+      const tn = pb.team ? (teamName(pb.team) || pb.team) : '';
+      const chips = `${tn ? `<span class="om-chip">${H(tn)}</span>` : ''}${pb.category && pb.category.toLowerCase() !== tn.toLowerCase() ? `<span class="om-chip">${H(pb.category)}</span>` : ''}<span class="om-chip">${(pb.steps || []).length} ${H(w('steps'))}</span>${ed ? `<span class="om-badge ${pb.status === 'published' ? 'ok' : ''}">${H(w(pb.status === 'published' ? 'published' : 'draft'))}</span>` : ''}`;
+      L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(backLabel)}</button>${statsLine(pb)}<span style="margin-left:auto"></span>${ed ? `<button type="button" class="sm-btn" data-pb-edit>✏️ ${H(w('edit'))}</button>` : ''}<button type="button" class="sm-btn primary" data-pb-run>▶ ${H(w('run'))}</button></div>
+        ${processNav}<article class="pbx-page">
+          <header class="pbx-hero"><h2>${H(pb.title)}</h2>${pb.summary ? `<p class="pbx-lead">${H(pb.summary)}</p>` : ''}<div class="om-chips">${chips}</div>
+            ${pb.trigger ? `<div class="pbx-when"><span class="pbx-when-label">${H(w('when'))}</span>${H(pb.trigger)}</div>` : ''}</header>
+          ${v ? v.impactBlock(pb, ed, L.estimating) : ''}
+          ${v ? v.linksBlock(pb.links) : (linkHtml ? `<p>${linkHtml}</p>` : '')}
+          ${v ? v.flowPanel('detail:' + pb.id, pb.steps, pb.links, { open: true }) : ''}
+          ${v ? v.stepsHtml(pb, { tryLabel: w('try_chat'), saveLabel: w('save_prompt'), media: (m, i, j) => mediaHtml(m, i, j, false) }) : ''}
+        </article>`;
+      afterPaint();
       return;
     }
     L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-back>← ${H(backLabel)}</button>
         <span class="om-badge ${pb.status === 'published' ? 'ok' : ''}">${H(w(pb.status === 'published' ? 'published' : 'draft'))}</span>
-        ${statsLine(pb)}<span style="margin-left:auto"></span><button type="button" class="sm-btn" data-pb-run>▶ ${H(w('run'))}</button><button type="button" class="sm-btn danger" data-pb-delete>${H(w('delete_pb'))}</button>
+        ${statsLine(pb)}<span style="margin-left:auto"></span><button type="button" class="sm-btn" data-pb-done-edit>✓ ${H(w('done_edit'))}</button><button type="button" class="sm-btn" data-pb-run>▶ ${H(w('run'))}</button><button type="button" class="sm-btn danger" data-pb-delete>${H(w('delete_pb'))}</button>
         <button type="button" class="sm-btn" data-pb-publish>${H(w(pb.status === 'published' ? 'unpublish' : 'publish'))}</button><button type="button" class="sm-btn primary" data-pb-save>${H(w('save'))}</button></div>
       ${processNav}<div class="om-value-form pb-meta">
         <label class="om-field wide">${H(w('title'))}<input data-pb-f="title" value="${H(pb.title)}"></label>
@@ -230,7 +265,20 @@
         <label class="om-field">${H(w('category'))}<input data-pb-f="category" list="pbCategories" maxlength="60" value="${H(pb.category || '')}"><datalist id="pbCategories">${[...new Set(L.pbs.map(p => p.category).filter(Boolean))].sort().map(c => `<option value="${H(c)}">`).join('')}</datalist></label>
         <label class="om-field">${H(w('visibility'))}<select data-pb-f="visibility">${['org', 'team', 'private'].map(v => `<option value="${v}" ${pb.visibility === v ? 'selected' : ''}>${H(w('v_' + v))}</option>`).join('')}</select></label>
       </div>
-      ${linkHtml ? `<p>${H(w('links'))}: ${linkHtml}</p>` : ''}
+      <div class="pbx-edit-grid">
+        <fieldset class="pbx-fieldset" data-pbx-value-form><legend>${H(w('value_title'))}</legend>
+          <label class="om-field">${H(w('v_before'))}<input type="number" min="0" max="6000" data-pb-v="minutes_before" value="${H((pb.value || {}).minutes_before || '')}"></label>
+          <label class="om-field">${H(w('v_now'))}<input type="number" min="0" max="6000" data-pb-v="minutes_now" value="${H((pb.value || {}).minutes_now || '')}"></label>
+          <label class="om-field">${H(w('v_per_month'))}<input type="number" min="0" max="2000" data-pb-v="per_month" value="${H((pb.value || {}).per_month || '')}"></label>
+          <label class="om-field wide">${H(w('v_note'))}<input data-pb-v="note" maxlength="300" value="${H((pb.value || {}).note || '')}"></label>
+        </fieldset>
+        <fieldset class="pbx-fieldset"><legend>${H(w('links_title'))}</legend>
+          <label class="om-field wide">🤖 ${H(w('l_bots'))}<input data-pb-l="bots" value="${H((links.bots || []).join(', '))}"></label>
+          <label class="om-field wide">🧩 ${H(w('l_skills'))}<input data-pb-l="skills" value="${H((links.skills || []).join(', '))}"></label>
+          <label class="om-field wide">⏰ ${H(w('l_tasks'))}<input data-pb-l="tasks" value="${H((links.tasks || []).join(', '))}"></label>
+          <p class="om-small om-muted">${H(w('links_hint'))}</p>
+        </fieldset>
+      </div>
       <p class="om-small om-muted">${H(w('media_note'))} ${H(w('paste_hint'))}</p>
       <ol class="pb-steps" data-tour="studio-playbook-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step" data-pb-step="${i}">
         <div class="pb-step-head"><span class="st-num">${i + 1}</span><input class="pb-step-title" data-pb-s="${i}:title" value="${H(s.title)}" placeholder="${H(w('step_title'))}" aria-label="${H(w('step_title'))}"><input class="pb-actor" data-pb-s="${i}:actor" value="${H(s.actor || '')}" placeholder="${H(w('actor'))}" aria-label="${H(w('actor'))}"></div>
@@ -249,13 +297,18 @@
     const pb = L.pb;
     L.body.querySelectorAll('[data-pb-f]').forEach(el => { pb[el.dataset.pbF] = el.value; });
     L.body.querySelectorAll('[data-pb-s]').forEach(el => { const [i, k] = el.dataset.pbS.split(':'); if (pb.steps[i]) pb.steps[i][k] = el.value; });
+    const val = {}; let anyVal = false;
+    L.body.querySelectorAll('[data-pb-v]').forEach(el => { val[el.dataset.pbV] = el.value; if (el.dataset.pbV !== 'note' && el.value !== '') anyVal = true; });
+    if (anyVal) { const prev = pb.value || {}; const same = ['minutes_before', 'minutes_now', 'per_month'].every(k => String(prev[k] ?? '') === String(val[k])); pb.value = Object.assign({}, prev, val, { source: same && prev.source === 'ai_estimate' ? 'ai_estimate' : 'manual' }); }
+    const lk = L.body.querySelectorAll('[data-pb-l]');
+    if (lk.length) { pb.links = {}; lk.forEach(el => { pb.links[el.dataset.pbL] = el.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 20); }); }
     L.body.querySelectorAll('[data-pb-caption]').forEach(el => { const [i, j] = el.dataset.pbCaption.split(':').map(Number); if (pb.steps[i] && pb.steps[i].media[j]) pb.steps[i].media[j].caption = el.value; });
     return pb;
   }
   async function savePb(extra, quiet){
     const pb = collectPb();
     try {
-      L.pb = await post('/api/studio/playbook', Object.assign({ id: pb.id, title: pb.title, summary: pb.summary, trigger: pb.trigger, team: pb.team, category: pb.category || '', visibility: pb.visibility, steps: pb.steps }, extra || {}));
+      L.pb = await post('/api/studio/playbook', Object.assign({ id: pb.id, title: pb.title, summary: pb.summary, trigger: pb.trigger, team: pb.team, category: pb.category || '', visibility: pb.visibility, steps: pb.steps, links: pb.links || {} }, pb.value && pb.value.minutes_before !== undefined ? { value: pb.value } : {}, extra || {}));
       if (!quiet) toast(w('saved'));
     } catch (e) { toast(errMsg(e)); }
     paintPlaybook();
@@ -316,12 +369,14 @@
       if (el.hasAttribute('data-bl-filter-status')) { L.status = el.value; paintBacklog(); return; }
       if (el.hasAttribute('data-pb-team')) { L.team = el.value; paintPlaybooks(); return; }
       if (el.hasAttribute('data-pb-cat')) { L.cat = el.value; paintPlaybooks(); return; }
+      if (el.hasAttribute('data-pb-sort')) { L.sort = el.value; try { localStorage.setItem('sp-pb-sort', L.sort); } catch (_e) {} paintPlaybooks(); return; }
       if (el.hasAttribute('data-bl-status')) { const id = el.closest('[data-bl]').dataset.bl; try { await post('/api/studio/backlog', { id, status: el.value }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); return; }
-      if (el.dataset.pbDone !== undefined && L.runMode) { const i = Number(el.dataset.pbDone); if (el.checked) L.runMode.done.add(i); else L.runMode.done.delete(i); el.closest('.pb-step').classList.toggle('done', el.checked); return; }
+      if (el.dataset.pbDone !== undefined && L.runMode) { const i = Number(el.dataset.pbDone); if (el.checked) L.runMode.done.add(i); else L.runMode.done.delete(i); (el.closest('.pbx-step') || el.closest('.pb-step')).classList.toggle('done', el.checked); return; }
       if (el.dataset.pbFile !== undefined && el.files && el.files[0]) { await addMedia(Number(el.dataset.pbFile), el.files[0]); }
     });
     root.addEventListener('toggle', ev => {
       const d = ev.target;
+      if (d && d.dataset && d.dataset.pbxFlow !== undefined) { V()?.onFlowToggle(d); return; }
       if (!d || !d.dataset || !d.dataset.pbGopen) return;
       let open = {}; try { open = JSON.parse(localStorage.getItem('sp-pb-open') || '{}') || {}; } catch (_e) {}
       open[d.dataset.pbGopen] = d.open; try { localStorage.setItem('sp-pb-open', JSON.stringify(open)); } catch (_e) {}
@@ -362,9 +417,15 @@
         return;
       }
       if (b.hasAttribute('data-bl-agent') && li) { b.disabled = true; try { await post('/api/studio/autopilot', { id: li.dataset.bl }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); return; }
-      if (b.hasAttribute('data-pb-new')) { try { L.pb = await post('/api/studio/playbook', { title: w('new_pb'), team: L.team || '', steps: [{ title: '', actor: '', text: '', prompt: '', media: [] }] }); paintPlaybook(); } catch (e) { toast(errMsg(e)); } return; }
+      if (b.hasAttribute('data-pb-new')) { L.editing = true; try { L.pb = await post('/api/studio/playbook', { title: w('new_pb'), team: L.team || '', steps: [{ title: '', actor: '', text: '', prompt: '', media: [] }] }); paintPlaybook(); } catch (e) { toast(errMsg(e)); } return; }
       if (b.dataset.pbOpen) { await openPlaybook(b.dataset.pbOpen); return; }
-      if (b.hasAttribute('data-pb-back')) { if(window.SPProcesses?.active) SPProcesses.writeRoute(); if (L.rec) await toggleRecord(); L.runMode = null; L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }
+      if (b.hasAttribute('data-pb-back')) { if(window.SPProcesses?.active) SPProcesses.writeRoute(); if (L.rec) await toggleRecord(); L.runMode = null; L.editing = false; L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }
+      if (b.hasAttribute('data-pb-edit')) { L.editing = true; paintPlaybook(); return; }
+      if (b.hasAttribute('data-pb-done-edit')) { await savePb({}, true); L.editing = false; paintPlaybook(); return; }
+      if (b.hasAttribute('data-pbx-value-edit')) { L.editing = true; paintPlaybook(); const f = L.body.querySelector('[data-pbx-value-form]'); if (f) { f.scrollIntoView({ block: 'center' }); const first = f.querySelector('input'); if (first) first.focus(); } return; }
+      if (b.hasAttribute('data-pbx-estimate')) { if (L.editing) collectPb(); const keepSteps = L.editing ? L.pb.steps : null; L.estimating = true; paintPlaybook(); try { const fresh = await post('/api/studio/playbook/estimate', { id: L.pb.id }); L.pb = Object.assign(fresh, keepSteps ? { steps: keepSteps } : {}); } catch (e) { toast(errMsg(e)); } L.estimating = false; paintPlaybook(); return; }
+      if (b.dataset.pbxLink) { await V()?.openLink(b.dataset.pbxLink, b.dataset.name); return; }
+      if (b.dataset.pbxCopy !== undefined) { if (L.editing) collectPb(); await V()?.copyPrompt(L.pb, Number(b.dataset.pbxCopy)); return; }
       if (b.hasAttribute('data-pb-save')) { await savePb(); return; }
       if (b.hasAttribute('data-pb-publish')) { await savePb({ status: L.pb.status === 'published' ? 'draft' : 'published' }); return; }
       if (b.hasAttribute('data-pb-delete')) { if (!confirm(w('confirm_delete_pb'))) return; try { await post('/api/studio/playbook/delete', { id: L.pb.id }); } catch (e) { toast(errMsg(e)); return; } L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }

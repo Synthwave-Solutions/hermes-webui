@@ -135,6 +135,36 @@ class TestHandleChatSteerFallbacks:
         assert body["accepted"] is False
         assert body["fallback"] == "no_cached_agent"
 
+    @pytest.mark.parametrize("alive", [True, False])
+    def test_cache_miss_resolves_current_stream(self, _clear_caches, monkeypatch, alive):
+        from api import config, streaming
+        from types import SimpleNamespace
+
+        sid, stream_id = "uncached-session", "uncached-stream"
+        agent = MagicMock(session_id=sid)
+        monkeypatch.setattr(streaming, "get_session", lambda _: SimpleNamespace(active_stream_id=stream_id))
+        if alive:
+            monkeypatch.setitem(config.STREAMS, stream_id, object())
+            monkeypatch.setitem(config.AGENT_INSTANCES, stream_id, agent)
+        handler = _make_handler()
+        streaming._handle_chat_steer(handler, {"session_id": sid, "text": "hint"})
+        response = _captured_response(handler)
+        if alive:
+            agent.steer.assert_called_once_with("hint")
+            assert response == {"accepted": True, "fallback": None, "stream_id": stream_id}
+        else:
+            agent.steer.assert_not_called()
+            assert response["fallback"] == "stream_dead"
+
+    def test_idle_session_after_restart_releases_busy_composer(self, _clear_caches, monkeypatch):
+        from api import streaming
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(streaming, "get_session", lambda _: SimpleNamespace(active_stream_id=None))
+        handler = _make_handler()
+        streaming._handle_chat_steer(handler, {"session_id": "recovered-session", "text": "hint"})
+        assert _captured_response(handler)["fallback"] == "stream_dead"
+
     def test_gateway_owned_stream_without_cached_agent_queues_fallback(self, _clear_caches):
         from api.streaming import _handle_chat_steer
         from api.config import ACTIVE_RUNS, ACTIVE_RUNS_LOCK, STREAMS, STREAMS_LOCK
@@ -841,7 +871,7 @@ class TestFrontendWiring:
         subprocess.run([node, "-e", script], check=True, capture_output=True, text=True)
 
     def test_send_busy_steer_accepts_file_only_input(self):
-        idx = self.msgs.find("if(S.busy||compressionRunning)")
+        idx = self.msgs.find("if((S.busy||compressionRunning)&&!queueDrainOwnsSend)")
         assert idx >= 0
         block = self.msgs[idx:idx + 500]
         assert "if(text||S.pendingFiles.length)" in block, (
@@ -960,23 +990,15 @@ class TestFrontendWiring:
 # ── i18n keys ─────────────────────────────────────────────────────────────
 
 class TestI18nKeys:
-    """The two new keys (cmd_steer_delivered, steer_leftover_queued) must be in all 6 locales."""
+    """Each shipped locale has messages for delivered and queued guidance."""
 
-    @classmethod
-    def setup_class(cls):
-        cls.i18n = (Path(__file__).parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")
-
-    def test_cmd_steer_delivered_in_all_locales(self):
-        assert self.i18n.count("cmd_steer_delivered:") >= 6, (
-            f"cmd_steer_delivered appears {self.i18n.count('cmd_steer_delivered:')} times; "
-            f"expected ≥6 (one per locale)"
-        )
-
-    def test_steer_leftover_queued_in_all_locales(self):
-        assert self.i18n.count("steer_leftover_queued:") >= 6, (
-            f"steer_leftover_queued appears {self.i18n.count('steer_leftover_queued:')} times; "
-            f"expected ≥6 (one per locale)"
-        )
+    @pytest.mark.parametrize("key", ["cmd_steer_delivered", "steer_leftover_queued"])
+    def test_steer_feedback_in_locale_bundles(self, key):
+        locale_dir = Path(__file__).parent.parent / "static" / "i18n"
+        bundles = sorted(locale_dir.glob("*.js"))
+        assert bundles
+        for bundle in bundles:
+            assert f"{key}:" in bundle.read_text(encoding="utf-8"), bundle.name
 
 
 # ── Leftover SSE delivery: streaming.py emits pending_steer_leftover ─────
