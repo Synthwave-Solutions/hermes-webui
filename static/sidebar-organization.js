@@ -17,14 +17,16 @@
     catch(e){state=null;retryAt=0;await ensure();throw e;}
     repaint();
   }
+  const sectionName=s=>(s.emoji ? s.emoji+' ' : '')+s.name;
+  const chatEmoji=id=>state?.chat_emojis?.[id] || '';
   function orderedSections(data){
     const children=new Map();
     for(const s of data.sections||[]){const key=s.parent||'';if(!children.has(key))children.set(key,[]);children.get(key).push(s);}
-    const result=[],seen=new Set(),stack=[...(children.get('')||[])].reverse().map(s=>({s,depth:0,ancestors:[],path:s.name}));
+    const result=[],seen=new Set(),stack=[...(children.get('')||[])].reverse().map(s=>({s,depth:0,ancestors:[],path:sectionName(s)}));
     while(stack.length){
       const row=stack.pop();if(seen.has(row.s.id))continue;seen.add(row.s.id);result.push(row);
       const kids=children.get(row.s.id)||[];
-      for(let i=kids.length-1;i>=0;i--)stack.push({s:kids[i],depth:row.depth+1,ancestors:[...row.ancestors,'section:'+row.s.id],path:row.path+' / '+kids[i].name});
+      for(let i=kids.length-1;i>=0;i--)stack.push({s:kids[i],depth:row.depth+1,ancestors:[...row.ancestors,'section:'+row.s.id],path:row.path+' / '+sectionName(kids[i])});
     }
     return result;
   }
@@ -98,7 +100,7 @@
       for(const row of sectionRows){
         const items=bySection.get(row.s.id)||[];for(const item of items)assigned.add(item.session_id);
         if(query&&!matching.has(row.s.id))continue;
-        result.push({key:'section:'+row.s.id,label:row.s.name+' ('+items.length+')',items,depth:row.depth,ancestors:row.ancestors,section:row.s,path:row.path});
+        result.push({key:'section:'+row.s.id,label:sectionName(row.s)+' ('+items.length+')',items,depth:row.depth,ancestors:row.ancestors,section:row.s,path:row.path});
       }
       // Chats without a section come first, above the sections (18 Nov 2026).
       const loose=[];
@@ -156,12 +158,45 @@
     }
     select.value=value||'';return select;
   }
+  function emojiPicker(d,current){
+    const box=document.createElement('fieldset');
+    box.className='org-emoji';
+    const legend=document.createElement('legend');
+    legend.textContent=tx('emoji');
+    const grid=document.createElement('div');
+    box.append(legend,grid);
+    let value=current||'';
+    const controls=[];
+    const choose=icon=>{
+      value=icon;
+      for(const b of controls)b.setAttribute('aria-pressed',String(b.value===icon));
+    };
+    const palette='⭐ 🔥 💡 🎯 🚀 📌 ✅ ❤️ 🟢 🟡 🔴 🔵 🟣 🟠 ⚪ ⚫ 📁 💼 📊 💰 📝 📅 📣 💬 🧠 🛠️ 💻 🎨 🔍 🧪 🤝 👥 🏠 🌱 🌍 🎵'.split(' ');
+    for(const icon of new Set([...palette,value,''])){
+      const b=button(icon||tx('clear_emoji'),()=>choose(icon));
+      b.value=icon;controls.push(b);
+      (icon?grid:box).appendChild(b);
+    }
+    choose(value);
+    const note=document.createElement('small');note.textContent=tx('personal');box.appendChild(note);
+    d.add(box);
+    return ()=>value;
+  }
+  async function editChatEmoji(session){
+    await ensure();if(!state)return showToast(tx('unavailable'));
+    const d=dialog(_sessionDisplayTitle(session));
+    const emoji=emojiPicker(d,chatEmoji(session.session_id));
+    d.submit(tx('save'),()=>save({action:'chat_emoji',session_id:session.session_id,emoji:emoji()}));
+    d.el.showModal();
+    d.el.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  }
   async function edit(section,parent){
     await ensure();if(!state)return showToast(tx('unavailable'));
     const d=dialog(tx(section?'edit':'new')), input=document.createElement('input');input.maxLength=100;input.required=true;input.value=section?.name||'';
     const target=selectSection(section?.parent||parent,section?.id);
     d.add(field(tx('name'),input));d.add(field(tx('parent'),target));
-    d.submit(tx('save'),()=>save({action:section?'edit':'create',id:section?.id,name:input.value,parent:target.value||null}));
+    const emoji=emojiPicker(d,section?.emoji);
+    d.submit(tx('save'),()=>save({emoji:emoji(),action:section?'edit':'create',id:section?.id,name:input.value,parent:target.value||null}));
     if(section){
       const note=document.createElement('p');note.textContent=tx('delete_help');d.add(note);
       d.actions.appendChild(button(tx('delete'),async()=>{try{await save({action:'delete',id:section.id});d.el.close();}catch(e){d.error.textContent=e.message;}}));
@@ -178,5 +213,5 @@
     d.submit(tx('save'),()=>save(isTask?{action:'category',session_id:session.session_id,category:input.value}:{action:'assign',session_id:session.session_id,section:input.value||null}));
     d.el.showModal();input.focus();
   }
-  root.SynthPulseSidebarOrg={ensure,groups,controls,decorate,moveChat,orderedSections,taskGroups,boardSections,sectionFor,assignNewChat,newSection:()=>edit(null,null)};
+  root.SynthPulseSidebarOrg={chatEmoji,editChatEmoji,sectionName,ensure,groups,controls,decorate,moveChat,orderedSections,taskGroups,boardSections,sectionFor,assignNewChat,newSection:()=>edit(null,null)};
 })(window);

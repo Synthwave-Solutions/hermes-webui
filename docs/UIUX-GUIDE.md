@@ -357,3 +357,11 @@ Panel selection updates navigation before loading data. Only the latest
 selection may finish the transition or redirect after an access check.
 Exercise rapid selections, a delayed panel response, and desktop sidebar
 collapse when testing navigation.
+
+The desktop title bar toggles the conversation sidebar without navigating
+away from the open conversation. Keep the toggle outside the collapsing
+element. The mobile menu continues to use its drawer.
+
+Section and conversation emoji belong to the viewer's sidebar organization.
+Use the same markers on the overview and in the conversation list. Keep
+them separate from titles, shared metadata and messages.

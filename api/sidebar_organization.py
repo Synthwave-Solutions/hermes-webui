@@ -29,6 +29,18 @@ def _name(value):
     return value.strip()
 
 
+# One pictograph, optionally with a variation selector, skin tone or
+# joined sequence. Keep display markers separate from searchable names.
+_MARK = r'[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u23F0\u231B\u23F3]\ufe0f?[\U0001F3FB-\U0001F3FF]?'
+_EMOJI = re.compile(rf'(?:{_MARK}(?:\u200d{_MARK})*|[\U0001F1E6-\U0001F1FF]{{2}}|[0-9#*]\ufe0f?\u20e3)')
+
+
+def _emoji(value):
+    if not isinstance(value, str) or len(value) > 24 or (value and not _EMOJI.fullmatch(value)):
+        raise ValueError('Choose a single emoji')
+    return value
+
+
 def update(email, body):
     with _LOCK:
         data = read(email)
@@ -53,7 +65,10 @@ def update(email, body):
                 if ancestor in seen: raise ValueError('A section cannot contain itself')
                 seen.add(ancestor)
                 ancestor = sections[ancestor].get('parent')
+            icon = _emoji(body.get('emoji', sections.get(sid, {}).get('emoji', '')))
             sections[sid] = dict(id=sid, name=name, parent=parent)
+            if icon:
+                sections[sid]['emoji'] = icon
             data['sections'] = list(sections.values())
         elif op == 'delete':
             if sid not in sections: raise ValueError('Section not found')
@@ -62,10 +77,14 @@ def update(email, body):
                 if section.get('parent') == sid: section['parent'] = parent
             data['sections'] = list(sections.values())
             data['assignments'] = {k: (parent if v == sid else v) for k, v in data['assignments'].items() if v != sid or parent}
-        elif op in ('assign', 'category'):
+        elif op in ('assign', 'category', 'chat_emoji'):
             chat = body.get('session_id')
             if not isinstance(chat, str) or not _ID.fullmatch(chat): raise ValueError('Invalid conversation')
-            if op == 'assign':
+            if op == 'chat_emoji':
+                field = 'chat_emojis'
+                data.setdefault(field, {})
+                target = _emoji(body.get('emoji'))
+            elif op == 'assign':
                 target = body.get('section')
                 if target and target not in sections: raise ValueError('Section not found')
                 field = 'assignments'
@@ -103,7 +122,7 @@ def handle(handler, body=None):
     try:
         if body is not None:
             if not isinstance(body, dict): raise ValueError('Expected an object')
-            if body.get('action') in ('assign', 'category'):
+            if body.get('action') in ('assign', 'category', 'chat_emoji'):
                 sid = body.get('session_id')
                 if not isinstance(sid, str) or not _ID.fullmatch(sid): raise ValueError('Invalid conversation')
                 try: allowed = _session_visible_to_request(get_session(sid), handler)

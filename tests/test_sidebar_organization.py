@@ -67,6 +67,7 @@ def test_route_rejects_other_users_chat_and_ignores_client_identity(store,monkey
     monkeypatch.setattr(routes,'bad',lambda h,msg,status=400:(status,msg))
     monkeypatch.setattr(routes,'j',lambda h,payload:payload)
     assert org.handle(object(),{'revision':0,'action':'assign','session_id':'private','section':None})[0]==404
+    assert org.handle(object(),{'revision':0,'action':'chat_emoji','session_id':'private','emoji':'⭐'})[0]==404
     result=org.handle(object(),{'revision':0,'action':'create','name':'Mine','email':'two'})
     assert result['sections'][0]['name']=='Mine'
     assert org.read('two')['sections']==[]
@@ -127,8 +128,9 @@ const all=(e)=>[e,...e.children.flatMap(all)];
  await list.children[0].children[0].click();
  let d=document.body.children.at(-1);assert(d.shown);
  all(d).find(e=>e.tag==='input').value='My section';
+ all(d).find(e=>e.tag==='button'&&e.value==='💡').click();
  await all(d).find(e=>e.tag==='button'&&e.textContent==='sidebar_org_save').click();
- assert.strictEqual(posts[0].name,'My section');assert(d.closed);
+ assert.strictEqual(posts[0].emoji,'💡');assert.strictEqual(posts[0].name,'My section');assert(d.closed);
  await org.moveChat({session_id:'chat'});d=document.body.children.at(-1);
  all(d).find(e=>e.tag==='select').value='new';
  await all(d).find(e=>e.tag==='button'&&e.textContent==='sidebar_org_save').click();
@@ -138,3 +140,23 @@ const all=(e)=>[e,...e.children.flatMap(all)];
     source=Path(__file__).resolve().parents[1]/'static/sidebar-organization.js'
     run=subprocess.run(['node','-e',script,str(source)],capture_output=True,text=True)
     assert run.returncode==0,run.stderr
+
+
+def test_personal_emoji_is_independent_of_assignment_and_name(store):
+    row = change(action='create', name='Work', emoji='🛠️')['sections'][0]
+    sid = row['id']
+    change(action='assign', session_id='chat1', section=sid)
+    change(action='chat_emoji', session_id='chat1', emoji='⭐')
+    change(action='edit', id=sid, name='Clients')
+    assert org.read('one')['sections'][0]['emoji'] == '🛠️'
+    assert org.read('two').get('chat_emojis', {}) == {}
+    data = change(action='edit', id=sid, name='Clients', emoji='')
+    assert 'emoji' not in data['sections'][0]
+    assert data['chat_emojis'] == {'chat1': '⭐'}
+    data = change(action='chat_emoji', session_id='chat1', emoji='')
+    assert data['chat_emojis'] == {}
+    assert data['assignments'] == {'chat1': sid}
+    for bad in ['<script>', '😀😀', None, 'a', '🚀'*40]:
+        with pytest.raises(ValueError):
+            change(action='chat_emoji', session_id='chat1', emoji=bad)
+    assert org.read('one') == data

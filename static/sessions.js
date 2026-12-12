@@ -5190,6 +5190,10 @@ function _openSessionActionMenu(session, anchorEl){
   menu.setAttribute('role','menu');
   menu.setAttribute('aria-label', 'Conversation actions');
   _appendSessionCopyLinkAction(menu, session);
+  if(window.SynthPulseSidebarOrg?.editChatEmoji) menu.appendChild(_buildSessionAction(
+    t('sidebar_org_emoji'), t('sidebar_org_personal'), '☺',
+    ()=>{closeSessionActionMenu();window.SynthPulseSidebarOrg.editChatEmoji(session);}
+  ));
   if(window.SynthPulseSidebarOrg) menu.appendChild(_buildSessionAction(
     t(_isJobChatSession(session)?'sidebar_org_change_category':'sidebar_org_move'), '', ICONS.folder,
     ()=>{closeSessionActionMenu();window.SynthPulseSidebarOrg.moveChat(session);}
@@ -8632,6 +8636,12 @@ function renderSessionListFromCache(){
     const hasAttentionState=isStreaming||hasUnread||Boolean(attention);
     ts.className='session-time'+(hasAttentionState?' is-hidden':'');
     ts.textContent=hasAttentionState?'':_formatRelativeSessionTime(tsMs);
+    const marker=window.SynthPulseSidebarOrg?.chatEmoji?.(s.session_id);
+    if(marker){
+      const icon=document.createElement('span');
+      icon.className='session-emoji';icon.textContent=marker;
+      titleRow.appendChild(icon);
+    }
     titleRow.appendChild(title);
     // Project color dot: placed BETWEEN title and timestamp, not inside the
     // title span. Inside the title span it would be clipped by the ellipsis

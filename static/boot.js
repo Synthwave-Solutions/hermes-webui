@@ -546,6 +546,7 @@ function _syncSidebarAria(){
   // so screen readers announce the toggle. Open=true, collapsed=false.
   const active=document.querySelector('.rail .rail-btn.nav-tab.active[data-panel]');
   if(active)active.setAttribute('aria-expanded',!_isSidebarCollapsed());
+  document.getElementById?.('btnSidebarToggle')?.setAttribute('aria-expanded',String(!_isSidebarCollapsed()));
 }
 
 function toggleSidebar(forceState){

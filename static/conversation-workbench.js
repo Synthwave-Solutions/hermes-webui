@@ -251,11 +251,12 @@
     if (s.pinned) tags.push('<span class="conversation-state">' + esc(tx('pinned')) + '</span>');
     if (_isReadOnlySession(s)) tags.push('<span class="conversation-state">' + esc(tx('readonly')) + '</span>');
     if (flags.selected) tags.push('<span class="conversation-state">' + esc(tx('selected')) + '</span>');
+    const emoji = window.SynthPulseSidebarOrg?.chatEmoji?.(s.session_id);
     const source = _getChannelLabel(s);
     const stamp = _sessionTimestampMs(s);
     const profileName = _sidebarSessionProfileName(s) || S.activeProfile || 'default';
     const profile = _profilesCache?.profiles?.find(p => p.name === profileName) || {name:profileName};
-    card.innerHTML = '<span class="conversation-card-bot">' + botAvatarHtml(profile) + '<span>' + esc(bot(s)) + '</span></span><strong>' + esc(title(s)) + '</strong><span class="conversation-card-context">' + esc([project(s), source].filter(Boolean).join(' · ') || tx('no_project')) + '</span><span class="conversation-card-signals">' + tags.join('') + '</span><span class="conversation-card-time">' + esc(stamp ? _formatRelativeSessionTime(stamp) : '') + '</span>';
+    card.innerHTML = '<span class="conversation-card-bot">' + botAvatarHtml(profile) + '<span>' + esc(bot(s)) + '</span></span><strong>' + esc((emoji ? emoji+' ' : '')+title(s)) + '</strong><span class="conversation-card-context">' + esc([project(s), source].filter(Boolean).join(' · ') || tx('no_project')) + '</span><span class="conversation-card-signals">' + tags.join('') + '</span><span class="conversation-card-time">' + esc(stamp ? _formatRelativeSessionTime(stamp) : '') + '</span>';
     return card;
   }
   function renderBranches(grid, index, matches, filtered) {
@@ -306,7 +307,7 @@
       toggle.dataset.sectionToggle = id;
       toggle.setAttribute('aria-expanded',String(open));
       toggle.setAttribute('aria-controls','conversation-branch-' + id);
-      toggle.innerHTML = '<span class="conversation-chevron" aria-hidden="true"></span><span>' + esc(selectedSection ? path : s.name) + '</span><span class="conversation-branch-count">' + total + '</span>';
+      toggle.innerHTML = '<span class="conversation-chevron" aria-hidden="true"></span><span>' + esc(selectedSection ? path : (window.SynthPulseSidebarOrg?.sectionName?.(s) || s.name)) + '</span><span class="conversation-branch-count">' + total + '</span>';
       heading.appendChild(toggle); header.appendChild(heading);
       if (id !== 'unassigned' && id !== 'groupchats') {
         const create = button(t('new_conversation'), () => startInSection(id));
