@@ -7916,15 +7916,15 @@ function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){
     if(!_sidebarRowHasVisibleMessages(s, activeSidForSidebar)) continue;
     const isCli=_isCliSession(s);
     if(isCli) cliSessionCount++;
-    if(s.default_hidden&&!(_activeProject&&_activeProject!==NO_PROJECT_FILTER&&s.project_id===_activeProject)) continue;
+    if(s.default_hidden&&!(_activeProject&&_activeProject!==NO_PROJECT_FILTER&&(s.private_project_id||s.project_id)===_activeProject)) continue;
     const profileFiltered=isCli ? cliProfileFiltered : webuiProfileFiltered;
     const referenceRaw=isCli ? cliReferenceRaw : webuiReferenceRaw;
     const sessionsRaw=isCli ? cliSessionsRaw : webuiSessionsRaw;
     profileFiltered.push(s);
     if(_activeProject===NO_PROJECT_FILTER){
-      if(s.project_id) continue;
+      if(s.private_project_id||s.project_id) continue;
     } else if(_activeProject){
-      if(s.project_id!==_activeProject) continue;
+      if((s.private_project_id||s.project_id)!==_activeProject) continue;
     }
     referenceRaw.push(s);
     if(s.archived){
@@ -7980,8 +7980,8 @@ function _scopedSidebarReferenceRows(isCli){
     // Source scope: only references in the same webui/cli bucket as this render.
     if(_isCliSession(s)!==!!isCli) return false;
     // Project scope: mirror _partitionSidebarSessionRows exactly.
-    if(_activeProject===NO_PROJECT_FILTER){ if(s.project_id) return false; }
-    else if(_activeProject){ if(s.project_id!==_activeProject) return false; }
+    if(_activeProject===NO_PROJECT_FILTER){ if(s.private_project_id||s.project_id) return false; }
+    else if(_activeProject){ if((s.private_project_id||s.project_id)!==_activeProject) return false; }
     return true;
   });
 }
@@ -8135,7 +8135,7 @@ function renderSessionListFromCache(){
   }
   // Project filter bar — show when there are real projects OR there are
   // unassigned sessions (so the Unassigned chip has something to filter to).
-  const hasUnprojected=profileFiltered.some(s=>!s.project_id);
+  const hasUnprojected=profileFiltered.some(s=>!s.private_project_id&&!s.project_id);
   if(_allProjects.length>0||hasUnprojected){
     const bar=document.createElement('div');
     bar.className='project-bar';
@@ -8593,13 +8593,13 @@ function renderSessionListFromCache(){
     // truncation, becoming invisible exactly when the title is long enough
     // to need the project marker. As a flex-flow sibling it stays visible
     // regardless of title length and sits next to the timestamp on the right.
-    if(s.project_id){
-      const proj=_allProjects.find(p=>p.project_id===s.project_id);
+    if(s.private_project_id||s.project_id){
+      const proj=_allProjects.find(p=>p.project_id===(s.private_project_id||s.project_id));
       if(proj){
         const dot=document.createElement('span');
         dot.className='session-project-dot';
         dot.style.background=proj.color||'var(--blue)';
-        dot.title=proj.name;
+        dot.title=(s.private_project_id?t('project_private_chat')+' · ':'')+proj.name;
         titleRow.appendChild(dot);
       }
     }
@@ -9608,6 +9608,26 @@ async function deleteSession(sid, beforeDelete=null){
 
 const PROJECT_COLORS=['#7cb9ff','#f5c542','#e94560','#50c878','#c084fc','#fb923c','#67e8f9','#f472b6'];
 
+async function _changePrivateProject(session, project, unlink=false) {
+  if(!unlink && !await showConfirmDialog({
+    title:t('project_private_link'),
+    message:t('project_private_confirm').replace('{name}',()=>project.name),
+    confirmLabel:t('project_private_link'), cancelLabel:t('cancel')
+  })) return;
+  try {
+    await api('/api/projects/private-link',{method:'POST',body:JSON.stringify({
+      session_id:session.session_id,project_id:project.project_id,unlink
+    })});
+  } catch (_) {showToast(t('project_private_failed'));return;}
+  const pid=unlink?null:project.project_id;
+  for(const row of [session,..._allSessions,S.session]){
+    if(row?.session_id===session.session_id) row.private_project_id=pid;
+  }
+  renderSessionListFromCache();
+  showToast(t('project_private_saved'));
+  if(S.session?.session_id===session.session_id && typeof loadMemory==='function') await loadMemory(true);
+}
+
 function _showProjectPicker(session, anchorEl){
   // Close any existing picker
   document.querySelectorAll('.project-picker').forEach(p=>p.remove());
@@ -9616,10 +9636,11 @@ function _showProjectPicker(session, anchorEl){
   // "No project" option
   const none=document.createElement('div');
   none.className='project-picker-item'+(!session.project_id?' active':'');
-  none.textContent='No project';
+  none.textContent=session.private_project_id?t('project_private_unlink'):'No project';
   none.onclick=async()=>{
     picker.remove();
     document.removeEventListener('click',close);
+    if(session.private_project_id) return _changePrivateProject(session,{project_id:session.private_project_id},true);
     try {
       await api('/api/session/move',{method:'POST',body:JSON.stringify({session_id:session.session_id,project_id:null})});
       // Sidebar rows are shallow copies of _allSessions entries (see
@@ -9651,6 +9672,7 @@ function _showProjectPicker(session, anchorEl){
     return true;
   };
   for(const p of _allProjects){
+    if(session.private_project_id && !p.collaboration) continue;
     if (!p.collaboration && _profileHidesProject(p.profile)) continue;
     const item=document.createElement('div');
     item.className='project-picker-item'+(session.project_id===p.project_id?' active':'');
@@ -9663,6 +9685,20 @@ function _showProjectPicker(session, anchorEl){
     const name=document.createElement('span');
     name.textContent=p.name;
     item.appendChild(name);
+    if(p.collaboration && p.private_links && !session.project_shared && !session.participants?.length && !_allProjects.some(team=>team.collaboration && team.project_id===session.project_id)){
+      const link=document.createElement('button');
+      link.type='button';
+      link.className='project-picker-item private-link-action';
+      link.textContent=t('project_private_link')+' · '+p.name;
+      link.classList.toggle('active',session.private_project_id===p.project_id);
+      link.onclick=()=>{
+        picker.remove();
+        document.removeEventListener('click',close);
+        return _changePrivateProject(session,p);
+      };
+      picker.appendChild(link);
+      name.textContent=t('project_chat_separate_confirm')+' · '+p.name;
+    }
     item.onclick=async()=>{
       picker.remove();
       document.removeEventListener('click',close);
@@ -9701,7 +9737,8 @@ function _showProjectPicker(session, anchorEl){
       _allProjects.push(res.project);
       if(res.project.collaboration){
         await renderSessionList();
-        await _projOfferNewSharedConversation(res.project);
+        if(!res.project.private_links || session.project_shared || session.participants?.length) await _projOfferNewSharedConversation(res.project);
+        else await _changePrivateProject(session,res.project);
         return;
       }
       // Guard the move so a 503 (session busy/streaming, #3746) shows a toast

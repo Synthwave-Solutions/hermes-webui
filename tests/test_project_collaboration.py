@@ -18,6 +18,10 @@ def client(tmp_path,monkeypatch):
     policy=loader.parse_governance_policy({'version':1,'mode':'enforce','bootstrap_admins':[ADMIN],'roles':{'member':{'grants':{
         'permissions':['sessions:read','sessions:write','files:read','files:write','chat:use'],
         'routes':['/api/*'],'profiles':['writer'],'tools':{'builtins':['read_file','write_file']},'files':{'read_roots':[str(tmp_path/'personal')],'write_roots':[str(tmp_path/'personal')],'denied_globs':['**/.env']}}},'restricted':{'grants':{'permissions':['sessions:read','sessions:write'],'routes':['/api/*'],'profiles':[]}}},'users':{**{x:{'roles':['member']} for x in [OWNER,MEMBER,OUTSIDER]},RESTRICTED:{'roles':['restricted']}}})
+    # The engine re-reads the enforced policy on each tool call.
+    policy_path = tmp_path / 'fixture-governance.yaml'
+    policy_path.write_text(json.dumps(policy.raw))
+    monkeypatch.setenv('HERMES_WEBUI_GOVERNANCE_POLICY', str(policy_path))
     loader.set_policy_loader(lambda:policy)
     monkeypatch.setattr(loader,'load_governance_policy',lambda *a,**kw:policy)
     monkeypatch.setattr(auth,'is_auth_enabled',lambda:True)

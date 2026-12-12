@@ -6683,6 +6683,9 @@ function _memorySectionMeta(key) {
 }
 
 function _memorySectionLabel(meta) {
+  if (_memoryData?.private_project_name && ['memory','user','project_context','mnemosyne'].includes(meta.key)) {
+    return spT(meta.labelKey, meta.label || meta.labelKey) + ' · ' + _memoryData.private_project_name;
+  }
   if (meta.labelKey) return spT(meta.labelKey, meta.label || meta.labelKey);
   return meta.label || '';
 }
@@ -6982,7 +6985,7 @@ async function submitMemorySave() {
   if (!ta) return;
   if (errEl) errEl.style.display = 'none';
   try {
-    await api('/api/memory/write', {method:'POST', body: JSON.stringify({section: _currentMemorySection, content: ta.value, session_id: S.session && S.session.session_id || null})});
+    await api('/api/memory/write', {method:'POST', body: JSON.stringify({section: _currentMemorySection, private_project_id: _memoryData?.private_project_id, content: ta.value, session_id: S.session && S.session.session_id || null})});
     showToast(t('memory_saved'));
     await loadMemory(true);
     _renderMemoryDetail(_currentMemorySection);

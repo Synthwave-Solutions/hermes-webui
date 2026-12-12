@@ -7720,7 +7720,7 @@ def _run_agent_streaming(
         _personal_credentials_token = bind_credentials(_turn_identity, session_id, execution_profile or getattr(s, "profile", None))
         _personal_shared = personal_context.shared_conversation(s)
         from tools.memory_tool import bind_personal_memory_dir, reset_personal_memory_dir
-        _personal_memory_token = bind_personal_memory_dir(_personal_root / "memories", enabled=not _personal_shared)
+        _personal_memory_token = bind_personal_memory_dir(personal_context.paths(_turn_identity, s)["memory"].parent, enabled=not _personal_shared)
         _personal_overlay = "" if _personal_shared else personal_context.prompt_overlay(_turn_identity, s)
         _shared_context = personal_context.shared_project_context(_turn_identity, s, execution_profile)
         if _shared_context["content"]:
@@ -9016,6 +9016,7 @@ def _run_agent_streaming(
                     # profile's SOUL.md (and any other profile-scoped context).
                     _profile_home or '',
                     str(_personal_root),
+                    str(personal_context.paths(_turn_identity, s)["memory"].parent),
                     str(execution_profile or _resolved_profile_name or 'default'),
                     _personal_shared,
                     [_file_signature(path) for key, path in personal_context.paths(_turn_identity, s).items()

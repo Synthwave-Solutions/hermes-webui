@@ -48,13 +48,17 @@ def session_for(identity, sid):
 
 def paths(identity, session=None):
     root = home(identity)
-    project_key = str(getattr(session, "project_id", "") or "")
+    from api.private_projects import linked
+    project = linked(identity, session)
+    project_key = ("private:" + project["project_id"] if project else
+                   str(getattr(session, "project_id", "") or ""))
     if not project_key and session is not None:
         project_key = "workspace:" + str(getattr(session, "workspace", "") or "")
     project_root = root
     if project_key:
         project_root = root / "projects" / hashlib.sha256(project_key.encode()).hexdigest()
-    return {key: _safe((project_root if key == "project_context" else root / "memories"
+    memory_root = project_root if project else root
+    return {key: _safe((project_root if key == "project_context" else memory_root / "memories"
                        if key in ("memory", "user") else root) / name)
             for key, name in _FILES.items()}
 

@@ -14,7 +14,7 @@
 <script src="/static/projects.js"></script>
 <script>
 window.$=id=>document.getElementById(id);window.t=key=>key;
-window.project={project_id:'team',name:'Test project',collaboration:true,owner_email:'owner@example.test',members:['member@example.test'],bot_participants:['writer'],unavailable_bots:[],can_manage:false};
+window.project={project_id:'team',name:'Test project',collaboration:true,private_links:true,owner_email:'owner@example.test',members:['member@example.test'],bot_participants:['writer'],unavailable_bots:[],can_manage:false};
 _projDetail={project:window.project};
 window.original={session_id:'private-before-project',profile:'writer',owner_email:'owner@example.test',participants:[],messages:[{role:'user',content:'Private original'}],attachments:['private-report.pdf'],project_id:null};
 window.calls=[];window.loads=[];window._allProjects=[project];window._allSessions=[original];window._activeProject='team';window.NO_PROJECT_FILTER='__none__';window._newSessionInFlight=null;window._loadSessionGeneration=0;
@@ -30,6 +30,7 @@ window.api=async(url,options={})=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,body});renderEvidence();
  const mode=$('mode').value;
  if(url.startsWith('/api/projects/hub/detail')){if(mode==='revoked')throw new Error('Project not found');return {project:{...project,bot_participants:mode==='no bots'?[]:['writer']}};}
+ if(url==='/api/projects/private-link')return {ok:true};
  if(url==='/api/projects/chat'){
   if(mode==='offline')throw new Error('Network failed');
   if(mode==='slow')await new Promise(resolve=>window.resolveCreate=resolve);
@@ -43,6 +44,7 @@ window.api=async(url,options={})=>{
 fetch('/static/sessions.js').then(r=>r.text()).then(source=>{
  const extract=name=>{const re=new RegExp('(?:async )?function '+name+'\\(');const start=source.search(re);const next=source.slice(start+1).search(/\n(?:async )?function /);return source.slice(start,next<0?undefined:start+1+next)};
  (0,eval)(extract('newSession'));
+ (0,eval)(extract('_changePrivateProject'));
  (0,eval)(extract('_showProjectPicker'));
  window.PROJECT_COLORS=['#7cb9ff'];window.fixtureReady=true;renderEvidence();
 });

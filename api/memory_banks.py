@@ -23,11 +23,12 @@ def key(bot, conversation='private'):
 
 def valid_key(bank):
     return isinstance(bank, str) and (bank == 'private' or
+        (bank.startswith('project-') and BOT_BANK.fullmatch(bank[8:])) or
         re.fullmatch(r'[0-9a-f]{64}', bank) or BOT_BANK.fullmatch(bank))
 
 
 def describe(bank):
-    match = BOT_BANK.fullmatch(bank)
+    match = BOT_BANK.fullmatch(bank.removeprefix('project-'))
     if not match:
         return dict(bot='', conversation=bank, label='Personal memories' if bank == 'private' else 'Conversation memories '+bank[:8])
     bot, conversation = match.groups()

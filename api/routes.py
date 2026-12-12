@@ -13777,7 +13777,10 @@ def handle_get(handler, parsed) -> bool:
                 except (OSError, ValueError):
                     return bad(handler, "Watch conversations could not be loaded", 503)
                 return j(handler, {"sessions": rows}, pretty=False, extra_headers={"Cache-Control": "private, no-store"})
-            return j(handler, _session_list_payload_to_response(_safe_project_payload), pretty=False)
+            from api.private_projects import annotate
+            response = _session_list_payload_to_response(_safe_project_payload)
+            annotate(_cached_project_actor(handler), response.get("sessions", []))
+            return j(handler, response, pretty=False)
         finally:
             diag.finish()
 
@@ -13866,7 +13869,7 @@ def handle_get(handler, parsed) -> bool:
                       if _profiles_match(p.get("profile"), active_profile) or p.get("collaboration")]
             other_profile_count = 0 if isolated_profile_mode else len(all_projects) - len(scoped)
         return j(handler, {
-            "projects": scoped,
+            "projects": [dict(p, private_links=True) if p.get("collaboration") else p for p in scoped],
             "all_profiles": all_profiles,
             "active_profile": active_profile,
             "other_profile_count": other_profile_count,
@@ -14985,7 +14988,7 @@ def handle_post(handler, parsed) -> bool:
         except ValueError as exc:
             return bad(handler, str(exc), 400)
 
-    if parsed.path in ("/api/projects/team", "/api/projects/files", "/api/projects/chat"):
+    if parsed.path in ("/api/projects/team", "/api/projects/files", "/api/projects/chat", "/api/projects/private-link"):
         return _handle_project_collaboration(handler, parsed, body)
 
     if parsed.path == "/api/escape/authorize":
@@ -21935,11 +21938,15 @@ def _handle_memory_read(handler, parsed=None):
         if params.get("section", [""])[0] == "mnemosyne":
             from api import personal_mnemosyne
             return j(handler, personal_mnemosyne.listing(
-                identity, query=params.get("q", [""])[0], offset=params.get("offset", [0])[0]))
+                identity, session=session, query=params.get("q", [""])[0], offset=params.get("offset", [0])[0]))
         values = personal_context.read(identity, session)
         paths = personal_context.paths(identity, session)
         shared = personal_context.shared_project_context(identity, session)
         payload = {key: _redact_text(value) for key, value in values.items()}
+        from api.private_projects import linked
+        project = linked(identity, session)
+        if project:
+            payload.update(private_project_id=project["project_id"], private_project_name=project["name"])
         for key, path in paths.items():
             payload[key + "_path"] = str(path)
             payload[key + "_mtime"] = path.stat().st_mtime if path.exists() else None
@@ -27781,10 +27788,17 @@ def _handle_memory_write(handler, body):
         if body.get("section") == "mnemosyne":
             from api import personal_mnemosyne
             try:
-                return j(handler, personal_mnemosyne.mutate(identity, body))
+                return j(handler, personal_mnemosyne.mutate(identity, body, session=session))
             except personal_mnemosyne.Conflict as exc:
                 return bad(handler, str(exc), 409)
-        target = personal_context.write(identity, body.get("section"), body.get("content"), session)
+        from api.private_projects import linked
+        from api.models import PROJECTS_LOCK
+        with PROJECTS_LOCK:
+            if body.get("section") in ("memory", "user", "project_context") and (
+                body.get("private_project_id") != (linked(identity, session) or {}).get("project_id")
+            ):
+                return bad(handler, "Project changed. Reload memory before saving.", 409)
+            target = personal_context.write(identity, body.get("section"), body.get("content"), session)
         return j(handler, {"ok": True, "section": body["section"], "path": str(target), "scope": "personal"})
     except PermissionError as exc:
         return bad(handler, str(exc), 403)

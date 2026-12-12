@@ -9043,3 +9043,9 @@ html:not([data-nav-audience="admin"]) #composerMobileContextCost{display:none!im
 .chat-connectors-kinds button[aria-pressed="true"] {border-color:var(--accent-text);color:var(--accent-text);background:var(--accent-bg)}
 .chat-connectors-kinds button small {display:inline;font-variant-numeric:tabular-nums}
 #chatConnectorsList li > span {color:var(--muted);font-size:12px}
+
+.project-picker:has(.private-link-action){max-height:min(50vh,420px);overflow-y:auto;overflow-wrap:anywhere;right:auto}
+.private-link-action{font:inherit;text-align:start;border:0;background:transparent;color:var(--text);width:100%;cursor:pointer}
+.project-picker .private-link-action{font-size:12px;min-height:36px;border-top:1px solid var(--border2)}
+.private-project-connector{display:flex;align-items:center;gap:6px;min-height:30px;font-size:12px;overflow-wrap:anywhere;color:var(--muted);cursor:pointer}
+.private-project-connector input{width:15px;height:15px;flex-shrink:0}

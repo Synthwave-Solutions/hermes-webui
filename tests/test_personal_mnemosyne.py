@@ -111,6 +111,27 @@ for body in ({'id':mid,'bank':'../../other','operation':'delete'}, {'id':'../bad
 link=m._path(b,'f'*64);link.symlink_to(m._path(a,m._bank(s)))
 try: m.listing(b);raise AssertionError('Symlink accepted')
 except PermissionError:pass
+link.unlink()
+from api import private_projects, models
+from unittest.mock import patch
+project = dict(project_id='p1', collaboration=True, owner_email=a['email'])
+other = NS(**{**vars(s), 'session_id':'another-private-chat'})
+with patch.object(models,'get_session',return_value=s), patch.object(models,'load_projects',return_value=[project]):
+    s.active_stream_id = s.pending_user_message = None
+    private_projects.change(a,'p1',dict(session_id=s.session_id))
+    m.remember(a,s,'The project codename is Juniper')
+    assert 'Juniper' in m.recall(a,s,'codename')
+    assert 'Juniper' not in m.recall(a,other,'codename')
+    with patch.object(models,'get_session',return_value=other):
+        other.active_stream_id = other.pending_user_message = None
+        private_projects.change(a,'p1',dict(session_id=other.session_id))
+    assert 'Juniper' in m.recall(a,other,'codename')
+    assert m.listing(a,session=other)['total']==1
+    assert not m.listing(a,query='Juniper')['items']
+    assert m._path(a,m._bank(s,a)) not in m.memory_banks.active_paths()
+    assert not m.recall(a,g,'codename')
+    private_projects.change(a,'p1',dict(session_id=s.session_id,unlink=True))
+    assert 'Juniper' not in m.recall(a,s,'codename')
 print('real-mnemosyne-regressions-ok')
 '''
     env = dict(os.environ, HERMES_HOME=str(tmp_path/'hermes'), MNEMOSYNE_NO_EMBEDDINGS='1',

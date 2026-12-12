@@ -83,7 +83,7 @@
     const waiting = row.available === false || (!row.managed && !row.connected);
     toggle.classList.toggle('chat-connector-waiting', waiting);
     toggle.title = t(!row.selected ? 'chat_connect_off' : waiting ? 'chat_connect_when_available' : 'chat_connect_on');
-    toggle.disabled = pending.has(pendingKey);
+    toggle.disabled = pending.has(pendingKey) || row.project_enabled===false;
     toggle.onclick = async () => {
       const sid = sessionId, g = generation;
       pending.add(pendingKey); toggle.disabled=true;
@@ -93,7 +93,7 @@
         if (g !== generation) await loadSource(row.source, generation);
         if (sid!==sessionId || !current()) return;
         const stored=catalogs.get(row.source)?.connectors.find(entry=>entry.key===row.key);
-        if (stored) stored.selected=!row.selected;
+        if (stored) stored.chat_enabled=stored.selected=!row.selected;
         notice.textContent=t('chat_connect_saved');
       } catch (_) { if (sid===sessionId && current()) notice.textContent=t('chat_connect_failed'); }
       finally {
@@ -144,10 +144,37 @@
       const key = sessionId + ':' + row.source + ':' + row.key;
       const toggle = chatSwitch(row, key);
       item.append(brandTile(row, brandLogos), main, toggle);
+      main.append(name);
+      if(row.project_id){
+        const label=element('label'), box=element('input');
+        label.className='private-project-connector';
+        box.type='checkbox';
+        box.checked=row.project_enabled;
+        box.disabled=pending.has(key);
+        label.append(box,document.createTextNode(t('project_private_connect')+' '+row.project_name));
+        main.append(label);
+        box.onchange=async()=>{
+          const sid=sessionId, g=generation;
+          pending.add(key); box.disabled=toggle.disabled=true;
+          try {
+            await api('/api/session/connectors',{method:'POST',body:JSON.stringify({
+              session_id:sid,source:row.source,key:row.key,enabled:box.checked,project_id:row.project_id
+            })});
+            if(g!==generation || !current()) return;
+            const stored=catalogs.get(row.source)?.connectors.find(entry=>entry.key===row.key);
+            if(stored){
+              stored.project_enabled=box.checked;
+              stored.selected=box.checked && stored.chat_enabled;
+            }
+            notice.textContent=t('chat_connect_saved');
+          } catch (_) {if(g===generation && current()) notice.textContent=t('chat_connect_failed');}
+          finally {pending.delete(key);if(g===generation && current())render();}
+        };
+      }
       const interfaces = row.kinds.map(value => value.toUpperCase()).join(' / ');
       if (row.managed) {
         const origin = t('chat_connect_origin_' + row.origin);
-        main.append(name, element('small', [interfaces, origin, t('chat_connect_status_' + row.status)].join(' · ')));
+        main.append(element('small', [interfaces, origin, t('chat_connect_status_' + row.status)].join(' · ')));
         if (row.available === false) main.append(element('small', t(row.selected ? 'chat_connect_when_available' : 'chat_connect_restricted')));
         fragment.append(item);
         continue;
@@ -155,7 +182,7 @@
       const accounts = row.accounts || [];
       const meta = element('small', [interfaces, sourceLabel(row.source),
         t(accounts.some(account => account.active) ? 'chat_connect_linked' : row.organization ? 'chat_connect_organization' : accounts.length ? 'chat_connect_expired' : 'chat_connect_unlinked')].join(' · '));
-      main.append(name, meta);
+      main.append(meta);
       if (!row.available) main.append(element('small', t(row.selected ? 'chat_connect_when_available' : 'chat_connect_restricted')));
       else if (row.selected && !row.connected) main.append(element('small', t('chat_connect_when_linked')));
       let accountSelect;
