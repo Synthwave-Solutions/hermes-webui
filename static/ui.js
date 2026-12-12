@@ -8325,8 +8325,9 @@ function renderMd(raw){
   // Used inside list items and blockquotes where the text may already contain
   // HTML from the pre-pass → bold pipeline, so we cannot call esc() directly.
   function inlineMd(t){
-    // Stash backtick code spans first so bold/italic never esc() their content
+    // Keep code spans literal through emphasis, image and link processing.
     const _code_stash=[];
+    t=t.replace(/<code>[^<]*<\/code>/g,m=>{_code_stash.push(m);return `\x00C${_code_stash.length-1}\x00`;});
     t=t.replace(/`([^`\n]+)`/g,(_,x)=>{_code_stash.push(`<code>${esc(x)}</code>`);return `\x00C${_code_stash.length-1}\x00`;});
     t=t.replace(/\*\*\*(.+?)\*\*\*/g,(_,x)=>`<strong><em>${esc(x)}</em></strong>`);
     t=t.replace(/\*\*(.+?)\*\*/g,(_,x)=>`<strong>${esc(x)}</strong>`);
@@ -8341,13 +8342,13 @@ function renderMd(raw){
     // Stash rendered <img> tags so autolink never matches URLs inside src=
     const _img_stash=[];
     t=t.replace(/(<img\b[^>]*>)/g,m=>{_img_stash.push(m);return `\x00G${_img_stash.length-1}\x00`;});
-    t=t.replace(/\x00C(\d+)\x00/g,(_,i)=>_code_stash[+i]);
     // Stash [label](url) links before autolink so the URL in href= is not re-linked
     const _link_stash=[];
-    t=t.replace(/\[([^\]]+)\]\(((?:https?:\/\/|file:\/\/|workspace:\/\/|session:\/\/|mailto:|tel:|message:)[^\s\)]+)\)/g,(_,lb,u)=>{_link_stash.push(_markdownAnchor(lb,u));return `\x00L${_link_stash.length-1}\x00`;});
+    t=t.replace(/\[([^\]]+)\]\(((?:https?:\/\/|file:\/\/|workspace:\/\/|session:\/\/|mailto:|tel:|message:)[^\s\)]+|\/static\/bot-screens\.html(?:\?bot=[a-z0-9_-]{1,64})?)\)/g,(_,lb,u)=>{_link_stash.push(_markdownAnchor(lb,u));return `\x00L${_link_stash.length-1}\x00`;});
     t=t.replace(/(https?:\/\/[^\s<>"')\]]+)/g,(url)=>{const trail=url.match(/[.,;:!?)]$/)?url.slice(-1):'';const clean=trail?url.slice(0,-1):url;return `<a href="${clean}" target="_blank" rel="noopener">${esc(clean)}</a>${trail}`;});
     t=t.replace(/\x00L(\d+)\x00/g,(_,i)=>_link_stash[+i]);
     t=t.replace(/\x00G(\d+)\x00/g,(_,i)=>_img_stash[+i]);
+    t=t.replace(/\x00C(\d+)\x00/g,(_,i)=>_code_stash[+i]);
     // Escape any plain text that isn't already wrapped in a tag we produced
     // by escaping bare < > that are not part of our own tags
     const SAFE_INLINE=/^<\/?(strong|em|del|code|a|img)([\s>]|$)/i;
@@ -8482,10 +8483,10 @@ function renderMd(raw){
   s=s.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|file:\/\/|data:image\/)[^\)]+)\)/g,(_,alt,url)=>(typeof _mdImageHtml==='function')?_mdImageHtml(alt,url):`<img src="${url.replace(/"/g,'%22')}" alt="${esc(alt)}" class="msg-media-img" loading="lazy">`);
   // Outer link pass for labeled links in plain paragraphs (outside table cells).
   // Runs AFTER the table pass so table cells are processed by inlineMd() only.
-  // Stash existing <a> tags first to avoid re-linking already-linked URLs.
+  // Keep code examples literal and avoid re-linking existing anchors.
   const _a_stash=[];
-  s=s.replace(/(<a\b[^>]*>[\s\S]*?<\/a>)/g,m=>{_a_stash.push(m);return `\x00A${_a_stash.length-1}\x00`;});
-  s=s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|file:\/\/|workspace:\/\/|session:\/\/|mailto:|tel:|message:)[^\s\)]+)\)/g,(_,label,url)=>_markdownAnchor(label,url));
+  s=s.replace(/(<a\b[^>]*>[\s\S]*?<\/a>|<code>[^<]*<\/code>)/g,m=>{_a_stash.push(m);return `\x00A${_a_stash.length-1}\x00`;});
+  s=s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|file:\/\/|workspace:\/\/|session:\/\/|mailto:|tel:|message:)[^\s\)]+|\/static\/bot-screens\.html(?:\?bot=[a-z0-9_-]{1,64})?)\)/g,(_,label,url)=>_markdownAnchor(label,url));
   s=s.replace(/\x00A(\d+)\x00/g,(_,i)=>_a_stash[+i]);
   // Restore raw <pre> only after markdown rewrites so literal preformatted
   // content stays placeholder-protected, then let the sanitizer normalize tags.
@@ -8576,6 +8577,7 @@ function renderMd(raw){
     if(/^(javascript|vbscript):/i.test(compact)) return false;
     if(/^https?:\/\//i.test(raw)) return true;
     if(/^(mailto:|tel:|message:)/i.test(raw)) return true;
+    if(!img && /^\/static\/bot-screens\.html(?:\?bot=[a-z0-9_-]{1,64})?$/.test(raw)) return true;
     if(img && /^api\//i.test(raw)) return true;
     if(!img && (/^api\//i.test(raw) || /^#/.test(raw) || _isInternalSessionHref(raw))) return true;
     return false;
@@ -15783,7 +15785,7 @@ function _messageRenderCacheSignature(){
   add(messages.length);
   for(const m of messages){
     if(!m||typeof m!=='object'){ add('missing'); continue; }
-    add(m.role);add(m.timestamp);add(m._ts);add(m._error);add(m._statusCard);add(m.is_error);
+    add(m.role);add(m.bot_profile);add(m.timestamp);add(m._ts);add(m._error);add(m._statusCard);add(m.is_error);
     add(msgContent(m));
     if(Array.isArray(m.content)){
       add('content-array');
@@ -17129,6 +17131,7 @@ function _restoreCachedTranscriptLayout(inner,layout){
 }
 
 function renderMessages(options){
+  if(typeof window!=='undefined') window.SynthPulseBotScreens?.sync();
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.sync(true);
   if(typeof _renderWorkspaceSendRecovery==='function') _renderWorkspaceSendRecovery();
   if(typeof refreshChatBots==='function') refreshChatBots();
@@ -20191,6 +20194,7 @@ function _postProcessWithAnchorSuppression(container){
   }
 }
 function postProcessRenderedMessages(container) {
+  if(typeof window!=='undefined') window.SynthPulseBotScreens?.decorate();
   highlightCode(container);
   addCopyButtons(container);
   loadDiffInline(container);

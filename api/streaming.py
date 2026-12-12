@@ -928,6 +928,11 @@ def _webui_ephemeral_system_prompt(
     if surface_prompt:
         parts.append(surface_prompt)
     if isinstance(surface_context, dict):
+        if surface_context.get('source') == 'webui':
+            from api.bot_screens import screen_prompt
+            screen = screen_prompt(surface_context.get('profile') or 'default')
+            if screen:
+                parts.append(screen)
         from api.bot_metadata import knowledge_prompt
         knowledge = knowledge_prompt(surface_context.get('profile'), surface_context.get('workspace'))
         if knowledge: parts.append(knowledge)

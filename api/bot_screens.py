@@ -1,4 +1,4 @@
-"""Authenticated, explicitly granted Bot Screens; no public RFB port.
+"""Authenticated, profile-scoped Bot Screens; no public RFB port.
 
 The existing engine owns desktops and the durable human lease. This adapter
 owns WebUI authorization, confirmation challenges, audit and WebSocket lifetime.
@@ -38,7 +38,7 @@ def _identity(handler):
     email = (identity or {}).get('email', '').strip().lower()
     if not email:
         raise ScreenError('sign_in_required', 401)
-    return email, cookie
+    return email, cookie, identity
 
 
 def _policy():
@@ -56,14 +56,59 @@ def _policy():
         raise ScreenError('policy_unavailable', 503) from None
 
 
-def _rights(email, bot):
+def screen_prompt(profile):
+    """Only the server-selected execution profile may identify this turn's desktop."""
+    from api.profiles import _PROFILE_ID_RE
+    if not isinstance(profile, str) or not _PROFILE_ID_RE.fullmatch(profile):
+        return ''
+    try:
+        _policy()
+    except ScreenError:
+        return ''
+    return ("If the user wants to see your desktop or you need human interaction on "
+            "your Bot Screen, include this exact Markdown link in your answer: "
+            f"[Bot Screen](/static/bot-screens.html?bot={profile}). "
+            "The chat opens it interactively. Never guess a screen from the user's name, "
+            "another bot, the active account or a previous turn. Never link to a local port. "
+            "Do not claim the screen is running or controllable unless verified.")
+
+
+def _screen_names():
+    names = dict.fromkeys(_policy())
+    if getattr(loader.get_policy(), 'enabled', False):
+        from api.profiles import list_profiles_api
+        try:
+            for row in list_profiles_api(fast=True, include_skill_counts=False):
+                if row.get('name'):
+                    names.setdefault(row['name'])
+        except Exception:
+            # Explicit operators can still recover their screen during catalog downtime.
+            pass
+    return names
+
+
+def _can_chat(identity, bot):
+    try:
+        from api.group_chat import bot_allowed
+        from api.profiles import _is_isolated_profile_mode, _isolated_profile_name
+        if _is_isolated_profile_mode() and bot != _isolated_profile_name():
+            return False
+        return bool(getattr(loader.get_policy(), 'enabled', False) and bot_allowed(identity, bot))
+    except Exception:
+        return False
+
+
+def _rights(email, bot, identity):
     row = _policy().get(bot, {})
     def member(key):
         values = row.get(key, []) if isinstance(row, dict) else []
         return isinstance(values, list) and email in values
-    admin = member('admins')
+    # Using this specific bot includes full desktop management. Additional
+    # screen-only observers and operators retain their separate roles.
+    admin = member('admins') or _can_chat(identity, bot)
     control = admin or member('controllers')
-    return {'view': control or member('viewers'), 'control': control, 'admin': admin}
+    view = control or member('viewers')
+    return {'view': view, 'control': control, 'admin': admin}
 
 
 def _home(bot):
@@ -82,8 +127,8 @@ def _home(bot):
 def _authorize(handler, bot, permission='view'):
     if not isinstance(bot, str) or not bot or len(bot) > 64:
         raise ScreenError('invalid_bot', 422)
-    email, cookie = _identity(handler)
-    rights = _rights(email, bot)
+    email, cookie, identity = _identity(handler)
+    rights = _rights(email, bot, identity)
     if not rights[permission]:
         _audit(email, bot, 'denied')
         raise ScreenError('screen_forbidden')
@@ -175,15 +220,14 @@ def _status_row(email, bot, rights):
 
 def _status(handler, query):
     """GET /api/bot-screen/status[?bot=<id>]: screen states for the bots this
-    viewer may watch (explicit Bot Screen view grant). Nothing is started,
-    taken or audited here."""
-    email, _cookie = _identity(handler)
+    viewer may watch. Nothing is started, taken or audited here."""
+    email, _cookie, identity = _identity(handler)
     bot = query.get('bot', [''])[0]
     if bot and (not isinstance(bot, str) or len(bot) > 64):
         raise ScreenError('invalid_bot', 422)
     rows = []
-    for name in ([bot] if bot else list(_policy())):
-        rights = _rights(email, name)
+    for name in ([bot] if bot else _screen_names()):
+        rights = _rights(email, name, identity)
         if not rights['view']:
             if bot:
                 raise ScreenError('screen_forbidden')
@@ -205,14 +249,17 @@ def handle_get(handler, parsed):
             return _status(handler, query)
         if parsed.path != '/api/bot-screen':
             return False
-        email, cookie = _identity(handler)
+        email, cookie, identity = _identity(handler)
         bot = query.get('bot', [''])[0]
         if not bot:
             rows = []
-            for name in _policy():
-                rights = _rights(email, name)
+            for name in _screen_names():
+                rights = _rights(email, name, identity)
                 if rights['view']:
-                    _home(name)
+                    try:
+                        _home(name)
+                    except ScreenError:
+                        continue
                     rows.append({'id': name, 'rights': rights})
             return j(handler, {'bots': rows, 'csrf': auth.csrf_token_for_session(cookie)}, extra_headers={'Cache-Control': 'no-store'})
         _, cookie, rights, home = _authorize(handler, bot)
@@ -342,11 +389,17 @@ def _stream(handler, query):
         from tools.bot_desktop.rfb_filter import RfbClientFilter
         def valid():
             # Checked at each frame/input: revocation/logout affects open sockets too.
-            if not auth.verify_session(cookie) or not _rights(email, bot)['view']:
+            identity = auth.get_session_identity(cookie)
+            if not identity or identity.get('email', '').strip().lower() != email:
+                return False
+            if not _rights(email, bot, identity)['view']:
                 return False
             return _may_watch(leases.get(profile_key=str(home)), viewer)
         def can_input():
-            return _rights(email, bot)['control'] and leases.viewer_may_send_input(viewer, profile_key=str(home))
+            identity = auth.get_session_identity(cookie)
+            return bool(identity and identity.get('email', '').strip().lower() == email
+                        and _rights(email, bot, identity)['control']
+                        and leases.viewer_may_send_input(viewer, profile_key=str(home)))
         rfb_filter = RfbClientFilter(can_input)
         def upstream():
             try:

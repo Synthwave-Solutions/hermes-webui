@@ -36,3 +36,15 @@ body.screen-page{margin:0;display:flex;flex-direction:column;height:100dvh;overf
     @starting-style{#confirmDialog[open]{opacity:0;translate:0 5px}}
   }
 }
+.screen-embedded .screen-header select{max-width:min(44vw,220px)}
+.screen-embedded .screen-controls{padding:5px 8px;gap:4px}
+.screen-embedded .screen-controls :is(button,summary){font-size:12px;padding:6px 8px;min-height:34px}
+.screen-embedded #hint{display:none}
+.screen-embedded #screenArea{margin:0 6px 6px}
+.screen-embedded #confirmDialog{margin:auto;max-height:calc(100dvh - 16px);overflow:auto}
+.screen-embedded #tour{max-height:calc(100dvh - 24px);overflow:auto;bottom:12px}
+.screen-embedded.inline-idle #screenArea{display:none}
+.screen-embedded.inline-idle{overflow:auto}
+.screen-embedded.inline-idle .screen-header{padding:10px 12px}
+.screen-embedded.inline-idle .screen-controls{padding:6px 12px}
+.screen-embedded #screenMore[open] .screen-more-actions{max-height:45dvh;overflow:auto}

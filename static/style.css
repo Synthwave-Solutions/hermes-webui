@@ -9175,3 +9175,23 @@ main.main[data-panel-pending]::after{
   @starting-style{.sidebar-org-dialog[open]{opacity:.5;translate:0 4px}}
 }
 .sidebar-org-dialog h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* An interactive Bot Screen lives in the chat scroller, outside cached messages. */
+#chatScreenButton{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding-inline:10px}
+#chatScreenButton[hidden],#chatScreenDock[hidden]{display:none}
+#chatScreenButton[aria-expanded=true]{background:var(--surface);color:var(--accent)}
+#msgInner a[data-chat-screen]{font-weight:600;cursor:pointer}
+#chatScreenDock{
+  flex:none;align-self:center;width:min(820px,calc(100% - 28px));margin:0 auto 16px;
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;
+}
+#chatScreenDock>header{display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:4px 8px 4px 16px}
+#chatScreenClose{border:0;background:transparent;color:var(--muted);font-size:21px;border-radius:8px;cursor:pointer;width:34px;height:34px}
+#chatScreenClose:hover{background:var(--hover-bg);color:var(--text)}
+#chatScreenFrame{display:block;width:100%;height:clamp(340px,50dvh,580px);border:0}
+@media(prefers-reduced-motion:no-preference){
+  #chatScreenDock{transition:opacity 140ms ease-out}
+  @starting-style{#chatScreenDock{opacity:.55}}
+}
+#chatScreenFrame.screen-idle{height:162px}
+@media(max-width:980px){#chatScreenFrame.screen-idle{height:214px}}

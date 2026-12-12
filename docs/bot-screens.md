@@ -1,20 +1,26 @@
 # Bot Screens in SynthPulse
 
-Open **Bots → Bot Screens**. The separate screen window uses the existing
-SynthPulse session, fills the available viewport and provides Dutch/English
-interactive guidance for each control. Screen access is independent of bot chat
-or configuration access. A bot's screen is its computer on the server, not the
-user's laptop.
+In a chat, select the monitor icon beside **Super Agent** to open the bot's
+desktop in the conversation. A Bot Screen link in the latest completed reply
+can open it automatically. For a group reply, the server's record of who
+answered takes precedence over the link. If the requested bot is unavailable,
+choose another bot explicitly. Opening the viewer never starts a desktop or
+takes control.
+
+Switching chats closes the inline viewer. Hand back control before leaving.
+If you close it during a takeover, reopen that bot's screen in the same tab
+to resume or hand back. You can also use **Bots → Bot Screens** in a separate
+window. The desktop runs on the bot's server.
 
 From a normal chat, expand the right panel and select its **Bot Screens** tab.
 The same viewer runs beside the conversation, including takeover, full screen
 and the interactive guide. It initially selects the active chat bot when that
-bot is allowed. Use its bot selector to change screens; changing chats does not
-silently replace an open screen. Switching to Files/Artifacts or collapsing the
+bot is allowed. Use its bot selector to change screens. The side panel keeps
+the selected desktop across chats. Switching to Files/Artifacts or collapsing the
 panel keeps the viewer and human lease intact. Reopen Bot Screens to hand back.
 Opening a document brings its Files preview forward without replacing the viewer.
-The screen tab is shown only to accounts with explicit screen access, including
-when no chat session or workspace has been created yet.
+The screen tab is available to accounts with screen access even before they
+create a workspace.
 
 1. Choose an allowed bot, then **Start screen**.
 2. Watch without sending input. A viewer-only account cannot start or control.
@@ -23,7 +29,7 @@ when no chat session or workspace has been created yet.
    human lease blocks computer-use and browser tools, including captures.
 4. Choose **Hand back**, then ask the bot in chat to continue.
 5. Reconnect from the same tab after a reload or network loss. Closing the tab or
-   losing the connection retains the lease. An administrator can explicitly
+   losing the connection retains the lease. Anyone with screen management access can
    confirm **Release control** for an abandoned lease. Save work before **Stop
    screen**; stopping is refused while a human holds control.
 
@@ -38,7 +44,14 @@ provided path, host or socket address. Set `browser.headed: true` for a bot whos
 browser actions should appear on its screen. Automatic desktop startup remains
 opt-in; the UI supports explicit start. The upstream idle-stop policy is retained.
 
-Add explicit email grants to the canonical dashboard governance policy:
+Enable `bot_screens.enabled` in the dashboard governance policy. With governance
+enabled, everyone who can chat with a bot can view, start, take over, hand back,
+stop and recover that bot's screen. User and group grants follow the same checks
+as chat. Screen management does not grant permission to edit bot configuration.
+
+The optional `profiles` entries below give additional screen-only access.
+An explicit viewer entry cannot downgrade someone who can already chat with
+that bot.
 
 ```yaml
 bot_screens:
@@ -50,11 +63,10 @@ bot_screens:
       admins: [admin@example.test]
 ```
 
-Controllers also view; administrators also control and can stop/recover. Neither
-bootstrap administrators nor ordinary bot access imply a screen grant. For roles
-with route allowlists, add `/api/bot-screen` and `/api/bot-screen/ws`. Unknown users,
-anonymous sessions, absent policy and unlisted bots are refused in every governance
-mode. Disabling the policy or removing a grant also terminates an existing stream.
+Controllers can also view. Screen administrators can control, stop and recover.
+For roles with route allowlists, include `/api/bot-screen`, `/api/bot-screen/ws`
+and `/api/bot-screen/status`. Anonymous sessions and disabled screens are
+refused. Losing all access to a screen terminates its open streams.
 
 ## Boundaries and lifecycle
 

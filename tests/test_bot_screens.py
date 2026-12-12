@@ -198,3 +198,72 @@ def test_status_carries_help_since_when_the_engine_writes_it(setup, monkeypatch)
     del asked.help_since
     asked.reason = ''
     assert status('?bot=one').body['screens'][0]['state'] == 'agent'
+
+
+def test_chat_grants_include_unlisted_profiles_control_management_and_revocation(setup, monkeypatch):
+    from api import group_chat, profiles
+    state, cfg, homes, _ = setup
+    state.email = 'watch@example.test'
+    cfg['profiles'].pop('two')
+    monkeypatch.setattr(screens.loader, 'get_policy',
+                        lambda: SimpleNamespace(enabled=True, raw={'bot_screens': cfg}))
+    monkeypatch.setattr(profiles, 'list_profiles_api', lambda **kw: [{'name': k} for k in homes])
+    allowed = {'two'}
+    monkeypatch.setattr(group_chat, 'bot_allowed', lambda identity, bot: bot in allowed)
+    def catalog():
+        h = _Handler()
+        screens.handle_get(h, urlsplit('/api/bot-screen'))
+        return [r['id'] for r in h.body['bots']]
+    assert catalog() == ['one', 'two']
+    assert [r['bot'] for r in status().body['screens']] == ['one', 'two']
+    assert get('two').body['rights'] == {'view': True, 'control': True, 'admin': True}
+    assert post('takeover', bot='two').status == 409
+    token = post('confirm', bot='two', operation='takeover').body['challenge']
+    assert post('takeover', bot='two', challenge=token).body['mine']
+    assert post('release', bot='two').status == 200
+    token = post('confirm', bot='two', operation='stop').body['challenge']
+    assert post('stop', bot='two', challenge=token).status == 200
+    allowed.clear()
+    assert catalog() == ['one']
+    assert get('two').status == status('?bot=two').status == post('start', bot='two').status == 403
+    allowed.add('two')
+    cfg['enabled'] = False
+    assert get('two').status == 403
+
+
+def test_screen_prompt_targets_executing_bot(setup):
+    from api.streaming import _webui_ephemeral_system_prompt
+    context = {'source': 'webui', 'profile': 'ops-test'}
+    prompt = _webui_ephemeral_system_prompt('', surface_context=context)
+    assert '[Bot Screen](/static/bot-screens.html?bot=ops-test)' in prompt
+    assert '/static/bot-screens.html?bot=ops-test' in screens.screen_prompt('ops-test')
+    assert not screens.screen_prompt('a&bot=other')
+    setup[1]['enabled'] = False
+    assert not screens.screen_prompt('ops-test')
+
+
+def test_managed_bot_access_is_scoped_to_signed_in_user_and_groups(setup, monkeypatch):
+    from api import bot_builder
+    state, cfg, _, _ = setup
+    cfg['profiles'].clear()
+    monkeypatch.setattr(screens.loader, 'get_policy',
+                        lambda: SimpleNamespace(enabled=True, raw={'bot_screens': cfg}))
+    monkeypatch.setattr(bot_builder, 'managed', lambda bot: {
+        'owner_email': 'owner@example.test',
+        'allowed_users': ['operator@example.test'] if bot == 'one' else [],
+        'allowed_groups': ['team'] if bot == 'two' else [],
+    })
+    groups = []
+    monkeypatch.setattr(screens.auth, 'get_session_identity',
+                        lambda cookie: {'email': state.email, 'groups': groups})
+    monkeypatch.setattr(bot_builder, 'access',
+                        lambda identity: (None, SimpleNamespace(groups=identity['groups'])))
+    state.email = 'operator@example.test'
+    assert get('one').body['rights']['admin']
+    assert get('two').status == 403
+    state.email = 'member@example.test'
+    groups.append('team')
+    assert get('one').status == 403
+    assert get('two').body['rights']['admin']
+    groups.clear()
+    assert post('confirm', bot='two', operation='takeover').status == 403

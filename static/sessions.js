@@ -1969,6 +1969,7 @@ async function loadSession(sid){
   const _loadGeneration = ++_loadSessionGeneration;
   const _isCurrentLoad = () => _loadingSessionId === sid && _loadSessionGeneration === _loadGeneration;
   _loadingSessionId = sid;
+  if(currentSid!==sid && typeof window!=='undefined') window.SynthPulseBotScreens?.reset();
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.invalidate();
   if(currentSid!==sid&&typeof _uploadPendingFilesSyncProgressForSession==='function')_uploadPendingFilesSyncProgressForSession(sid);
   stopApprovalPolling();hideApprovalCard(forceReload);

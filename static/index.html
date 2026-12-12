@@ -522,6 +522,9 @@
     <div class="chat-mode-header" id="chatModeHeader" role="group" aria-label="Conversation mode" data-i18n-aria-label="chat_mode">
       <button type="button" id="chatModeNormal" aria-pressed="false" onclick="setChatMode('normal')" data-i18n-title="chat_mode_normal_title">Chat</button>
       <button type="button" id="chatModeSuper" aria-pressed="true" onclick="setChatMode('super')" data-i18n="chat_mode_super" data-i18n-title="chat_mode_super_title">Super Agent</button>
+      <button id="chatScreenButton" type="button" aria-controls="chatScreenDock" aria-expanded="false" aria-label="Bot screen" data-i18n-title="bot_screen" data-i18n-aria-label="bot_screen" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M12 17v4M7 21h10"/></svg>
+      </button>
     </div>
 
     <div class="update-banner" id="staleClientBanner">
@@ -582,6 +585,9 @@
         </div>
       </div>
       <div class="messages-inner" id="msgInner"></div>
+      <section id="chatScreenDock" hidden aria-label="Bot screen" data-i18n-aria-label="bot_screen">
+        <header><strong data-i18n="bot_screen">Bot screen</strong><button type="button" id="chatScreenClose" aria-label="Close" data-i18n-aria-label="close">×</button></header>
+      </section>
       <section class="sp-subagent-dock" id="spSubagentDock" aria-label="Subagents" hidden></section>
       <div id="liveRunStatus" hidden></div>
       <div id="a11yAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>

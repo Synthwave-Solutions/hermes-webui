@@ -12,17 +12,66 @@ async function api(body=null,query=''){const r=await fetch('/api/bot-screen'+que
 function failure(e){$('error').textContent=w().errors[e.message]||w().errors.screen_unavailable;$('error').hidden=false;}
 function disconnect(){connected=false;if(rfb){const old=rfb;rfb=null;old.disconnect();}$('display').replaceChildren();}
 function paint(){const s=state,rights=s?.rights||{};
+ if(typeof window!=='undefined' && window.frameElement?.id==='chatScreenFrame'){
+   const idle=!!s&&!s.running&&tourIndex<0&&!$('screenMore').open;
+   window.frameElement.classList.toggle('screen-idle',idle);
+   document.body.classList.toggle('inline-idle',idle);
+ }
  $('start').hidden=!!s?.running||!rights.control;$('takeover').hidden=!s?.running||!!s?.mine||!rights.control||!!s?.private;$('release').hidden=!s?.mine;$('stop').hidden=!rights.admin;$('fullscreen').hidden=!connected;
  $('modeBadge').textContent=s?.mine?w().controlMode:s?.private?w().privateMode:s?.running?w().viewMode:w().idleMode;$('modeBadge').hidden=!s;$('modeBadge').dataset.mode=s?.mine?'control':s?.private?'private':s?.running?'view':'idle';$('start').disabled=busy||!bot||!!s?.running||!rights.control||!s?.can_start;$('takeover').disabled=busy||!connected||!rights.control||!!s?.mine||s?.holder==='human';$('release').disabled=busy||!s?.mine;$('stop').disabled=busy||!s?.running||!rights.admin||s?.holder==='human';$('recover').hidden=!rights.admin||!s?.private;$('recover').disabled=busy;$('bot').disabled=busy||!!s?.mine;$('reconnect').disabled=busy||!s?.running||!!s?.private;$('fullscreen').disabled=!connected;document.body.classList.toggle('controlling',!!s?.mine);if(rfb)rfb.viewOnly=!s?.mine;
  const message=!bot?w().noBots:s?.private?w().private:s&&!s.running?(s.missing?.length?w().missing:!s.can_start?w().blocked:w().stopped):connected?(s?.mine?w().mine:w().watching):w().offline;$('status').textContent=message;$('empty').textContent=message;$('empty').hidden=connected&&!s?.private;}
-async function refresh(){if(!bot||polling||busy)return;polling=true;const current=epoch;try{const data=await api(null,'?'+new URLSearchParams({bot,tab}));if(current!==epoch)return;state=data;if(state.private||!state.running)disconnect();paint();}catch(e){if(current===epoch){disconnect();failure(e);}}finally{polling=false;}}
-function connect(){if(!state?.running||state.private)return;disconnect();const url=new URL('/api/bot-screen/ws',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.search=new URLSearchParams({bot,tab});const current=epoch;const instance=new RFB($('display'),url.href);rfb=instance;instance.viewOnly=!state.mine;instance.scaleViewport=true;instance.resizeSession=false;instance.background='transparent';$('empty').textContent=w().loading;
- instance.addEventListener('connect',()=>{if(rfb!==instance||current!==epoch)return;connected=true;$('error').hidden=true;paint();});instance.addEventListener('disconnect',()=>{if(rfb!==instance)return;rfb=null;connected=false;$('display').replaceChildren();paint();refresh();});instance.addEventListener('securityfailure',()=>failure(new Error('screen_unavailable')));}
-async function confirmed(action){const challenge=await api({bot,tab,action:'confirm',operation:action});const key=action==='stop'?'Stop':action==='recover'?'Recover':'Take';$('confirmTitle').textContent=w()['confirm'+key];$('confirmText').textContent=w()['confirm'+key+'Text'];$('confirmDialog').showModal();const accepted=await new Promise(resolve=>$('confirmDialog').addEventListener('close',()=>resolve($('confirmDialog').returnValue==='ok'),{once:true}));return accepted?challenge.challenge:null;}
-async function act(action){if(busy)return;busy=true;paint();$('error').hidden=true;try{let challenge;if(['takeover','stop','recover'].includes(action)){challenge=await confirmed(action);if(!challenge)return;}state=await api({bot,tab,action,...(challenge?{challenge}:{})});if(action==='stop')disconnect();else if(action==='start'||action==='takeover')connect();paint();}catch(e){failure(e);}finally{busy=false;paint();}}
-function showTour(){document.querySelectorAll('.tour-target').forEach(n=>n.classList.remove('tour-target'));$('tour').hidden=tourIndex<0;if(tourIndex<0)return;const [target,title,body]=tours[lang][tourIndex];const node=$(target);const overflow=node.closest('details');if(overflow)overflow.open=true;const anchor=node.hidden?$('screenArea'):node;anchor.classList.add('tour-target');anchor.scrollIntoView({block:'nearest'});$('tourTitle').textContent=`${tourIndex+1}/${tours[lang].length} · ${title}`;$('tourText').textContent=body;$('tourBack').disabled=tourIndex===0;$('tourNext').textContent=tourIndex===tours[lang].length-1?w().close:w().next;}
+async function refresh(){
+  if(!bot||polling||busy)return;
+  const current=epoch;
+  polling=true;
+  try{
+    const data=await api(null,'?'+new URLSearchParams({bot,tab}));
+    if(current!==epoch)return;
+    const canConnect=(!state?.running || state.private) && data.running && !data.private;
+    state=data;
+    if(state.private||!state.running)disconnect();
+    paint();
+    if(canConnect)connect();
+  }catch(e){
+    if(current===epoch){state=null;disconnect();paint();failure(e);}
+  }finally{if(current===epoch)polling=false;}
+}
+function connect(){if(!state?.running||state.private)return;disconnect();const url=new URL('/api/bot-screen/ws',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.search=new URLSearchParams({bot,tab});const instance=new RFB($('display'),url.href);rfb=instance;instance.viewOnly=!state.mine;instance.scaleViewport=true;instance.resizeSession=false;instance.background='transparent';$('empty').textContent=w().loading;
+ instance.addEventListener('connect',()=>{if(rfb!==instance)return;connected=true;$('error').hidden=true;paint();});instance.addEventListener('disconnect',()=>{if(rfb!==instance)return;rfb=null;connected=false;$('display').replaceChildren();paint();refresh();});instance.addEventListener('securityfailure',()=>failure(new Error('screen_unavailable')));}
+async function confirmed(action){const challenge=await api({bot,tab,action:'confirm',operation:action});const key=action==='stop'?'Stop':action==='recover'?'Recover':'Take';$('confirmTitle').textContent=w()['confirm'+key];$('confirmText').textContent=w()['confirm'+key+'Text'];$('confirmDialog').returnValue='';$('confirmDialog').showModal();const accepted=await new Promise(resolve=>$('confirmDialog').addEventListener('close',()=>resolve($('confirmDialog').returnValue==='ok'),{once:true}));return accepted?challenge.challenge:null;}
+async function act(action){if(busy||!bot)return;epoch++;polling=false;busy=true;paint();$('error').hidden=true;try{let challenge;if(['takeover','stop','recover'].includes(action)){challenge=await confirmed(action);if(!challenge)return;}state=await api({bot,tab,action,...(challenge?{challenge}:{})});if(action==='stop')disconnect();else if(action==='start'||action==='takeover'||action==='recover')connect();paint();}catch(e){failure(e);}finally{busy=false;paint();}}
+function showTour(){paint();document.querySelectorAll('.tour-target').forEach(n=>n.classList.remove('tour-target'));$('tour').hidden=tourIndex<0;if(tourIndex<0)return;const [target,title,body]=tours[lang][tourIndex];const node=$(target);const overflow=node.closest('details');if(overflow)overflow.open=true;const anchor=node.hidden?$('screenArea'):node;anchor.classList.add('tour-target');anchor.scrollIntoView({block:'nearest'});$('tourTitle').textContent=`${tourIndex+1}/${tours[lang].length} · ${title}`;$('tourText').textContent=body;$('tourBack').disabled=tourIndex===0;$('tourNext').textContent=tourIndex===tours[lang].length-1?w().close:w().next;}
 for(const [id,action] of [['start','start'],['takeover','takeover'],['release','release'],['stop','stop'],['recover','recover']])$(id).onclick=()=>act(action);
-$('reconnect').onclick=async()=>{await refresh();connect();};$('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('screenArea').requestFullscreen().catch(failure);$('language').onchange=()=>{lang=$('language').value;localStorage.setItem('sp-feature-guide-language',lang);text();};$('guide').onclick=()=>{tourIndex=0;showTour();};$('tourBack').onclick=()=>{tourIndex--;showTour();};$('tourNext').onclick=()=>{tourIndex=tourIndex===tours[lang].length-1?-1:tourIndex+1;showTour();};$('tourClose').onclick=()=>{tourIndex=-1;showTour();};
-$('bot').onchange=async()=>{epoch++;disconnect();bot=$('bot').value;state=null;paint();await refresh();connect();};
-window.addEventListener('pagehide',disconnect);window.addEventListener('beforeunload',e=>{if(state?.mine){e.preventDefault();e.returnValue='';}});
-text();try{const data=await api();csrf=data.csrf;for(const row of data.bots){const option=document.createElement('option');option.value=row.id;option.textContent=row.id==='default'?'SynthPulse':row.id;$('bot').append(option);}const desired=new URLSearchParams(location.search).get('bot');bot=data.bots.some(r=>r.id===desired)?desired:(data.bots[0]?.id||'');$('bot').value=bot;await refresh();connect();}catch(e){failure(e);}paint();setInterval(()=>{if(!document.hidden)refresh();},1500);
+$('reconnect').onclick=async()=>{await refresh();if(!connected&&!rfb)connect();};$('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('screenArea').requestFullscreen().catch(failure);$('language').onchange=()=>{lang=$('language').value;localStorage.setItem('sp-feature-guide-language',lang);text();};$('guide').onclick=()=>{tourIndex=0;showTour();};$('tourBack').onclick=()=>{tourIndex--;showTour();};$('tourNext').onclick=()=>{tourIndex=tourIndex===tours[lang].length-1?-1:tourIndex+1;showTour();};$('tourClose').onclick=()=>{tourIndex=-1;showTour();};
+$('screenMore').addEventListener('toggle',paint);
+async function selectBot(value){
+  epoch++;polling=false;
+  disconnect();state=null;bot=value;
+  $('error').hidden=true;$('bot').value=bot;
+  paint();await refresh();
+}
+$('bot').onchange=()=>selectBot($('bot').value);
+window.addEventListener('pagehide',disconnect);
+window.addEventListener('beforeunload',e=>{if(state?.mine){e.preventDefault();e.returnValue='';}});
+text();
+try{
+  const data=await api();
+  csrf=data.csrf;
+  const desired=new URLSearchParams(location.search).get('bot');
+  const missing=desired!==null&&!data.bots.some(row=>row.id===desired);
+  if(missing){
+    const placeholder=new Option(w().errors.screen_forbidden,'');
+    placeholder.disabled=true;
+    $('bot').append(placeholder);
+  }
+  for(const row of data.bots){
+    $('bot').append(new Option(row.id==='default'?'SynthPulse':row.id,row.id));
+  }
+  // An inaccessible deep link must never connect to a different desktop.
+  if(missing){
+    $('bot').value='';
+    failure(new Error('screen_forbidden'));
+  }else await selectBot(desired||data.bots[0]?.id||'');
+}catch(e){failure(e);}
+paint();
+setInterval(()=>{if(!document.hidden)refresh();},1500);

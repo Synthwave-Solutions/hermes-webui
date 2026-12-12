@@ -8642,7 +8642,7 @@ function _botWorkSectionHtml(p){
   return `<section class="detail-card bot-work" id="botWork" style="display:none" aria-live="polite"></section>`;
 }
 // Bot Screen status line (api/bot_screens.py /api/bot-screen/status): only
-// for viewers with an explicit Bot Screen view grant; opens the existing viewer.
+// for accounts with access to the bot's screen.
 function _botScreenUrl(bot){ return '/static/bot-screens.html?'+new URLSearchParams({bot:bot||'default'}); }
 // "wacht sinds 14:05 (12 min geleden)" from the lease's help_since (epoch
 // seconds); empty when the engine did not write one.

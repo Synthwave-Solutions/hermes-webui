@@ -803,3 +803,11 @@ class TestBareFileUrlMediaRendering:
         # Labeled anchors keep the normal link path (routed to /api/media as a link,
         # not auto-loaded as an <img>).
         assert "<img" not in out
+
+
+def test_inline_bot_screen_only_accepts_viewer_path_and_bot_id(driver_path):
+    target = '/static/bot-screens.html?bot=ops-test'
+    assert f'href="{target}"' in _render(driver_path, f'[Bot Screen]({target})')
+    for url in (target + '&other=1', '/static/other.html', '/static/bot-screens.html?bot=../test'):
+        assert 'href=' not in _render(driver_path, f'[Bot Screen]({url})')
+    assert 'href=' not in _render(driver_path, f'`[Bot Screen]({target})`')
