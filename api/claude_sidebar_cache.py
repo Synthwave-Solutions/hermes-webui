@@ -24,7 +24,7 @@ def load(path):
         return {}
 
 def metadata(path, entries, *, parse, title, max_messages):
-    key = str(path.resolve())
+    key = str(path)  # canonical path from the sidebar enumerator
     try:
         stamp = signature(path, max_messages)
     except OSError:

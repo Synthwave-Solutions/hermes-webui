@@ -7,6 +7,7 @@ def test_metadata_rows_do_not_read_or_queue_skill_counts(monkeypatch, tmp_path):
     import hermes_cli.profiles as engine_profiles
     home = tmp_path / 'home'
     home.mkdir()
+    monkeypatch.setattr(profiles, "_DEFAULT_HERMES_HOME", str(home))
     monkeypatch.setattr(engine_profiles, '_get_default_hermes_home', lambda: home)
     monkeypatch.setattr(engine_profiles, '_get_profiles_root', lambda: home / 'profiles')
     monkeypatch.setattr(engine_profiles, '_check_gateway_running', lambda _: False)

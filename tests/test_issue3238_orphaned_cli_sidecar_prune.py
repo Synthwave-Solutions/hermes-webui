@@ -225,7 +225,7 @@ def _payload_for_rows(monkeypatch, rows, existing_ids):
         "agent_session_rows_existing",
         lambda ids, profile=None: frozenset(existing_ids),
     )
-    monkeypatch.setattr(routes, "prune_session_from_index", lambda sid: pruned.append(sid))
+    monkeypatch.setattr(routes, "prune_sessions_from_index", pruned.extend)
 
     payload = routes._build_session_list_cache_payload(
         active_profile="default",

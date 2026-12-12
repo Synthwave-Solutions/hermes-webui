@@ -151,6 +151,24 @@ def test_prune_session_from_index_removes_requested_row_only():
     assert s_b.path.exists()
 
 
+def test_batch_prune_replaces_index_once_and_keeps_sidecars(monkeypatch):
+    sessions = [_make_session(sid, sid, updated_at=100) for sid in ("a", "b", "c")]
+    for session in sessions:
+        session.save()
+    writes = []
+    replace = models._safe_replace
+
+    def track_write(source, target):
+        writes.append(target)
+        replace(source, target)
+
+    monkeypatch.setattr(models, "_safe_replace", track_write)
+    models.prune_sessions_from_index({"a", "b"})
+    assert writes == [models.SESSION_INDEX_FILE]
+    assert [row["session_id"] for row in _read_index(models.SESSION_INDEX_FILE)] == ["c"]
+    assert all(session.path.exists() for session in sessions)
+
+
 def test_all_sessions_backfills_last_message_at_for_legacy_index_rows():
     index_file = models.SESSION_INDEX_FILE
     s = Session(
@@ -1304,18 +1322,17 @@ def test_all_sessions_reuses_loaded_index_counts_for_legacy_sidecar_refresh(monk
         })
     _write_index_file(index_file, rows)
 
-    # The index is parsed from raw bytes (json.loads decodes UTF-8 in one pass),
-    # so count read_bytes rather than read_text.
-    original_read_bytes = Path.read_bytes
+    # Count index opens regardless of whether the reader decodes text itself.
+    original_open = Path.open
     index_reads = 0
 
-    def _counting_read_bytes(self, *args, **kwargs):
+    def counting_open(self, mode="r", *args, **kwargs):
         nonlocal index_reads
-        if self == index_file:
+        if self == index_file and "r" in mode:
             index_reads += 1
-        return original_read_bytes(self, *args, **kwargs)
+        return original_open(self, mode, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "read_bytes", _counting_read_bytes)
+    monkeypatch.setattr(Path, "open", counting_open)
     monkeypatch.setattr(models, "_enrich_sidebar_lineage_metadata", lambda _sessions: None)
 
     result = models.all_sessions()

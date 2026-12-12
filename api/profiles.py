@@ -2536,8 +2536,9 @@ def _invalidate_list_profiles_cache() -> None:
     global _LIST_PROFILES_CACHE
     with _LIST_PROFILES_CACHE_LOCK:
         _LIST_PROFILES_CACHE = None
-    with _LIST_PROFILES_FAST_CACHE_LOCK:
-        _LIST_PROFILES_FAST_CACHE.clear()
+    for lock, entries in _FAST_PROFILE_CACHES.values():
+        with lock:
+            entries.clear()
 
 
 # The ``fast=True`` rows (what every WebUI dropdown and the boot sequence
@@ -2548,8 +2549,8 @@ def _invalidate_list_profiles_cache() -> None:
 # include_skill_counts variant. While any row still reports its skill counts
 # as pending (the background scan has not finished) the entry expires quickly
 # so the counts fill in; once complete it lives the full TTL.
-_LIST_PROFILES_FAST_CACHE: dict = {}
-_LIST_PROFILES_FAST_CACHE_LOCK = threading.Lock()
+# Metadata-only requests must not queue behind skill-tree validation.
+_FAST_PROFILE_CACHES = {counts: (threading.Lock(), {}) for counts in (False, True)}
 _LIST_PROFILES_FAST_PENDING_TTL = 2.0
 
 
@@ -2713,8 +2714,9 @@ def list_profiles_api(*, fast=False, include_skill_counts=True) -> list:
         # Single-flight: the lock is held across the build so a boot burst of
         # concurrent requests collapses to one build (same rule as the full
         # path below).
-        with _LIST_PROFILES_FAST_CACHE_LOCK:
-            entry = _LIST_PROFILES_FAST_CACHE.get(cache_key)
+        lock, entries = _FAST_PROFILE_CACHES[bool(include_skill_counts)]
+        with lock:
+            entry = entries.get(cache_key)
             signature = _profile_rows_signature()
             now = time.time()
             if (entry is not None
@@ -2748,7 +2750,7 @@ def list_profiles_api(*, fast=False, include_skill_counts=True) -> list:
                     # not "pending" and must not shorten the TTL.
                     pending = bool(include_skill_counts) and any(r.get('skill_counts_pending') for r in rows)
                     ttl = _LIST_PROFILES_FAST_PENDING_TTL if pending else _LIST_PROFILES_CACHE_TTL
-                    _LIST_PROFILES_FAST_CACHE[cache_key] = (rows, time.time(), signature, ttl)
+                    entries[cache_key] = (rows, time.time(), signature, ttl)
         if rows is not None:
             active = _isolated_profile_name() if isolated else get_active_profile_name()
             return [{**p, 'is_active': p['name'] == active} for p in rows]

@@ -291,6 +291,8 @@ def _payload_for_rows_webui(
         routes, "prune_session_from_index", lambda sid: pruned.append(sid)
     )
 
+    monkeypatch.setattr(routes, "prune_sessions_from_index", pruned.extend)
+
     payload = routes._build_session_list_cache_payload(
         active_profile="default",
         all_profiles=False,

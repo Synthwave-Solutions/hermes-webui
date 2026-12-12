@@ -32,3 +32,31 @@ def test_fast_list_keeps_isolation_and_does_not_use_full_cache(monkeypatch,tmp_p
     result=p.list_profiles_api(fast=True)
     assert seen==[{"deferred_counts":True,"isolated":(tmp_path,"one"),"include_skill_counts":True}]
     assert result[0]["is_active"] and result[0]["skill_count"] is None
+
+
+def test_metadata_list_finishes_while_skill_counts_are_building(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from api import profiles
+
+    started, release = Event(), Event()
+    monkeypatch.setattr(profiles, "_is_isolated_profile_mode", lambda: True)
+    monkeypatch.setattr(profiles, "_isolated_profile_name", lambda: "one")
+    monkeypatch.setattr(profiles, "_INITIAL_HERMES_HOME", str(tmp_path))
+
+    def build(**options):
+        if options["include_skill_counts"]:
+            started.set()
+            assert release.wait(5)
+        return [{"name": "one"}]
+
+    monkeypatch.setattr(profiles, "_build_profile_rows_fast", build)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        counted = pool.submit(profiles.list_profiles_api, fast=True)
+        try:
+            assert started.wait(2)
+            metadata = pool.submit(profiles.list_profiles_api, fast=True, include_skill_counts=False)
+            assert metadata.result(timeout=2) == [{"name": "one", "is_active": True}]
+        finally:
+            release.set()
+        assert counted.result() == metadata.result()

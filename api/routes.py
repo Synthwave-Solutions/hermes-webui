@@ -2983,20 +2983,16 @@ def _build_session_list_cache_payload(
                     _sid = str(row.get("session_id") or "").strip()
                     if _sid and _sid not in existing:
                         missing_orphan_ids.add(_sid)
-            for s in _orphan_probe_rows:
-                _sid = str(s.get("session_id") or "").strip()
-                if _sid in missing_orphan_ids:
-                    try:
-                        prune_session_from_index(_sid)
-                    except Exception:
-                        logger.debug(
-                            "Failed to prune orphaned agent sidecar %s",
-                            _sid,
-                            exc_info=True,
-                        )
+            if missing_orphan_ids:
+                try:
+                    prune_sessions_from_index(missing_orphan_ids)
                     diag_stage("prune_orphaned_agent_sidecar")
-                    continue
-                _kept_after_orphan_prune.append(s)
+                except Exception:
+                    logger.debug("Failed to prune orphaned agent sidecars", exc_info=True)
+            _kept_after_orphan_prune.extend(
+                row for row in _orphan_probe_rows
+                if str(row.get("session_id") or "").strip() not in missing_orphan_ids
+            )
         # #4985 second pass — probe state.db.messages for native-WebUI rows
         # that *survived* the upstream all_sessions() #1171 keep-filter (so
         # the row is TITLED or has a POSITIVE message_count, meaning it IS
@@ -9545,6 +9541,7 @@ from api.models import (
     _is_empty_partial_activity_message,
     _hide_from_default_sidebar,
     prune_session_from_index,
+    prune_sessions_from_index,
     agent_session_rows_existing,
     agent_session_zero_message_sids,
     _load_webui_zero_message_orphan_tombstone,

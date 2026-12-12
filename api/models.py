@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import stat
 import threading
 import time
 import uuid
@@ -452,7 +453,13 @@ def _write_session_index(updates=None, *, session_dir: Path | None = None, sessi
 def prune_session_from_index(session_id: str) -> None:
     """Remove one session row from the persisted sidebar index if present."""
     sid = str(session_id or "")
-    if not sid or not SESSION_INDEX_FILE.exists():
+    if sid:
+        prune_sessions_from_index({sid})
+
+
+def prune_sessions_from_index(session_ids: set[str]) -> None:
+    """Remove a batch in one atomic index replacement, preserving sidecars."""
+    if not session_ids or not SESSION_INDEX_FILE.exists():
         return
     _tmp = SESSION_INDEX_FILE.with_suffix(f'.tmp.{os.getpid()}.{threading.current_thread().ident}')
 
@@ -463,7 +470,7 @@ def prune_session_from_index(session_id: str) -> None:
                 existing = json.loads(SESSION_INDEX_FILE.read_text(encoding='utf-8'))
                 if not isinstance(existing, list):
                     raise ValueError("session index must be a list")
-                pruned = [e for e in existing if e.get('session_id') != sid]
+                pruned = [e for e in existing if e.get('session_id') not in session_ids]
                 if len(pruned) == len(existing):
                     return
                 _payload = json.dumps(pruned, ensure_ascii=False, indent=2)
@@ -5221,7 +5228,7 @@ def _default_claude_code_projects_dir() -> Path | None:
 
 
 def _claude_code_session_id(path: Path) -> str:
-    digest = hashlib.sha256(str(path.expanduser().resolve()).encode('utf-8')).hexdigest()[:24]
+    digest = hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:24]
     return f'{CLAUDE_CODE_SOURCE}_{digest}'
 
 
@@ -5399,24 +5406,32 @@ def _iter_claude_code_jsonl_files(projects_dir: Path | str | None = None, *, max
         if not root.exists() or not root.is_dir():
             return
         yielded = 0
-        for project_dir in sorted(root.iterdir(), key=lambda p: p.name):
+        # Entries below the canonical root are enumerated without following
+        # symlinks. The yielded absolute path is also the stable cache/ID key.
+        with os.scandir(root) as listing:
+            projects = sorted(listing, key=lambda entry: entry.name)
+        for project in projects:
             if yielded >= max_files:
                 return
             try:
-                if project_dir.is_symlink() or not project_dir.is_dir():
+                if not project.is_dir(follow_symlinks=False):
                     continue
-                for path in sorted(project_dir.iterdir(), key=lambda p: p.name):
+                with os.scandir(project.path) as listing:
+                    files = sorted(
+                        (entry for entry in listing if Path(entry.name).suffix.lower() == '.jsonl'),
+                        key=lambda entry: entry.name,
+                    )
+                for entry in files:
                     if yielded >= max_files:
                         return
-                    if path.is_symlink() or not path.is_file() or path.suffix.lower() != '.jsonl':
-                        continue
                     try:
-                        if path.stat().st_size > max_file_bytes:
+                        info = entry.stat(follow_symlinks=False)
+                        if not stat.S_ISREG(info.st_mode) or info.st_size > max_file_bytes:
                             continue
                     except OSError:
                         continue
                     yielded += 1
-                    yield path
+                    yield Path(entry.path)
             except OSError:
                 continue
     except OSError:
@@ -5469,7 +5484,7 @@ def _get_claude_code_sessions(projects_dir, *, max_files, max_file_bytes) -> lis
             max_messages=CLAUDE_CODE_MAX_MESSAGES_PER_FILE,
         )
         if cache_entry is not None:
-            fresh[str(path.resolve())] = cache_entry
+            fresh[str(path)] = cache_entry
         if not metadata or not metadata["message_count"]:
             continue
         first_ts, last_ts = metadata["first_ts"], metadata["last_ts"]
