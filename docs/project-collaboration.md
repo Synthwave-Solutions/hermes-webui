@@ -34,10 +34,28 @@ Choosing a shared project in an existing conversation's project picker offers
 **Create a separate project conversation**. The confirmation explains its audience
 and that the existing transcript, attachments and access remain unchanged. No
 messages, attachment links, credentials or hidden context are copied. Bulk moves
-to a shared project open that project with the same explanation. This is an
-actionable alternative; a private organisational association with a shared project
-is still not implemented. Shared conversations still cannot be moved out of their
-project. These server guards have not been relaxed.
+to a shared project open that project with the same explanation. Shared conversations stay in their project.
+
+### Link privately
+
+From the conversation menu choose a project and **Link privately**. Only the owner
+can link an idle private chat to a team project they can access. The picker also
+offers **Unlink private chat**. A chat has one private link at a time. Its original
+folder, transcript, file access and participants stay intact. The project page lists
+your linked chats from the current sidebar separately from shared conversations.
+
+Open **Memory** in a linked chat to edit your project notes. Future turns use your
+project memory files and a separate automatic memory bank per bot. Project banks
+are excluded from company consolidation. Linking does not import earlier memories.
+Unlinking restores the previous memory scope. The project data remains available
+if you link another chat and still have access. Removing membership stops project
+lookup. This does not erase text already present in an existing transcript.
+
+In **Connectors**, use the checkbox for the named project to allow or exclude a
+connector across your linked private chats. The chat switch can restrict it further.
+Both settings apply on the next turn. Account ownership and tool permissions remain
+unchanged. Existing connected providers start with their current availability.
+No credentials are copied or provisioned.
 
 Local validation uses `tests/test_project_conversation_creation.py` for real
 request dispatch and `tests/project_conversation_logic.cjs` for navigation,

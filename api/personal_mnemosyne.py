@@ -24,7 +24,20 @@ class Conflict(ValueError):
     pass
 
 
-def _bank(session=None):
+def _project_scope(identity, session):
+    from api.private_projects import linked
+    project = linked(identity, session)
+    if project:
+        return hashlib.sha256(("private-project:" + project["project_id"]).encode()).hexdigest()
+    return None
+
+
+def _bank(session=None, identity=None):
+    if hasattr(session, '_turn_bank'):
+        return session._turn_bank
+    scope = _project_scope(identity, session) if identity else None
+    if scope:
+        return 'project-' + memory_banks.key(getattr(session, 'profile', None), scope)
     if session is not None and pc.shared_conversation(session):
         sid = str(getattr(session, 'session_id', '') or '')
         if not sid:
@@ -38,7 +51,9 @@ def _bank(session=None):
 def _path(identity, bank):
     if not memory_banks.valid_key(bank):
         raise ValueError('Invalid memory bank')
-    return pc._safe(pc.home(identity) / 'mnemosyne' / (bank + '.db'))
+    # Outside the global consolidation worker's user/mnemosyne/*.db scan.
+    directory = 'project-mnemosyne' if bank.startswith('project-') else 'mnemosyne'
+    return pc._safe(pc.home(identity) / directory / (bank + '.db'))
 
 
 @contextmanager
@@ -92,7 +107,7 @@ def _content(value):
 
 def remember(identity, session, content):
     content = _content(content)
-    bank = _bank(session)
+    bank = _bank(session, identity)
     with _locked(identity, bank) as path, _beam(path) as mem:
         return mem.remember(content, source='webui', veracity='stated',
                             memory_id=uuid.uuid4().hex,
@@ -107,17 +122,22 @@ def _read(path):
     return conn
 
 
-def listing(identity, *, query='', offset=0, limit=50):
+def listing(identity, *, session=None, query='', offset=0, limit=50):
     query = str(query or '')[:200]
     offset = max(0, min(int(offset), 100000))
     root = _path(identity, 'private').parent
     items = []
     total = 0
     consolidation = []
+    project_scope = _project_scope(identity, session)
+    if project_scope:
+        root = pc._safe(pc.home(identity) / 'project-mnemosyne')
     if root.exists():
         # Files are generated exclusively from actor/conversation identity.
         for path in memory_banks.active_paths(root):
             bank = path.stem
+            if project_scope and memory_banks.describe(bank)['conversation'] != project_scope:
+                continue
             path = _path(identity, bank)
             conn = _read(path)
             try:
@@ -138,7 +158,7 @@ def listing(identity, *, query='', offset=0, limit=50):
                     item = dict(row)
                     item['metadata'] = json.loads(item.pop('metadata_json') or '{}')
                     scope = memory_banks.describe(bank)
-                    item.update(bank=bank, bot=scope['bot'], scope='private' if scope['conversation'] == 'private' else 'shared chat',
+                    item.update(bank=bank, bot=scope['bot'], scope='private project' if project_scope else 'private' if scope['conversation'] == 'private' else 'shared chat',
                                 revision=_revision(item['content']))
                     items.append(item)
             finally:
@@ -148,8 +168,11 @@ def listing(identity, *, query='', offset=0, limit=50):
             'consolidation': consolidation}
 
 
-def mutate(identity, body):
+def mutate(identity, body, session=None):
     bank, mid = body.get('bank'), body.get('id')
+    if isinstance(bank, str) and bank.startswith('project-'):
+        if not memory_banks.valid_key(bank) or memory_banks.describe(bank)['conversation'] != _project_scope(identity, session):
+            raise PermissionError('This project memory is unavailable')
     if not isinstance(mid, str) or not re.fullmatch('(?:[0-9a-f]{16}|[0-9a-f]{32})', mid):
         raise ValueError('Invalid memory identifier')
     if body.get('operation') not in ('edit', 'delete'):
@@ -202,7 +225,7 @@ def mutate(identity, body):
 
 
 def recall(identity, session, query):
-    path = _path(identity, _bank(session))
+    path = _path(identity, _bank(session, identity))
     if not path.exists():
         return ''
     # Quoted tokens prevent FTS operators supplied by a chat from changing the
@@ -253,6 +276,8 @@ def attach(agent, identity, session, user_content=None, *, bot=None):
         ('session_id', 'project_id', 'owner_email', 'project_shared')},
         participants=tuple(getattr(session, 'participants', None) or ()),
         profile=memory_banks.bot_name(bot or getattr(session, 'profile', None)))
+
+    session._turn_bank = _bank(session, identity)
 
     class PersonalProvider(MemoryProvider):
         name = 'mnemosyne-personal'

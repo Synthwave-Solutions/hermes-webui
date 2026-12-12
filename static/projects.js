@@ -219,6 +219,12 @@ function _projRenderDetail() {
   }
 
   let html = (p.collaboration || p.can_manage) ? '<div id="projTeamControls"></div>' : '';
+  if(p.collaboration && typeof _allSessions!=='undefined'){
+    const mine=_allSessions.filter(s=>s.private_project_id===p.project_id);
+    if(mine.length) html+=_projFold('project_private_chats',t('project_private_chats'),mine.map(s=>
+      '<button type="button" class="proj-item private-link-action" data-project-session="'+_projEsc(s.session_id)+'"><span class="proj-item-name">'
+      +_projEsc(s.title||t('project_private_chat'))+'</span></button>').join(''),{open:true,count:String(mine.length)});
+  }
   html += _projSectionCard(
     'projects_section_conversations', 'Conversations', _projDetail.conversations,
     s => '<div class="proj-item" data-project-session="'+_projEsc(s.session_id)+'"><span class="proj-item-name">'

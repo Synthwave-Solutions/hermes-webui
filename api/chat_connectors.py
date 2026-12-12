@@ -12,6 +12,12 @@ _CREATE = "CREATE TABLE IF NOT EXISTS disabled (session TEXT, connector TEXT, PR
 
 
 def disabled(identity, sid):
+    from api.private_projects import for_sid
+    project = for_sid(identity, sid)
+    return _hidden(identity, sid) | (_hidden(identity, "project:" + project["project_id"]) if project else set())
+
+
+def _hidden(identity, sid):
     if not sid:
         return set()
     db = personal_context._safe(personal_context.home(identity) / "chat-connectors.sqlite3")
@@ -29,8 +35,8 @@ def inherit_disabled(identity, parent, child):
         return
     with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
         conn.execute(_CREATE)
-        conn.execute("INSERT OR IGNORE INTO disabled (session, connector) "
-                     "SELECT ?, connector FROM disabled WHERE session=?", (child, parent))
+        conn.executemany("INSERT OR IGNORE INTO disabled VALUES (?, ?)",
+                         [(child, key) for key in disabled(identity, parent)])
 
 
 def set_enabled(identity, sid, source, key, enabled):
@@ -112,20 +118,32 @@ def handle(handler, data, *, write=False):
     try:
         personal_context.actor_email(identity)
         session = personal_context.session_for(identity, sid)
+        from api.private_projects import linked
+        project = linked(identity, session)
+        scope = "project:" + project["project_id"] if project else None
         native = source in chat_connection_inventory.SOURCES
         rows = chat_connection_inventory.rows_for(handler, identity, session, source) if native else None
         if write:
             key = data.get("key")
             if native and not any(row["key"] == key for row in rows):
                 raise ValueError("Unknown profile connector")
+            if "project_id" in data:
+                if not project or data["project_id"] != project["project_id"]:
+                    raise PermissionError
+                sid = scope
             set_enabled(identity, sid, source, key, data.get("enabled"))
             return j(handler, {"ok": True})
         can_use = None if native else available_in_chat(handler, session, source)
         if not native:
             rows = source_rows(identity, source)
-        hidden = disabled(identity, sid)
+        hidden = _hidden(identity, sid)
+        excluded = _hidden(identity, scope)
         for row in rows:
-            row["selected"] = source + ":" + row["key"] not in hidden
+            identifier = source + ":" + row["key"]
+            row["selected"] = identifier not in hidden | excluded
+            if project:
+                row.update(project_id=project["project_id"], project_name=project["name"],
+                           project_enabled=identifier not in excluded, chat_enabled=identifier not in hidden)
         return j(handler, {"connectors": rows, "chat_available": can_use})
     except (KeyError, FileNotFoundError):
         return j(handler, {"error": "Conversation not found"}, status=404)

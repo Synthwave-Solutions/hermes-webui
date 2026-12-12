@@ -137,7 +137,7 @@ def public_project(project, actor, access):
     actor_email = str(actor.get('email') if isinstance(actor, dict) else actor).lower()
     public = dict(project)
     if not access.has_permission('files:read'): public.pop('workspace', None)
-    return {**public, 'can_manage': actor_email == project.get('owner_email') or administrative(actor),
+    return {**public, 'private_links': True, 'can_manage': actor_email == project.get('owner_email') or administrative(actor),
             'unavailable_bots': [b for b in project.get('bot_participants', []) if not bot_allowed(actor, b)]}
 
 
@@ -212,6 +212,10 @@ def handle(handler, path, body=None, query=None):
             return {'ok': True, 'project': public_project(project, actor_identity, access)}
         if not project or not project.get('collaboration') or not member(project, actor_identity):
             raise FileNotFoundError('Project not found')
+        if path == '/api/projects/private-link':
+            from api.private_projects import change
+            _require(access, 'sessions:write')
+            return change(actor_identity, pid, body)
         if path == '/api/projects/files':
             _require(access, 'files:write' if body else 'files:read')
             fd = _directory_fd(project)
