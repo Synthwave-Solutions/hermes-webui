@@ -576,6 +576,7 @@
         <div class="st-picks">${doc.scan_scope ? `<span class="ucp-scope">${H(SPPortfolio.t(doc.scan_scope))}${doc[doc.scan_scope] ? ' · '+H(St.audiences?.[doc.scan_scope]?.[doc[doc.scan_scope]] || doc[doc.scan_scope]) : ''}</span>` : `<label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team ${doc.editable === false ? 'disabled' : ''}><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label>`}
         ${consultantPick(doc)}</div></div>
       ${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${St.busy ? `<p class="st-generation" role="status">${H(w('generating_'+St.busy))}</p>` : ''}${canvas}</section></div>`;
+    window.SPVisualBoards?.useCase(body.querySelector('.st-canvas'),doc);
     const notes = body.querySelector('.st-notes');
     const caption = body.querySelector('[data-st-caption]');
     if (caption) caption.textContent = St.live?.caption || '';

@@ -1,0 +1,17 @@
+.sp-vis{display:block;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin:12px 0;color:var(--text);font-size:14px}
+.sp-vis>summary{cursor:pointer;padding:12px 16px;font-weight:600;color:var(--accent)}
+.sp-vis>summary:hover{background:var(--hover-bg)}
+.sp-vis-bar,.sp-vis-draft{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;overflow-wrap:anywhere;white-space:normal}
+.sp-vis-bar strong{min-width:0}
+details.sp-vis:not(:fullscreen) .sp-vis-bar strong{display:none}
+details.sp-vis:not(:fullscreen) .sp-vis-bar{justify-content:flex-end;padding-block:0 6px}
+.sp-vis-frame{width:100%;display:block;border:0;height:200px}
+.sp-vis:fullscreen{overflow:auto;max-width:none;padding:16px;margin:0}
+.sp-vis:fullscreen .sp-vis-frame{height:calc(100dvh - 100px)!important}
+.sp-vis:fullscreen summary,.sp-vis:fullscreen .sp-vis-bar button{display:none}
+.sp-vis-draft{border-top:1px solid var(--border);flex-wrap:wrap}
+.sp-vis .sp-vis-bar .sm-btn{flex:0 0 auto;width:auto;min-width:0;margin:0}
+.sp-vis .sp-vis-bar .sm-btn{padding-inline:10px}
+details.sp-vis{position:relative}
+details.sp-vis>summary{padding-right:122px;min-height:44px}
+details.sp-vis:not(:fullscreen) .sp-vis-bar{position:absolute;top:3px;right:5px;padding:0}

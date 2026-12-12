@@ -185,6 +185,7 @@
         ${groups.map(g => `<section class="rm-group" data-rm-group-key="${H(g.key)}">${R.group === 'none' ? '' : `<div class="rm-row rm-group-head"><div class="rm-left">${g.person ? face(g.person) : ''}<strong>${H(g.name)}</strong>${g.sub ? `<span class="rm-who">${H(g.sub)}</span>` : ''}<span class="om-side-count">${g.items.length}</span></div><div class="rm-track"></div></div>`}
           ${g.items.map(it => rowHtml(it, ax)).join('')}</section>`).join('')}</div></div>${legend()}`
         : `<div class="om-empty"><p>${H(w('empty_lens'))}</p></div>`}</div>`;
+    window.SPVisualBoards?.list(host.querySelector('.rm-scroll'),list,true,it=>w('s_'+it.status));
   }
 
   // ── Saving ─────────────────────────────────────────────────────────────────

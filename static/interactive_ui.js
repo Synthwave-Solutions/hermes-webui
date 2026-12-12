@@ -1780,6 +1780,7 @@ const _iui=(function(){
       }
       const source=block.textContent||'';
       const kindAttr=block.getAttribute('data-iui-kind')||'';
+      if(window.SPVisualBoards?.renderChat(block,kindAttr))return;
       const kit=kitKindOf(kindAttr);
       if(!kit&&!FENCE_LANGS.has(kindAttr)){
         // A data block whose helpers did not load stays readable text.
@@ -1905,6 +1906,7 @@ function interactiveUiFenceAccepts(lang,code){
   const c=String(code||'');
   if(!c.trim()) return false;
   // A SynthPulse artifact card (static/artifacts.js): JSON with the artifact id.
+  if(typeof window!=='undefined'&&window.SPVisualBoards?.accepts(l,c))return true;
   if(l==='artifact') return typeof synthpulseArtifactAccepts==='function'&&synthpulseArtifactAccepts(c);
   if(_iui.FENCE_LANGS.has(l)||_iui.CHIP_LANGS.has(l)) return true;
   // A questions form is JSON only (an object, or a list of questions).

@@ -123,6 +123,7 @@
       <div class="bl-filters"><select class="om-select" data-bl-filter-team><option value="">${H(w('all_teams'))}</option>${L.teams.map(t => `<option value="${H(t.key)}" ${L.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select>
         <select class="om-select" data-bl-filter-status><option value="">${H(w('all_status'))}</option>${STATUSES.map(s => `<option value="${s}" ${L.status === s ? 'selected' : ''}>${H(w('s_' + s))}</option>`).join('')}</select></div>
       ${items.length ? `<ol class="bl-list" data-tour="studio-backlog">${items.map((it, i) => itemRow(it, i, items.length)).join('')}</ol>` : `<div class="om-empty"><p>${H(w('empty_backlog'))}</p></div>`}`;
+    window.SPVisualBoards?.list(L.body.querySelector('.bl-list'),items,false,it=>w('s_'+it.status));
     const busy = L.items.some(i => i.autopilot && !i.autopilot.done);
     if (busy) L.poll = setTimeout(async () => { if (L.tab === 'backlog' && document.body.contains(L.body)) { await loadBacklog(); paintBacklog(); } }, 3000);
   }

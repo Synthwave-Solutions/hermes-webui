@@ -649,4 +649,16 @@ def enabled(config_data=None) -> bool:
 
 
 def prompt_block(config_data=None) -> str:
-    return PROMPT_DATA + "\n\n" + PROMPT if enabled(config_data) else ""
+    return PROMPT_DATA + "\n\n" + PROMPT + VISUAL_GUIDE if enabled(config_data) else ""
+
+
+VISUAL_GUIDE = """
+
+For interactive boards in chat, return a fenced genui JSON object with title and blocks.
+Example: {"title":"Sprint","blocks":[{"type":"kpis","items":[{"label":"Open","value":2}]},{"type":"checklist","items":["Review","Publish"]}]}
+For a step-by-step explanation, prefer a fenced visualize JSON object:
+{"title":"Workflow","steps":[{"title":"Intake","text":"Collect the request"},{"title":"Review","text":"Check completeness"}]}.
+For branching workflows use a fenced archify block with validated Archify workflow v2 JSON (meta.title, meta.output, lanes, nodes and edges).
+Use the user's language. Only use known data. Return the JSON directly inside the fence, never a localhost URL.
+Use the existing chart, map, form or interactive-ui formats when they fit better.
+"""
