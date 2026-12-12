@@ -5574,7 +5574,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     return tc;
   }
 
-  let _lastRenderMs=0;
+  let _lastRenderMs=0, _renderCostMs=0;
   let _probeCompressionOnNextToken=true;
   // Parse-result cache: _scheduleRender can accept a pre-computed _parseStreamState()
   // from the token event handler, avoiding a duplicate O(n) scan inside _doRender
@@ -5592,16 +5592,14 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     if(_renderPending) return;
     if(_streamFinalized) return; // Bug A: don't schedule new rAF after stream finalized
     _renderPending=true;
-    // Cap render rate to ~15fps. The browser's rAF fires at 60fps, but each DOM
-    // update takes 50-150ms on large sessions. During GC pauses, rAF callbacks
-    // accumulate and then execute all at once, blocking the main thread for
-    // multi-second stretches and crashing the renderer (Chrome error code 4/5).
-    // Throttling to 66ms intervals prevents this pileup without noticeable
-    // visual degradation — streaming text updates still feel immediate.
-    // performance.now() is monotonic so tab suspend/resume and NTP adjustments
-    // cannot produce negative or enormous deltas.
-    const sinceLastMs=performance.now()-_lastRenderMs;
+    // One cancellable frame, even when tokens arrive faster than paint.
+    // Back off for expensive markdown instead of queuing timers behind it.
+    const interval=_renderCostMs>16?66:_renderCostMs>8?32:0;
     const _doRender=()=>{
+      if(!_streamFinalized && interval && performance.now()-_lastRenderMs<interval){
+        _pendingRafHandle=requestAnimationFrame(_doRender);
+        return;
+      }
       _pendingRafHandle=null;
       _renderPending=false;
       // Guard: a pending setTimeout+rAF can outlive stream finalization.
@@ -5621,13 +5619,14 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const displayText = segmentStart===0
         ? parsed.displayText                          // first segment: uses think-tag stripping
         : _stripXmlToolCalls(assistantText.slice(segmentStart));
+      let advanceFade=false;
       let anchorProcessText=displayText;
       if(assistantBody){
         if(_shouldUseLiveProseFade()){
           const caughtUp=_renderStreamingFadeMarkdown(displayText);
           anchorProcessText=_streamFadeDomText||'';
           if(!caughtUp&&!_streamFinalized){
-            setTimeout(()=>_scheduleRender(), 33);
+            advanceFade=true;
           }
         } else {
           assistantBody.classList.remove('stream-fade-active');
@@ -5655,13 +5654,10 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       if(anchorProcessText) _upsertAnchorProcessProse(anchorProcessText);
       scrollIfPinned();
       _throttledSnapshotLiveTurn();
+      _renderCostMs=Math.max(performance.now()-_lastRenderMs,_renderCostMs*.75);
+      if(advanceFade) _scheduleRender();
     };
-    const frameIntervalMs=_shouldUseLiveProseFade()?33:66;
-    if(sinceLastMs>=frameIntervalMs){
-      _pendingRafHandle=requestAnimationFrame(_doRender);
-    } else {
-      _pendingRafHandle=setTimeout(()=>requestAnimationFrame(_doRender), frameIntervalMs-sinceLastMs);
-    }
+    _pendingRafHandle=requestAnimationFrame(_doRender);
   }
 
   function _completeAutomaticCompressionOnLiveProgress(sessionId){
@@ -7309,11 +7305,13 @@ function _updateYoloPill() {
   const pill = $('yoloPill');
   if (!pill) return;
   pill.style.display = _yoloEnabled ? '' : 'none';
+  // The pill already participates in normal locale changes. A chat
+  // switch should not translate every panel or reflow the voice workspace.
   if (_yoloEnabled) {
-    pill.title = t('yolo_pill_title_active');
-    pill.setAttribute('data-i18n-title', 'yolo_pill_title_active');
+    const label=t('yolo_pill_title_active');
+    if(pill.hasAttribute('data-tooltip')) pill.setAttribute('data-tooltip',label);
+    else pill.title=label;
   }
-  if (typeof applyLocaleToDOM === 'function') applyLocaleToDOM();
 }
 
 async function toggleYoloFromApproval() {

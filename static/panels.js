@@ -411,6 +411,8 @@ async function switchPanel(name, opts = {}) {
   if (prevPanel === 'kanban' && nextPanel !== 'kanban') {
     if (typeof _kanbanStopPolling === 'function') _kanbanStopPolling();
   }
+  const navigation = {};
+  switchPanel.navigation = navigation;
   _currentPanel = nextPanel;
   if (pendingEntry) window.SynthPulseWorkspace?.finishEntry();
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.sync();
@@ -420,8 +422,8 @@ async function switchPanel(name, opts = {}) {
   // Refresh aria-expanded on the newly-active rail button to mirror sidebar state.
   if (typeof _syncSidebarAria === 'function') _syncSidebarAria();
   // Update panel views
-  document.querySelectorAll('.panel-view').forEach(p => p.classList.remove('active'));
   const panelEl = $('panel' + navPanel.charAt(0).toUpperCase() + navPanel.slice(1));
+  document.querySelectorAll('.panel-view.active').forEach(p => { if (p !== panelEl) p.classList.remove('active'); });
   if (panelEl) panelEl.classList.add('active');
   // Update main content view. Each entry in MAIN_VIEW_PANELS gets a matching
   // showing-<name> class on <main>; no class means chat (the default).
@@ -431,37 +433,6 @@ async function switchPanel(name, opts = {}) {
       mainEl.classList.toggle('showing-' + p, nextPanel === p);
     });
   }
-  if (nextPanel === 'conversations') window.ConversationWorkbench.enter();
-  if (nextPanel === 'msp' && window.SynthPulseMSP) await window.SynthPulseMSP.load();
-  if (nextPanel === 'studio' && window.SPStudio) await window.SPStudio.load();
-  if (nextPanel === 'organisation' && window.SPOrg) await window.SPOrg.load();
-  if (nextPanel === 'management' && window.SPManagement) await window.SPManagement.load();
-  if (navPanel === 'studio' && window.SPStudio && window.SPStudio.renderSide) window.SPStudio.renderSide();
-  if (nextPanel === 'apps' && window.SynthPulseApps) await window.SynthPulseApps.load();
-  if (nextPanel === 'modules' && window.SynthPulseModules) await window.SynthPulseModules.load();
-  // Lazy-load panel data
-  if (prevPanel === 'tasks' && nextPanel !== 'tasks') window.CronAgenda?.leave();
-  if (nextPanel === 'tasks') { window.CronAgenda?.mode(_cronMode); await loadCrons(); }
-  if (nextPanel === 'kanban') await loadKanban();
-  if (nextPanel === 'skills') await loadSkills();
-  if (nextPanel === 'memory') await loadMemory();
-  if (nextPanel === 'workspaces') await loadWorkspacesPanel();
-  if (nextPanel === 'profiles') await loadProfilesPanel();
-  if (nextPanel === 'todos') loadTodos();
-  if (nextPanel === 'insights') await loadInsights();
-  if (nextPanel === 'logs') await loadLogs();
-  // Governance is admin-only: loadGovernance() returns false for non-admin
-  // callers (server enforces regardless), so fall back to the chat panel.
-  if (nextPanel === 'governance' && !(await loadGovernance())) return switchPanel('chat');
-  if (nextPanel === 'integrations') await loadIntegrations();
-  if (nextPanel === 'approvals') { loadWaitingForYou(); await loadMyAccessRequests(false,{pendingOnly:true}); }
-  if (nextPanel === 'projects') await loadProjectsHub();
-  _syncLogsAutoRefresh();
-  if (typeof _syncSystemHealthMonitorVisibility === 'function') _syncSystemHealthMonitorVisibility();
-  if (nextPanel === 'settings') {
-    switchSettingsSection(_currentSettingsSection);
-    loadSettingsPanel();
-  }
   if (opts.fromRailClick && typeof _isDesktopWidth === 'function' && !_isDesktopWidth()) {
     const sidebar = document.querySelector('.sidebar');
     if (['chat', 'conversations', 'studio', 'skills', 'profiles', 'tasks', 'projects', 'insights', 'governance', 'integrations', 'approvals', 'modules', 'apps', 'msp'].includes(nextPanel)) {
@@ -470,6 +441,45 @@ async function switchPanel(name, opts = {}) {
       sidebar.classList.remove('mobile-session-page');
       sidebar.classList.add('mobile-panel-drawer', 'mobile-open');
     }
+  }
+  // Dismiss navigation immediately, even when panel data is slow.
+  // A later click owns both the progress indicator and the final title.
+  if (mainEl) mainEl.toggleAttribute('data-panel-pending', nextPanel !== 'chat');
+  try {
+    if (nextPanel === 'conversations') window.ConversationWorkbench.enter();
+    if (nextPanel === 'msp' && window.SynthPulseMSP) await window.SynthPulseMSP.load();
+    if (nextPanel === 'studio' && window.SPStudio) await window.SPStudio.load();
+    if (nextPanel === 'organisation' && window.SPOrg) await window.SPOrg.load();
+    if (nextPanel === 'management' && window.SPManagement) await window.SPManagement.load();
+    if (navPanel === 'studio' && window.SPStudio && window.SPStudio.renderSide) window.SPStudio.renderSide();
+    if (nextPanel === 'apps' && window.SynthPulseApps) await window.SynthPulseApps.load();
+    if (nextPanel === 'modules' && window.SynthPulseModules) await window.SynthPulseModules.load();
+    // Lazy-load panel data
+    if (prevPanel === 'tasks' && nextPanel !== 'tasks') window.CronAgenda?.leave();
+    if (nextPanel === 'tasks') { window.CronAgenda?.mode(_cronMode); await loadCrons(); }
+    if (nextPanel === 'kanban') await loadKanban();
+    if (nextPanel === 'skills') await loadSkills();
+    if (nextPanel === 'memory') await loadMemory();
+    if (nextPanel === 'workspaces') await loadWorkspacesPanel();
+    if (nextPanel === 'profiles') await loadProfilesPanel();
+    if (nextPanel === 'todos') loadTodos();
+    if (nextPanel === 'insights') await loadInsights();
+    if (nextPanel === 'logs') await loadLogs();
+    // Governance is admin-only: loadGovernance() returns false for non-admin
+    // callers (server enforces regardless), so fall back to the chat panel.
+    if (nextPanel === 'governance' && !(await loadGovernance()) && switchPanel.navigation === navigation) return switchPanel('chat');
+    if (nextPanel === 'integrations') await loadIntegrations();
+    if (nextPanel === 'approvals') { loadWaitingForYou(); await loadMyAccessRequests(false,{pendingOnly:true}); }
+    if (nextPanel === 'projects') await loadProjectsHub();
+  } finally {
+    if (switchPanel.navigation === navigation && mainEl) mainEl.removeAttribute('data-panel-pending');
+  }
+  if (switchPanel.navigation !== navigation) return false;
+  _syncLogsAutoRefresh();
+  if (typeof _syncSystemHealthMonitorVisibility === 'function') _syncSystemHealthMonitorVisibility();
+  if (nextPanel === 'settings') {
+    switchSettingsSection(_currentSettingsSection);
+    loadSettingsPanel();
   }
   _resyncChatSidebarAfterPanelSwitch();
   if (nextPanel === 'chat' && typeof syncTopbar === 'function') syncTopbar();

@@ -942,7 +942,16 @@ function _acknowledgeSessionVisit(sid, messageCount = 0, lastMessageAt = 0) {
   if (!sid) return;
   _setSessionViewedCount(sid, messageCount);
   _syncSessionListSnapshotOnVisit(sid, messageCount, lastMessageAt);
-  if (typeof renderSessionListFromCache === 'function') renderSessionListFromCache();
+  // The viewed counts must change immediately. Paint the latest sidebar
+  // once after the transcript instead of rebuilding it for both responses.
+  if (typeof renderSessionListFromCache !== 'function') return;
+  if (typeof requestAnimationFrame !== 'function') return renderSessionListFromCache();
+  if (_acknowledgeSessionVisit.pending) return;
+  _acknowledgeSessionVisit.pending = true;
+  requestAnimationFrame(()=>setTimeout(()=>{
+    _acknowledgeSessionVisit.pending = false;
+    renderSessionListFromCache();
+  },0));
 }
 
 // Does the session currently carry any unread state that a visit should clear?
@@ -1894,6 +1903,13 @@ async function _switchProfileForSessionLoad(profile){
   }
 }
 
+function _revealConversation(){
+  const pane = $('msgInner');
+  if (!pane?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  pane._conversationReveal?.cancel();
+  pane._conversationReveal=pane.animate([{opacity:.68},{opacity:1}], {id:'conversation-in',duration:145,easing:'cubic-bezier(.2,.7,.3,1)'});
+}
+
 async function loadSession(sid){
   const opts = arguments[1] || {};
   const draftInputGeneration=Number.isFinite(opts.draftInputGeneration)
@@ -1955,13 +1971,6 @@ async function loadSession(sid){
   _loadingSessionId = sid;
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.invalidate();
   if(currentSid!==sid&&typeof _uploadPendingFilesSyncProgressForSession==='function')_uploadPendingFilesSyncProgressForSession(sid);
-  // Reset scroll state for fresh session navigation — the reader expects to
-  // land at the bottom of the new transcript, not wherever a stale unpin flag
-  // from a prior session or a stray touch event during loading would place them.
-  if (currentSid !== sid && typeof _messageUserUnpinned !== 'undefined') {
-    _messageUserUnpinned = false;
-    _scrollPinned = true;
-  }
   stopApprovalPolling();hideApprovalCard(forceReload);
   if(typeof stopSessionStream==='function') stopSessionStream();
   _yoloEnabled=false;_updateYoloPill();
@@ -1975,7 +1984,8 @@ async function loadSession(sid){
   if (currentSid && currentSid !== sid) {
     if(typeof window._clearPendingSelections==='function') window._clearPendingSelections();
     if(typeof _clearQueueCardDisplay==='function') _clearQueueCardDisplay(currentSid);
-    await _saveComposerDraftNow(currentSid, ($('msg') || {}).value || '', S.pendingFiles ? [...S.pendingFiles] : []);
+    const draftSave = _saveComposerDraftNow(currentSid, ($('msg') || {}).value || '', S.pendingFiles ? [...S.pendingFiles] : []);
+    if (draftSave) await draftSave;
     // The awaited draft save above yields the event loop. If another
     // loadSession() started for a different session while we were waiting
     // (rapid switch B→C), _loadingSessionId now points at that newer load —
@@ -2004,6 +2014,13 @@ async function loadSession(sid){
       }
       snapshotLiveTurnHtmlForSession(currentSid);
     }
+  }
+  // Reset scroll state for fresh session navigation — the reader expects to
+  // land at the bottom of the new transcript, not wherever a stale unpin flag
+  // from a prior session or a stray touch event during loading would place them.
+  if (currentSid !== sid && typeof _messageUserUnpinned !== 'undefined') {
+    _messageUserUnpinned = false;
+    _scrollPinned = true;
   }
   const _keepStaleUntilLoaded = !!opts.keepStaleUntilLoaded && sameSessionForceReload;
   if (currentSid !== sid || forceReload) {
@@ -2053,8 +2070,7 @@ async function loadSession(sid){
       closeOtherLiveStreams(sid);
     }
     _loadingOlder = false;
-    const _msgInner = $('msgInner');
-    if (_msgInner && currentSid !== sid) _msgInner.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:14px;padding:40px;text-align:center;">Loading conversation...</div>';
+
   }
   // Warm switch: repaint a recently viewed idle conversation straight from the
   // in-memory scene cache (zero blocking round-trips), then validate the scene
@@ -2078,16 +2094,27 @@ async function loadSession(sid){
       }
     }
   }
-  // Phase 1: Load metadata only (~1KB) for fast session switching. Keep model
-  // resolution out of the first-paint path; old provider-shaped model IDs are
-  // repaired by the deferred resolver after S.session is assigned.
-  // Guard against network/server failures to prevent a permanently stuck loading state.
+  // Cold navigation requests the bounded transcript together with the
+  // journal. Refreshes retain the reader's potentially larger window.
+  const fetchTail = !forceReload && currentSid !== sid && !INFLIGHT[sid];
   if (!restoredFromScene) {
+    // Never paint a placeholder on cache hits. On a miss, replace private
+    // history synchronously and animate a single transcript-sized layer.
+    if (currentSid !== sid) {
+      const inner = $('msgInner');
+      if (inner) {
+        inner.innerHTML = '<div class="conversation-loading" role="status"><span class="sr-only">Loading conversation...</span><div aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>';
+        const label = inner.querySelector?.('.conversation-loading span');
+        if (label && typeof t === 'function') label.textContent = t('conversation_loading');
+        const empty = $('emptyState');
+        if (empty) empty.style.display = 'none';
+      }
+    }
   try {
-    // include=journal_snapshot: this is the one metadata-only caller that
-    // needs runtime_journal_snapshot (mid-stream switch recovery below); the
-    // slim metadata default omits it.
-    data = await api(`/api/session?session_id=${encodeURIComponent(sid)}&messages=0&resolve_model=0&include=journal_snapshot`);
+    const sessionUrl = '/api/session?session_id='+encodeURIComponent(sid);
+    data = fetchTail
+      ? await api(sessionUrl+`&messages=1&resolve_model=0&msg_limit=${_INITIAL_MSG_LIMIT}&expand_renderable=1&include=journal_snapshot`, {timeoutMs:120000})
+      : await api(sessionUrl+'&'+new URLSearchParams({messages:'0',resolve_model:'0',include:'journal_snapshot'}));
   } catch(e) {
     const profileMismatch=_sessionProfileMismatchFromError(e);
     if(profileMismatch && profileMismatch.profile && !opts.skipProfileResolve){
@@ -2223,7 +2250,12 @@ async function loadSession(sid){
     _loadingSessionId=null;
     return loadSession(continuationSid,{...opts,skipLineageResolve:true,skipContinuationResolve:true,force:true,_preloadNotified:true});
   }
+  const hasPrefetchedTail = fetchTail && !restoredFromScene && Array.isArray(data.session.messages);
   S.session=data.session;
+  if (hasPrefetchedTail) {
+    S.session = {...data.session};
+    delete S.session.messages;
+  }
   // The outgoing draft has been saved. A new project chat must open with its
   // own attachments, including when reached through a personal section.
   if(opts.freshComposer && currentSid!==sid && S.pendingFiles?.length){
@@ -2377,7 +2409,8 @@ async function loadSession(sid){
     // this session's INFLIGHT snapshot, not leave prior-session rows in place.
     if(typeof clearLiveToolCards==='function') clearLiveToolCards();
     try {
-      await _ensureMessagesLoaded(sid, {force:_keepStaleUntilLoaded, loadGeneration:_loadGeneration});
+      if (hasPrefetchedTail) await _applyLoadedSessionMessages(data.session, sid);
+      else await _ensureMessagesLoaded(sid, {force:_keepStaleUntilLoaded, loadGeneration:_loadGeneration});
     } catch(e) {
       if (!_isCurrentLoad()) {
         _rearmActiveSessionStream();
@@ -2490,7 +2523,8 @@ async function loadSession(sid){
     // "messages already populated" early-return inside _ensureMessagesLoaded
     // does NOT skip the swap to the new transcript.
     try {
-      await _ensureMessagesLoaded(sid, {force:_keepStaleUntilLoaded, loadGeneration:_loadGeneration});
+      if (hasPrefetchedTail) await _applyLoadedSessionMessages(data.session, sid);
+      else await _ensureMessagesLoaded(sid, {force:_keepStaleUntilLoaded, loadGeneration:_loadGeneration});
     } catch (e) {
       if (!_isCurrentLoad()) {
         _rearmActiveSessionStream();
@@ -2578,7 +2612,13 @@ async function loadSession(sid){
       // Idle hydration is complete, including an empty transcript. Clear the
       // loading guard before rendering so the placeholder can be removed.
       if (_isCurrentLoad()) _loadingSessionId = null;
-      syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+      syncTopbar();
+      // Restore directly into the saved viewport. Going to the bottom
+      // first forces a second layout and can schedule a delayed tail snap.
+      const readerScene = restoredFromScene && restoredScene && !restoredScene.scrollPinned;
+      renderMessages(readerScene
+        ? {sceneTop:Number(restoredScene.scrollTop || 0)}
+        : sameSessionForceReload ? {preserveScroll:true} : undefined);
       startApprovalPolling(sid);
       if(typeof resumeManualCompressionForSession==='function') resumeManualCompressionForSession(sid);
       // Workspace refresh is guarded by session id inside loadDir(); keep it
@@ -2588,13 +2628,10 @@ async function loadSession(sid){
     }
   }
 
-  // Warm-switch scroll restore: pinned scenes land at the bottom via
-  // renderMessages; an unpinned scene returns to where the reader left off.
-  if (restoredFromScene && restoredScene && !restoredScene.scrollPinned && _isCurrentLoad()) {
-    const _sceneScroller = $('messages');
-    if (_sceneScroller) _sceneScroller.scrollTop = Number(restoredScene.scrollTop || 0);
-  }
-
+  // The idle branch has already cleared _loadingSessionId. Check the
+  // navigation generation and actual owner, not the now-finished request.
+  const ownsPane = _loadSessionGeneration === _loadGeneration && S.session?.session_id === sid;
+  if (ownsPane && currentSid !== sid && typeof _revealConversation === 'function') _revealConversation();
   // Sync context usage indicator from session data
   const _s=S.session;
   if(_s&&typeof _syncCtxIndicator==='function'){
@@ -2764,7 +2801,9 @@ async function _openSidebarSession(session, loadOpts={}){
   if(loadOpts.explicitProfile && !_profileMatchesActiveProfile(session.profile,S.activeProfile||'default')) return;
   // Tell loadSession to skip its pre-hook — we already ran it above.
   await loadSession(session.session_id, Object.assign({}, loadOpts, {_preloadNotified:true}));
-  renderSessionListFromCache();
+  // The visit already scheduled a list update. Keep the row under the
+  // pointer stable until that paint, including during rapid selections.
+  if (typeof _acknowledgeSessionVisit === 'undefined' || !_acknowledgeSessionVisit.pending) renderSessionListFromCache();
 }
 
 function _isReadOnlySession(session) {
@@ -2973,6 +3012,8 @@ function _handoffIsMessagesNearBottom(el) {
 function _syncHandoffDockSpace(open) {
   const messages = _handoffMessagesEl();
   if (!messages) return;
+  if (!open && messages.classList?.contains?.('handoff-dock-visible') === false &&
+      !messages.style?.getPropertyValue?.('--handoff-dock-height')) return;
   const wasNearBottom = _handoffIsMessagesNearBottom(messages);
   const follow = _messageDockFollowCallback(messages, wasNearBottom);
   if (!open) {
@@ -3377,6 +3418,10 @@ function _syncToolCallsForLoadedMessages(messages, sessionToolCalls){
   }
 }
 
+function _applyLoadedSessionMessages(session, sid) {
+  return _ensureMessagesLoaded(sid, {prefetched:session, loadGeneration:_loadSessionGeneration});
+}
+
 async function _ensureMessagesLoaded(sid, opts) {
   // `opts` is an explicit named parameter (vs loadSession's arguments[1]
   // pattern) because _ensureMessagesLoaded is a module-private helper: it is
@@ -3415,7 +3460,7 @@ async function _ensureMessagesLoaded(sid, opts) {
   const expandParam = boundedReloadLimit ? '&expand_renderable=1' : '';
   let data;
   try {
-    data = await api(
+    data = opts.prefetched ? {session:opts.prefetched} : await api(
       `/api/session?session_id=${encodeURIComponent(sid)}&messages=1&resolve_model=0${reloadLimitParam}${expandParam}`,
       {timeoutMs:120000}
     );
@@ -9343,8 +9388,9 @@ function renderSessionListFromCache(){
       }
       _lastTapTime=now;
       clearTimeout(_tapTimer);
-      const delay=pointerType==='mouse'?0:300;
-      if(pointerType!=='mouse') el.classList.add('loading');
+      // Preserve the touch rename gesture, but show feedback on release.
+      const delay=pointerType==='mouse'?0:220;
+      el.classList.add('loading');
       _tapTimer=setTimeout(async()=>{
         _tapTimer=null;
         _lastTapTime=0;

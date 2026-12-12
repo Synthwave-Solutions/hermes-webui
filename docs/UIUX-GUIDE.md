@@ -332,3 +332,28 @@ photo as chat, falling back to the bot's initial when its photo is unavailable.
 Read update opens the original report in a keyboard-accessible
 reader with headings, lists and source links. Discuss in chat carries the original
 delivery into its conversation as a removable context chip.
+
+## Conversation motion
+
+Capture the outgoing reading position before resetting pinning. On a cache
+hit, render the saved conversation immediately and restore its position only
+while that navigation owns the pane. On a miss, replace the previous
+transcript with a localized status skeleton while fetching the bounded tail.
+Keep forced refreshes and in-flight recovery on their existing paths.
+
+Keep the waiting indicator mounted during elapsed-time updates. Schedule at
+most one streaming paint at a time and slow it down for expensive Markdown.
+With reduced motion enabled, display a static indicator and skip entry fades.
+When profiling, check long tasks during both cached switches and token
+delivery. A median frame time alone can hide a stalled transition.
+
+Cancel pending bottom-settle callbacks when switching conversations. For
+long, plain desktop transcripts, the HTML cache can reserve measured content
+heights while the browser skips rows outside the viewport. Discard those
+reservations when the available width changes. Keep rich media, large rows
+and live turns on the normal rendering path.
+
+Panel selection updates navigation before loading data. Only the latest
+selection may finish the transition or redirect after an access check.
+Exercise rapid selections, a delayed panel response, and desktop sidebar
+collapse when testing navigation.
