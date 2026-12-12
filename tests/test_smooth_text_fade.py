@@ -157,7 +157,9 @@ def test_stream_fade_uses_incremental_renderer_without_changing_default_path():
         [
             "_renderStreamingFadeMarkdown(displayText)",
             "_smdWrite(displayText)",
-            "?33:66",
+            "_pendingRafHandle=requestAnimationFrame(_doRender)",
+            "if(advanceFade) _scheduleRender()",
+            "performance.now()-_lastRenderMs<interval",
         ],
     )
     assert_contains_all(

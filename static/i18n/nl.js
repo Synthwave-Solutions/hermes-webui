@@ -361,6 +361,7 @@ window.__registerHermesLocale('nl', {
   _lang: 'nl',
   _label: 'Nederlands',
   _speech: 'nl-NL',
+  conversation_loading: 'Gesprek laden…',
   chat_session_loading: 'Je gesprek wordt nog geladen. Je concept blijft bewaard; verstuur het als het laden klaar is.',
   integrations_connect_not_configured: 'Apps koppelen is op dit platform nog niet ingesteld. Vraag het aan je beheerder.',
   channels_hook_on_save_neutral: 'Bij opslaan wordt de webhook gepubliceerd op het openbare adres van je platform en verschijnt de URL op de kaart. Vul die URL in bij de aanbieder.',

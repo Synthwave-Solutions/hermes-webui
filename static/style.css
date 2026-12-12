@@ -9049,3 +9049,102 @@ html:not([data-nav-audience="admin"]) #composerMobileContextCost{display:none!im
 .project-picker .private-link-action{font-size:12px;min-height:36px;border-top:1px solid var(--border2)}
 .private-project-connector{display:flex;align-items:center;gap:6px;min-height:30px;font-size:12px;overflow-wrap:anywhere;color:var(--muted);cursor:pointer}
 .private-project-connector input{width:15px;height:15px;flex-shrink:0}
+
+/* Conversation navigation: stable rails, no per-line timers or layout animation. */
+.conversation-loading{width:100%;max-width:var(--msg-max,820px);margin:0 auto;padding-block:12px 24px;pointer-events:none}
+.conversation-loading div{display:grid;gap:12px}
+.conversation-loading i{display:block;width:88%;height:10px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text) 10%,transparent)}
+.conversation-loading i:first-child{width:42%;height:38px;justify-self:end;margin-bottom:20px;border-radius:var(--radius-lg,16px)}
+.conversation-loading i:nth-child(3){width:76%}
+.conversation-loading i:last-child{width:49%}
+.live-run-status :is(.lf-time,.lf-tokens){font-variant-numeric:tabular-nums}
+.live-run-status [hidden]{display:none}
+@keyframes conversation-breathe{from{opacity:.52}to{opacity:1}}
+@keyframes response-wave{0%,65%,100%{opacity:.35;transform:translateY(0)}32%{opacity:1;transform:translateY(-2px)}}
+@keyframes step-travel{from{transform:translateX(-105%)}to{transform:translateX(300%)}}
+@media (prefers-reduced-motion:no-preference){
+  .conversation-loading div{animation:conversation-breathe .92s ease-in-out infinite alternate}
+  .thinking .dot{animation:response-wave 1.28s ease-in-out infinite}
+  .thinking .dot:nth-child(2){animation-delay:-1.12s}
+  .thinking .dot:nth-child(3){animation-delay:-.96s}
+  .tool-card-running-dot,.tl-rundot,.live-footer .lf-status{animation:conversation-breathe .88s ease-in-out infinite alternate}
+  .transparent-event-progress[data-progress-running="1"]:not([data-progress-percent])::before{width:34%;animation:step-travel 1.65s ease-in-out infinite}
+  .transparent-event-progress[data-progress-percent]::before{animation:none}
+  .tool-card-detail,.tl-detail,.thinking-card-body{transition-timing-function:cubic-bezier(.22,.72,.24,1);transition-duration:180ms}
+  .panel-view.active,main.main>.main-view{transition:opacity 150ms ease-out}
+  @starting-style{.panel-view.active,main.main>.main-view{opacity:.55}}
+  @supports (transition-behavior:allow-discrete){
+    .chat-connectors-dialog,.app-dialog-overlay,.kanban-modal-overlay{
+      transition:opacity 155ms ease-out,translate 170ms cubic-bezier(.2,.8,.2,1),display 170ms allow-discrete,overlay 170ms allow-discrete;
+    }
+    .chat-connectors-dialog:not([open]),.app-dialog-overlay[aria-hidden="true"],.kanban-modal-overlay[hidden]{opacity:0;pointer-events:none}
+    .chat-connectors-dialog:not([open]){translate:0 6px}
+    @starting-style{
+      .chat-connectors-dialog[open]{translate:0 6px;opacity:0}
+      .app-dialog-overlay[aria-hidden="false"],.kanban-modal-overlay:not([hidden]){opacity:0}
+    }
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  .sidebar,.rightpanel,.panel-view,.main-view,.thinking .dot,.tl-rundot,.tool-card-running-dot,
+  .tool-card-detail,.tl-detail,.thinking-card-body,.tool-card-toggle,.thinking-card-toggle,.tl-caret,
+  .transparent-event-progress::before,.app-dialog-overlay,.kanban-modal-overlay,.app-dialog,.chat-connectors-dialog{
+    transition:none!important;animation:none!important;
+  }
+}
+
+/* Compact worklog is the default waiting surface. Retain the same dot for
+   timer ticks. Its two echoes share one compositor animation. */
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot{
+  display:inline-block;width:5px;height:5px;margin-inline:7px 8px;opacity:.85;
+  color:var(--accent);background:currentColor;box-shadow:-7px 0 currentColor,7px 0 currentColor;
+}
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-label{
+  color:var(--muted);opacity:1;font-variant-numeric:tabular-nums;
+}
+@media(prefers-reduced-motion:no-preference){
+  #liveAssistantTurn [data-live-activity-current="1"] .as-dot{animation:conversation-breathe .8s ease-in-out infinite alternate}
+}
+@media(min-width:1000px) and (max-height:850px){
+  .messages-inner{padding-bottom:8px}
+}
+
+/* Keep input feedback independent of fetch time. A fast navigation never
+   shows the progress line, and a slow one doesn't move the content. */
+main.main[data-panel-pending]::after{
+  content:"";pointer-events:none;position:fixed;inset:0 auto auto 0;
+  width:100%;height:2px;background:var(--accent);z-index:20;
+}
+@media (prefers-reduced-motion:no-preference){
+  main.main[data-panel-pending]::after{
+    width:36%;transform:translateX(-105%);animation:step-travel 1.3s ease-in-out 180ms infinite;
+  }
+  .rail-btn.nav-tab,.sidebar-nav .nav-tab{
+    transition-property:background-color,border-color,color,box-shadow;
+    transition-duration:120ms;transition-timing-function:ease-out;
+  }
+  .rail-btn.nav-tab svg,.sidebar-nav .nav-tab svg{transition:transform 130ms ease-out}
+  .rail-btn.nav-tab:active svg,.sidebar-nav .nav-tab:active svg{transform:scale(.92)}
+  .session-item.loading:not(.active){box-shadow:inset 3px 0 var(--accent);background:var(--accent-bg)}
+  .session-item:active:not(.dragging),.rail-btn.nav-tab:active{transition-duration:40ms}
+}
+@media (prefers-reduced-motion:reduce){
+  .rail-btn.nav-tab,.sidebar-nav .nav-tab,.rail-btn.nav-tab svg,.sidebar-nav .nav-tab svg{transition:none!important}
+}
+@media (prefers-reduced-motion:no-preference){
+  .session-action-menu.open-animated{animation-duration:155ms}
+  :is(.model-dropdown,.project-picker,.sp-picker-menu,.workspace-prefs-menu,.app-titlebar-title-popover){
+    transition:opacity 125ms ease-out,translate 150ms cubic-bezier(.2,.8,.2,1);
+  }
+  @starting-style{
+    :is(.model-dropdown,.project-picker,.sp-picker-menu,.workspace-prefs-menu,.app-titlebar-title-popover){
+      opacity:.4;translate:0 3px;
+    }
+  }
+  .side-menu-item{transition:background-color 120ms ease-out,color 120ms ease-out}
+}
+@media (prefers-reduced-motion:reduce){
+  .side-menu-item,.session-action-menu.open-animated,.model-dropdown,.project-picker,.sp-picker-menu,.workspace-prefs-menu,.app-titlebar-title-popover{
+    animation:none!important;transition:none!important;
+  }
+}

@@ -25,3 +25,14 @@ body.screen-page{margin:0;display:flex;flex-direction:column;height:100dvh;overf
 .screen-more-actions button{text-align:left}
 .screen-more-actions #stop{color:var(--error,#f87171)}
 .screen-embedded #modeBadge{font-size:11px}
+
+/* Keep the remote display itself stationary, including when a frame updates. */
+@media(prefers-reduced-motion:no-preference){
+  .screen-header,.screen-controls,#tour,#screenMore[open] .screen-more-actions{transition:opacity 160ms ease-out}
+  @starting-style{.screen-header,.screen-controls,#tour,#screenMore[open] .screen-more-actions{opacity:.4}}
+  @supports (transition-behavior:allow-discrete){
+    #confirmDialog{transition:opacity 150ms ease-out,translate 160ms ease-out,display 160ms allow-discrete,overlay 160ms allow-discrete}
+    #confirmDialog:not([open]){opacity:0;translate:0 5px;pointer-events:none}
+    @starting-style{#confirmDialog[open]{opacity:0;translate:0 5px}}
+  }
+}

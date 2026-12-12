@@ -355,7 +355,8 @@ __ENSURE_MESSAGES_LOADED_SRC__
 
 async function waitForQueued(apiHost, url) {
   const target = String(url);
-  while (!apiHost.pending.some((entry) => entry.url === target)) {
+  for (let tries=0; !apiHost.pending.some((entry) => entry.url === target); tries++) {
+    if (tries>100) throw new Error("Missing request "+target+" after "+JSON.stringify(apiHost.apiCalls));
     await Promise.resolve();
   }
 }
@@ -434,7 +435,7 @@ const API_ATLAS_RELOAD_MSGS = {
 
 function buildMessageUrl(sid, mode, suffix='') {
   const base = `/api/session?session_id=${encodeURIComponent(sid)}&messages=${mode}&resolve_model=0`;
-  if (mode === 0) return base;
+  if (mode === 0) return base+'&include=journal_snapshot';
   return `${base}&msg_limit=${_messageReloadLimitForSession()}&expand_renderable=1${suffix}`;
 }
 
@@ -630,13 +631,13 @@ def test_loadsession_cross_session_ordering_and_stale_reject_behavior(tmp_path):
         )
 
     # 1) Cross-session ordering: old (Beacon) loads first, but user advances to Atlas.
-    assert cross["apiCalls"][0] == "/api/session?session_id=sid-beacon&messages=0&resolve_model=0", (
+    assert cross["apiCalls"][0] == "/api/session?session_id=sid-beacon&messages=0&resolve_model=0&include=journal_snapshot", (
         "first API call should target old session's metadata"
     )
     assert cross["apiCalls"][1] == "/api/session?session_id=sid-beacon&messages=1&resolve_model=0&msg_limit=2&expand_renderable=1", (
         "beacon transcript request should queue before atlas metadata resolves"
     )
-    assert cross["apiCalls"][2] == "/api/session?session_id=sid-atlas&messages=0&resolve_model=0", (
+    assert cross["apiCalls"][2] == "/api/session?session_id=sid-atlas&messages=0&resolve_model=0&include=journal_snapshot", (
         "second API call should target atlas metadata while stale beacon messages are in flight"
     )
     assert cross["apiCalls"][3] == "/api/session?session_id=sid-atlas&messages=1&resolve_model=0&msg_limit=2&expand_renderable=1", (
@@ -649,13 +650,13 @@ def test_loadsession_cross_session_ordering_and_stale_reject_behavior(tmp_path):
 
     # 2) Observed idle-path race with no INFLIGHT: stale Beacon transcript returns
     #    before Atlas metadata, but ownership guard must still force Atlas fetch+swap.
-    assert observed["apiCalls"][0] == "/api/session?session_id=sid-beacon&messages=0&resolve_model=0", (
+    assert observed["apiCalls"][0] == "/api/session?session_id=sid-beacon&messages=0&resolve_model=0&include=journal_snapshot", (
         "idle-path race should start from old Beacon metadata"
     )
     assert observed["apiCalls"][1] == "/api/session?session_id=sid-beacon&messages=1&resolve_model=0&msg_limit=2&expand_renderable=1", (
         "Beacon transcript call should remain queued before Atlas metadata under observed race"
     )
-    assert observed["apiCalls"][2] == "/api/session?session_id=sid-atlas&messages=0&resolve_model=0", (
+    assert observed["apiCalls"][2] == "/api/session?session_id=sid-atlas&messages=0&resolve_model=0&include=journal_snapshot", (
         "Atlas metadata must start while Beacon continuation returns stale"
     )
     assert observed["apiCalls"][3] == "/api/session?session_id=sid-atlas&messages=1&resolve_model=0&msg_limit=2&expand_renderable=1", (

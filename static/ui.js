@@ -5349,7 +5349,16 @@ function _fitComposerFooter(){
   if(!footer) return;
   const left=footer.querySelector('.composer-left');
   if(!left) return;
-  if(!left.clientWidth) return;
+  const width=left.clientWidth;
+  if(!width) return;
+  // A refresh often rewrites identical chip text. Avoid cycling through
+  // every responsive state and flushing the layout for each one.
+  const signature=[width,window.innerWidth,document.documentElement.lang,
+    document.documentElement.dataset.fontSize,footer.className,
+    ...Array.from(left.children,el=>[el.className,el.hidden,el.style.cssText,el.textContent].join('~'))
+  ].join('|');
+  if(footer._fitSignature===signature && (footer.classList.contains('cf-burger') || left.scrollWidth<=width+1)) return;
+  footer._fitSignature=signature;
   const overflows=function(){return left.scrollWidth>left.clientWidth+1;};
   footer.classList.remove('cf-some','cf-icons','cf-burger');
   if(!overflows()) return;
@@ -6794,6 +6803,8 @@ if(typeof document!=='undefined'){
 // prevent the new chat's first scroll comparing against the previous chat's
 // scrollTop (Opus stage-302 SHOULD-FIX, #1731 follow-up).
 function _resetScrollDirectionTracker(){
+  // A quiet-period callback from the previous chat can otherwise snap the new one to its end.
+  if (typeof _cancelBottomSettle==='function') _cancelBottomSettle();
   _clearNewMessageScrollCue();
   _lastScrollTop=null;
   _lastMessageClientHeight=null;
@@ -15077,7 +15088,21 @@ function _renderLiveRunStatusContent(el,startedAt){
   const elapsed=startedAt?Math.max(0,now-startedAt):0;
   const timeStr=_formatRunElapsed(elapsed);
   const tokens=_liveRunStatusTokens;
-  el.innerHTML=`<span class="live-run-status-dot tool-card-running-dot"></span><span class="live-run-status-text lf-time">${timeStr}</span>${tokens?`<span class="lf-sep">·</span><span class="lf-tokens">${_fmtTokens(tokens)} tokens</span>`:''}<span class="lf-sep">·</span><span class="lf-status">Running</span>`;
+  // Keep the indicator, timing and selection stable during token bursts.
+  if (!el.querySelector('.lf-token-sep')) {
+    el.innerHTML='<span class="live-run-status-dot tool-card-running-dot"></span><span class="live-run-status-text lf-time"></span><span class="lf-sep lf-token-sep" hidden>·</span><span class="lf-tokens" hidden></span><span class="lf-sep">·</span><span class="lf-status">Running</span>';
+  }
+  const time=el.querySelector('.lf-time');
+  const count=el.querySelector('.lf-tokens');
+  if(time.textContent!==timeStr) time.textContent=timeStr;
+  if(count && count.hidden===!!tokens){
+    count.hidden=!tokens;
+    el.querySelector('.lf-token-sep').hidden=!tokens;
+  }
+  if(tokens && count){
+    const value=_fmtTokens(tokens)+' tokens';
+    if(count.textContent!==value) count.textContent=value;
+  }
 }
 function updateLiveRunStatus(opts){
   if(opts&&opts.sessionId&&_liveRunStatusSessionId&&opts.sessionId!==_liveRunStatusSessionId) return;
@@ -16211,6 +16236,9 @@ function _captureMessageScrollSnapshot(){
   };
 }
 function _messageScrollSnapshotForRender(preserveScroll, options){
+  if(Number.isFinite(options?.sceneTop)){
+    return {fromScene:true, top:options.sceneTop, pinned:false, userUnpinned:true};
+  }
   const snapshot=(preserveScroll||_messageUserUnpinned)?_captureMessageScrollSnapshot():null;
   if(!snapshot||!options||options.scrollToStart!==true) return snapshot;
   // Full-history loading changes the array indices before replacing the old
@@ -16817,6 +16845,7 @@ function _reanchorPinnedTailAfterRender(wasNearTail){
   }
 }
 function _scrollAfterMessageRender(preserveScroll, scrollSnapshot){
+  if (scrollSnapshot?.fromScene) return _restoreMessageScrollSnapshot(scrollSnapshot);
   // Terminal stream renders can happen after S.activeStreamId is cleared.
   // In that case, preserveScroll asks the normal pin-state helper to decide:
   // pinned users stay at bottom; users who manually scrolled up get their
@@ -17053,6 +17082,52 @@ function _scheduleSessionProgress() {
   _progressPollTimer = setTimeout(() => { _progressPollTimer = null; _scheduleSessionProgress(); }, 5000);
 }
 
+// Only defer offscreen layout when we have exact sizes from the same
+// desktop transcript. Never use estimates for tool output or live media.
+function _measureCachedTranscript(inner){
+  if (!inner?.children || inner.children.length < 12 ||
+      !window.matchMedia?.('(pointer:fine)').matches || !window.ResizeObserver ||
+      inner.querySelector('img,video,audio,iframe,canvas,pre,table,details,.tool-call-group,.tool-card,#liveAssistantTurn')) return null;
+  const width=inner.clientWidth;
+  if (!width) return null;
+  const sizes=[];
+  for(const row of inner.children){
+    if (!row.classList.contains('msg-row')) return null;
+    const height=row.getBoundingClientRect().height;
+    if (!height || height>400) return null;
+    // contain-intrinsic-block-size reserves the content box, even for
+    // border-box rows. Including padding here would shift the scroll range.
+    const style=getComputedStyle(row);
+    const content=height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)
+      -parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth);
+    if(!(content>0)) return null;
+    sizes.push(content);
+  }
+  return {width,sizes,font:getComputedStyle(inner).font};
+}
+
+function _restoreCachedTranscriptLayout(inner,layout){
+  if(!layout || layout.sizes.length!==inner.children.length ||
+     !window.matchMedia?.('(pointer:fine)').matches) return;
+  Array.from(inner.children).forEach((row,i)=>{
+    row.style.containIntrinsicBlockSize='auto '+layout.sizes[i]+'px';
+    row.style.contentVisibility='auto';
+  });
+  const observer=new ResizeObserver(()=>{
+    if(inner.clientWidth===layout.width) return;
+    observer.disconnect();
+    if(inner._cachedLayoutObserver!==observer) return;
+    inner._cachedLayoutObserver=null;
+    for(const row of inner.children){
+      if(row.style.contentVisibility!=='auto') continue;
+      row.style.removeProperty('content-visibility');
+      row.style.removeProperty('contain-intrinsic-block-size');
+    }
+  });
+  observer.observe(inner);
+  inner._cachedLayoutObserver=observer;
+}
+
 function renderMessages(options){
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.sync(true);
   if(typeof _renderWorkspaceSendRecovery==='function') _renderWorkspaceSendRecovery();
@@ -17076,6 +17151,8 @@ function renderMessages(options){
   // message fetch is still in flight. Other async updates can still call
   // renderMessages() in this window. Keep the existing loading placeholder.
   if(_loadingSessionId===sid&&msgCount===0&&inner) return;
+  inner?._cachedLayoutObserver?.disconnect();
+  if(inner) inner._cachedLayoutObserver=null;
   if(sid!==_messageRenderWindowSid) _resetMessageRenderWindow(sid);
   let cachedRenderSignature=null;
   const hasTransientTranscriptUi=!!(
@@ -17117,7 +17194,9 @@ function renderMessages(options){
     cachedRenderSignature=renderSignature;
     const cached=_sessionHtmlCache.get(sid);
     if(cached&&cached.msgCount===msgCount&&cached.renderWindowKey===renderWindowKey&&cached.signature===renderSignature){
+      const cachedLayout=cached.layout && inner.clientWidth===cached.layout.width && getComputedStyle(inner).font===cached.layout.font ? cached.layout : null;
       inner.innerHTML=cached.html;
+      if(cachedLayout) _restoreCachedTranscriptLayout(inner,cachedLayout);
       _messageVirtualWindowKey=renderWindowKey;
       _sessionHtmlCacheSid=sid;
       _rehydrateTransparentStreamDom(inner);
@@ -18762,7 +18841,8 @@ function renderMessages(options){
     // Only cache sessions with <300KB rendered HTML; evict oldest beyond 8 sessions.
     if(_html.length<300_000){
       const renderSignature=cachedRenderSignature===null?_messageRenderCacheSignature():cachedRenderSignature;
-      _sessionHtmlCache.set(sid,{html:_html,msgCount,renderWindowKey,signature:renderSignature});
+      const layout=typeof _measureCachedTranscript==='function' ? _measureCachedTranscript(inner) : null;
+      _sessionHtmlCache.set(sid,{html:_html,msgCount,renderWindowKey,signature:renderSignature,layout});
       if(_sessionHtmlCache.size>8){_sessionHtmlCache.delete(_sessionHtmlCache.keys().next().value);}
     }
   }
@@ -19569,7 +19649,8 @@ function _syncToolCallGroupSummary(group){
       const processedLabel=isLiveWorklog
         ? _activityProcessedElapsedLabel(group)
         : _activitySettledProcessedLabel(group);
-      label.textContent=processedLabel||t('processed_elapsed','');
+      const nextLabel=processedLabel||t('processed_elapsed','');
+      if(label.textContent!==nextLabel) label.textContent=nextLabel;
     }else{
       const rows=Array.from(group.querySelectorAll('.tool-card-row'));
       // Prefer the live _tcData classification; fall back to the durable data-*
@@ -19591,7 +19672,7 @@ function _syncToolCallGroupSummary(group){
         label.textContent=toolsPart?`Activity: ${toolsPart}${suffix}`:`Activity: ${suffix.slice(2)}`;
       }else label.textContent='Activity';
     }
-    label.setAttribute('data-sweep-label', label.textContent);
+    if(label.getAttribute('data-sweep-label')!==label.textContent) label.setAttribute('data-sweep-label', label.textContent);
   }
   if(durationEl){
     if(group.getAttribute('data-run-activity-group')==='1'){
@@ -20878,6 +20959,7 @@ function _renderThinkingInto(row,text=''){
   if(!row) return;
   const clean=_sanitizeThinkingDisplayText(text);
   if(!clean){
+    if(row.firstElementChild?.classList.contains('thinking')) return;
     row.innerHTML=_thinkingMarkup(text);
     return;
   }
