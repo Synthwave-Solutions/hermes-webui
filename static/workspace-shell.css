@@ -170,3 +170,37 @@
 .topbar { box-sizing: border-box; }
 .workspace-panel-tab { border-radius: 7px; }
 .workspace-panel-tab.active { background: var(--surface-subtle); color: var(--text); }
+
+/* A visible grip inside a larger pointer target. Mobile keeps its full-width drawer. */
+@media (min-width:641px) {
+  #appSidebar { width:var(--chat-sidebar-width,300px); }
+  #sidebarResize {
+    right:-9px;
+    width:14px;
+    touch-action:none;
+    user-select:none;
+    background:transparent;
+    outline:none;
+  }
+  #sidebarResize::before, #sidebarResize::after {
+    content:"";
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    border-radius:999px;
+    background:var(--muted);
+    pointer-events:none;
+  }
+  #sidebarResize::before { width:1px; height:calc(100% - 32px); opacity:.15; }
+  #sidebarResize::after { width:3px; height:38px; opacity:.5; }
+  #sidebarResize:is(:hover,:focus-visible,.dragging)::before { background:var(--accent); opacity:.55; width:2px; }
+  #sidebarResize:is(:hover,:focus-visible,.dragging)::after { background:var(--accent); height:58px; opacity:1; width:4px; }
+  #sidebarResize:focus-visible::after { outline:2px solid var(--accent); outline-offset:3px; }
+  @media (prefers-reduced-motion:no-preference) {
+    #sidebarResize::before, #sidebarResize::after { transition:opacity .16s ease, height .18s ease, background-color .16s ease; }
+  }
+}
+@media (min-width:641px) and (max-width:900px) {
+  #appSidebar { max-width:max(180px,calc(100vw - 480px)); }
+}

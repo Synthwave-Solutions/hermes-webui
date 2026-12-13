@@ -12123,6 +12123,9 @@ function _setWorklogDetailDisclosureOpen(el, open){
     if(drow&&typeof _materializeTransparentToolDetail==='function') _materializeTransparentToolDetail(drow);
   }
   el.classList.toggle('open', !!open);
+  if(el.matches?.('.tool-card')){
+    el.querySelector('.tool-card-header[role="button"]')?.setAttribute('aria-expanded',String(!!open));
+  }
   if(el.matches&&el.matches('.tool-group[data-tool-worklog-tool-group="1"],.tool-worklog-tool-group')){
     el.classList.toggle('tool-worklog-tool-group-collapsed', !open);
     const summary=el.querySelector('.tool-group-head,.tool-worklog-tool-group-head');
@@ -13165,6 +13168,9 @@ function _finalizeLiveActivityDisclosureGroup(group){
   group.removeAttribute('data-live-tool-call-group');
   group.removeAttribute('data-live-tool-worklog-group');
   group.removeAttribute('data-live-anchor-scene-owner');
+  group.querySelector('.tool-worklog-summary > .step-app-icon')?.remove();
+  group.querySelector('.work-step-title')?.remove();
+  group.removeAttribute('data-step-auto-fold');
   group.classList.toggle('tool-call-group-collapsed', !keepOpen);
   group.classList.toggle('open', keepOpen);
   if(keepOpen&&disclosureKey) _writeActivityDisclosureState(disclosureKey, true);
@@ -13531,6 +13537,7 @@ function _anchorSceneToolCallFromRow(row, opts){
     ? ((opts&&opts.historyErrors)||_toolResultErrorsByTid(S.messages)):{};
   return {
     name:tool.name||payload.name||'tool',
+    connector:tool.connector||tool.connector_key||payload.connector||payload.connector_key||row.connector,
     args:(tool.args&&typeof tool.args==='object')?tool.args:((payload.args&&typeof payload.args==='object')?payload.args:{}),
     command:tool.command||payload.command||payload.cmd||'',
     raw_command:tool.raw_command||payload.raw_command||'',
@@ -13784,25 +13791,32 @@ function _anchorSceneWorklogGroup(blocks, opts){
 function _renderAnchorSceneRowsIntoWorklog(group, rows, opts){
   const list=_toolWorklogListEl(group);
   if(!group||!list) return false;
-  list.innerHTML='';
+  // Keep the nodes of the current turn attached. Moving an unchanged
+  // disclosure would drop keyboard focus, selection and its animation clock.
+  const reuse=opts?.live && typeof window.reconcileWorkSteps==='function';
   let wrote=false;
-  let currentTools=null;
-  for(const row of rows){
-    const node=_anchorSceneNodeForRow(row,opts);
-    if(!node) continue;
-    if(row.role==='tool'){
-      if(!currentTools){
-        currentTools=document.createElement('div');
-        currentTools.className='wl-step-tools tool-worklog-tools';
-        currentTools.setAttribute('data-worklog-tools','1');
-        list.appendChild(currentTools);
+  if(!reuse){
+    list.innerHTML='';
+    let currentTools=null;
+    for(const row of rows){
+      const node=_anchorSceneNodeForRow(row,opts);
+      if(!node) continue;
+      if(row.role==='tool'){
+        if(!currentTools){
+          currentTools=document.createElement('div');
+          currentTools.className='wl-step-tools tool-worklog-tools';
+          currentTools.setAttribute('data-worklog-tools','1');
+          list.appendChild(currentTools);
+        }
+        currentTools.appendChild(node);
+      }else{
+        currentTools=null;
+        list.appendChild(node);
       }
-      currentTools.appendChild(node);
-    }else{
-      currentTools=null;
-      list.appendChild(node);
+      wrote=true;
     }
-    wrote=true;
+  }else{
+    wrote=window.reconcileWorkSteps(list,rows,opts);
   }
   if(wrote){
     _syncToolCallGroupSummary(group);
@@ -14048,8 +14062,14 @@ function renderLiveAnchorActivityScene(streamId, scene, opts){
     : null;
   const scrollSnapshot=_captureMessageScrollSnapshot();
   const scrollRebuildGuard=_prepareLiveAnchorScrollRebuildGuard(scrollSnapshot);
-  blocks.querySelectorAll('[data-anchor-scene-owner="1"],[data-anchor-scene-row="1"]').forEach(el=>el.remove());
-  blocks.querySelectorAll('.live-worklog[data-live-worklog-shell="1"],.tool-worklog-group[data-live-tool-call-group="1"],.tool-call-group[data-live-tool-call-group="1"],.tool-card-row[data-live-tid]:not(.transparent-event-row),.agent-activity-thinking[data-live-thinking="1"],.interim-collapse-toggle').forEach(el=>el.remove());
+  const activityKey=`live:${streamId||S.activeStreamId||'anchor'}`;
+  const current=typeof window.reconcileWorkSteps==='function' &&
+    blocks.querySelector('[data-live-anchor-scene-owner="1"]');
+  const keep=current && current.getAttribute('data-tool-worklog-key')===activityKey &&
+    existingTurnSessionId===String(S.session.session_id) ? current : null;
+  const removeStale=el=>{ if(!keep || !keep.contains(el)) el.remove(); };
+  blocks.querySelectorAll('[data-anchor-scene-owner="1"],[data-anchor-scene-row="1"]').forEach(removeStale);
+  blocks.querySelectorAll('.live-worklog[data-live-worklog-shell="1"],.tool-worklog-group[data-live-tool-call-group="1"],.tool-call-group[data-live-tool-call-group="1"],.tool-card-row[data-live-tid]:not(.transparent-event-row),.agent-activity-thinking[data-live-thinking="1"],.interim-collapse-toggle').forEach(removeStale);
   blocks.querySelectorAll('[data-live-assistant="1"]').forEach(el=>{
     el.classList.add('assistant-segment-worklog-source');
     el.setAttribute('aria-hidden','true');
@@ -14058,7 +14078,7 @@ function renderLiveAnchorActivityScene(streamId, scene, opts){
   const group=_anchorSceneWorklogGroup(blocks,{
     live:true,
     collapsed:false,
-    activityKey:`live:${streamId||S.activeStreamId||'anchor'}`,
+    activityKey,
     streamId:streamId||S.activeStreamId||'',
     turnStartedAt:S.session&&S.session.pending_started_at,
   });
@@ -19278,13 +19298,14 @@ function _syncToolRowsContainer(tools, isLiveWorklog){
   if(!tools) return;
   const existingGroup=tools.querySelector(':scope > .tool-worklog-tool-group,:scope > .tool-group[data-tool-worklog-tool-group="1"]');
   const wasOpen=!!(existingGroup&&existingGroup.classList&&existingGroup.classList.contains('open'));
+  // Canonical steps are already ordered. Detaching them here also blurs
+  // a focused detail button on every live update.
+  const stepOverview=typeof window.syncWorkStepOverview==='function'&&tools.closest('[data-anchor-scene-owner="1"]');
+  if(stepOverview&&!existingGroup)return;
   const rows=_directWorklogToolRows(tools);
   _unwrapNestedToolGroups(tools);
   rows.forEach(row=>{ if(row.parentElement) row.remove(); });
   tools.querySelectorAll(':scope > .tool-card-row').forEach(row=>row.remove());
-  // The canonical step overview already has one disclosure for the turn.
-  // Keep its numbered actions directly readable instead of nesting another fold.
-  const stepOverview=typeof window.syncWorkStepOverview==='function'&&tools.closest('[data-anchor-scene-owner="1"]');
   const shouldGroup=!stepOverview && tools.classList.contains('wl-step-tools') && rows.length>1;
   if(!shouldGroup){
     rows.forEach(row=>tools.appendChild(row));
@@ -19490,6 +19511,9 @@ function _friendlyRowsSummary(rows){
   return api.groupSummary(items);
 }
 function buildToolCard(tc){
+  if(tc?.snippet && typeof tc.snippet==='object'){
+    tc={...tc,snippet:JSON.stringify(tc.snippet)};
+  }
   const row=document.createElement('div');
   row.className='tool-card-row';
   if(!row.dataset) row.dataset={};
@@ -19553,7 +19577,9 @@ function buildToolCard(tc){
   const detailLead=handoffTask?`<div class="sp-handoff-brief">${esc(handoffTask)}</div>`
     :detailLeadText?`<div class="tool-card-detail-lead"><div class="tool-card-detail-lead-label">${esc(detailLeadLabel)}</div><pre>${esc(detailLeadText)}</pre></div>`:'';
   const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?(typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(tc.args)):Object.entries(tc.args)):[];
-  const visibleArgs=(detailLeadText&&toolKind==='shell')?[]:argsEntries;
+  // Don't print the same path twice when it's the only input shown.
+  const repeatedInput=friendly&&argsEntries.length===1&&String(argsEntries[0][1])===detailLeadText;
+  const visibleArgs=(detailLeadText&&(toolKind==='shell'||repeatedInput))?[]:argsEntries;
   row.innerHTML=`
     <div class="${cardClass}">
       <div class="tool-card-header"${headerClick}>
@@ -19579,6 +19605,11 @@ function buildToolCard(tc){
         </div>`:''}
       </div>`:''}
     </div>`;
+  const app=handoffTask===null&&globalThis.SynthPulseConnectorIcons?.forTool(tc);
+  if(app){
+    const slot=row.querySelector('.tool-card-icon');
+    slot.replaceChildren(globalThis.SynthPulseConnectorIcons.image(app,displayName+' '+previewText));
+  }
   row._tcData = tc;
   // Durable classification flags: _tcData (a JS property) does NOT survive the
   // outerHTML/innerHTML snapshot+restore the live tool-call group uses on session

@@ -36,6 +36,7 @@ const SHELL_ASSETS = [
   './static/voice-workspace.css' + VQ,
   './static/voice-wave.css' + VQ,
   './static/work-steps.css' + VQ,
+  './static/connector-icons.js' + VQ,
   './static/work-steps.js' + VQ,
   './static/pwa-startup.js' + VQ,
   './static/boot.js' + VQ,
@@ -85,7 +86,8 @@ const SHELL_ASSETS = [
   // integrations, voice) fell through to the network on every PWA start.
   './static/skill_learning_activity.js' + VQ,
   './static/subagent-progress.js' + VQ,
-  './static/tool-friendly.js' + VQ + '-provider-recovery',
+  './static/chat-connectors.js' + VQ,
+  './static/tool-friendly.js' + VQ + '-chief-team-recovery',
   './static/subagent-threads.js' + VQ,
   './static/sp-account.js' + VQ,
   './static/sp-ux.js' + VQ,

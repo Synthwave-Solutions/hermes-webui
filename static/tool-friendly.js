@@ -126,14 +126,14 @@
     if(raw==='todo'||raw.startsWith('todo')) return 'todo';
     if(raw.includes('memory')||/mnemo|memory/.test(n)) return 'memory';
     if(raw.includes('skill')) return 'skill';
-    if(raw==='vision_analyze'||raw.includes('vision')) return 'vision';
+    if(raw==='vision_analyze'||raw.includes('vision')||/(?:^|_)(view|inspect|analyze|read|open)_images?$/.test(raw)) return 'vision';
     if(/image|photo|picture|gpt_image|krea/.test(n)) return 'image';
     if(raw==='cronjob'||raw.includes('cron')||raw.includes('schedule')) return 'schedule';
     if(raw==='send_message'||/whatsapp|chat_send|send_message|slack/.test(n)) return 'message';
     if(raw==='clarify') return 'clarify';
     if(raw==='text_to_speech'||raw.includes('tts')) return 'voice';
     if(raw==='tool_describe'||raw==='tool_call'||raw==='tool_search') return 'tools';
-    if(raw==='terminal'||raw.includes('shell')||raw.includes('terminal')||raw==='bash') return 'shell';
+    if(/^(exec_command|run_command|command|commands|exec|cmd|run_terminal_cmd)$/.test(raw)||raw==='terminal'||raw.includes('shell')||raw.includes('terminal')||raw==='bash') return 'shell';
     if(raw==='read_file'||raw==='view_file'||raw==='file_read') return 'read';
     if(raw==='write_file'||raw==='patch'||raw==='edit_file'||raw.includes('write')||raw.includes('patch')||raw.includes('edit')) return 'write';
     if(raw==='search_files'||raw.includes('grep')||raw==='find_files') return 'search';
@@ -308,6 +308,21 @@
       family:fam, emoji:row[0], title, target:target(tc,fam), state:st,
       duration:duration(tc), source:mcp?words(mcp.server):'',
     };
+    // Only the tool identifier describes the operation. Never use a matching
+    // word from an email, a path or a query as evidence of a search.
+    const app=root.SynthPulseConnectorIcons?.forTool(tc);
+    if(app){
+      const action=norm(tc.name==='tool_call'?args(tc).name:tc.name);
+      if(/(?:^|[_.-])(?:search|find|query)(?:[_.-]|$)/.test(action) && app.key!=='google-search-console'){
+        const titles=nl
+          ? ['Zoeken in '+app.name, app.name+' doorzocht', 'Zoeken in '+app.name+' mislukt']
+          : ['Searching '+app.name, 'Searched '+app.name, 'Search in '+app.name+' failed'];
+        out.title=titles[titleIdx-1];
+        out.target='';
+      }else if(['calendar','mail','drive','tools','shell'].includes(fam)){
+        out.target=app.name;
+      }
+    }
     if(fam==='handoff'){
       const h=handoffInfo(tc);
       out.title=h.sentence;

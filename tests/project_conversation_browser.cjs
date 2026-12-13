@@ -56,6 +56,7 @@ assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname),'On
          available:true,selected:true,kinds:['mcp']}]:[]};
      };
    });
+   await page.addScriptTag({url:'/static/connector-icons.js'});
    await page.addScriptTag({url:'/static/chat-connectors.js'});
    await page.locator('#chatConnectorsButton').click();
    await page.getByRole('checkbox').uncheck();

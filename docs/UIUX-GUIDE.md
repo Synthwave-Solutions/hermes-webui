@@ -343,6 +343,18 @@ Keep forced refreshes and in-flight recovery on their existing paths.
 
 Keep the waiting indicator mounted during elapsed-time updates. Schedule at
 most one streaming paint at a time and slow it down for expensive Markdown.
+Keep connector marks local. Use the same registry in the picker, active
+action and step headers. Match explicit app IDs, known tool namespaces and
+recognized command prefixes. A search term, a file name or a result mentioning
+an app does not identify a connector. Leave ambiguous actions unbranded.
+
+In compact view, keep the moving highlight on the current action title only.
+Keep its timing continuous across updates and leave elapsed time and completed
+steps static. Use plain text in high contrast and forced colors modes.
+Animate the compact list and its detail rows to their actual height. Keep
+streamed text outside that transition. Use local line icons for actions without
+a connector. Show image previews only for structured, session-scoped image
+inputs. Load them on expansion and use the chat image viewer for enlargement.
 With reduced motion enabled, display a static indicator and skip entry fades.
 When profiling, check long tasks during both cached switches and token
 delivery. A median frame time alone can hide a stalled transition.
@@ -360,7 +372,9 @@ collapse when testing navigation.
 
 The desktop title bar toggles the conversation sidebar without navigating
 away from the open conversation. Keep the toggle outside the collapsing
-element. The mobile menu continues to use its drawer.
+element. The separator on the sidebar’s right edge accepts dragging and
+arrow keys. Double-click or Enter restores 300px. Persist only the preferred
+desktop width in `hermes-sidebar-w`. The mobile menu keeps its full-width drawer.
 
 Section and conversation emoji belong to the viewer's sidebar organization.
 Use the same markers on the overview and in the conversation list. Keep

@@ -2690,21 +2690,86 @@ if(window.visualViewport){
 // Boot: restore last session or start fresh
 // ── Resizable panels ──────────────────────────────────────────────────────
 (function(){
-  const SIDEBAR_MIN=180, SIDEBAR_MAX=420;
+  const SIDEBAR_MIN=180, SIDEBAR_MAX=480;
   const PANEL_MIN=180,   PANEL_MAX=1200;
 
-  function initResize(handleId, targetEl, edge, minW, maxW, storageKey){
-    const handle = $(handleId);
-    if(!handle || !targetEl) return;
-
-    // Restore saved width
-    if(storageKey === 'hermes-panel-w'){
-      _syncWorkspacePanelInlineWidth();
-    }else{
-      const saved = localStorage.getItem(storageKey);
-      if(saved) targetEl.style.width = saved + 'px';
+  function initSidebarResize(){
+    const handle=$('sidebarResize'), panel=$('appSidebar');
+    if(!handle||!panel||handle.dataset.resizeReady)return;
+    handle.dataset.resizeReady='1';
+    const key='hermes-sidebar-w';
+    const root=document.documentElement;
+    const clamp=n=>Math.max(SIDEBAR_MIN,Math.min(SIDEBAR_MAX,Math.round(n)));
+    const width=()=>Math.round(panel.getBoundingClientRect().width);
+    function apply(n,save=false){
+      const size=clamp(n);
+      root.style.setProperty('--chat-sidebar-width',size+'px');
+      handle.setAttribute('aria-valuenow',String(size));
+      if(save)try{localStorage.setItem(key,String(size));}catch(_){}
     }
+    function label(){
+      const nl=root.lang.startsWith('nl');
+      handle.setAttribute('aria-label',nl?'Breedte van het zijmenu':'Sidebar width');
+      handle.title=nl?'Sleep om de breedte aan te passen. Dubbelklik om te herstellen.':'Drag to resize. Double-click to reset.';
+    }
+    label();
+    handle.addEventListener('focus',label);
+    handle.addEventListener('pointerenter',label);
+    handle.setAttribute('aria-valuemin',String(SIDEBAR_MIN));
+    handle.setAttribute('aria-valuemax',String(SIDEBAR_MAX));
+    handle.setAttribute('aria-valuenow',String(clamp(width()||300)));
+    if(typeof ResizeObserver==='function'){
+      new ResizeObserver(()=>{
+        const size=width();
+        if(size>=SIDEBAR_MIN&&_isDesktopWidth())handle.setAttribute('aria-valuenow',String(size));
+      }).observe(panel);
+    }
+    let drag=null;
+    function finish(commit){
+      if(!drag)return;
+      const {id,previous,size,start}=drag;
+      drag=null;
+      if(commit&&size!==start)apply(size,true);
+      else root.style.setProperty('--chat-sidebar-width',previous);
+      handle.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);
+    }
+    handle.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary||e.button!==0||drag||!_isDesktopWidth())return;
+      e.preventDefault();
+      const start=width();
+      drag={id:e.pointerId,x:e.clientX,start,size:start,previous:root.style.getPropertyValue('--chat-sidebar-width')};
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing');
+    });
+    handle.addEventListener('pointermove',e=>{
+      if(drag?.id!==e.pointerId)return;
+      const size=clamp(drag.start+e.clientX-drag.x);
+      if(size!==drag.size){drag.size=size;apply(size);}
+    });
+    handle.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId)finish(true);});
+    for(const type of ['pointercancel','lostpointercapture']){
+      handle.addEventListener(type,e=>{if(drag?.id===e.pointerId)finish(false);});
+    }
+    window.addEventListener('blur',()=>finish(false));
+    window.addEventListener('keydown',e=>{if(drag&&e.key==='Escape'){e.preventDefault();finish(false);}},true);
+    handle.addEventListener('dblclick',()=>apply(300,true));
+    handle.addEventListener('keydown',e=>{
+      if(drag||e.ctrlKey||e.altKey||e.metaKey)return;
+      const step=e.shiftKey?32:8;
+      const sizes={ArrowLeft:width()-step,ArrowRight:width()+step,Home:SIDEBAR_MIN,End:SIDEBAR_MAX,Enter:300};
+      if(!Object.hasOwn(sizes,e.key))return;
+      e.preventDefault();
+      apply(sizes[e.key],true);
+    });
+  }
 
+  function initWorkspaceResize(targetEl,minW,maxW,storageKey){
+    const handle=$('rightpanelResize');
+    if(!handle||!targetEl)return;
+    _syncWorkspacePanelInlineWidth();
     let startX=0, startW=0;
 
     handle.addEventListener('mousedown', e=>{
@@ -2715,7 +2780,7 @@ if(window.visualViewport){
       document.body.classList.add('resizing');
 
       const onMove = ev=>{
-        const delta = edge==='right' ? ev.clientX - startX : startX - ev.clientX;
+        const delta = startX - ev.clientX;
         const newW = Math.min(maxW, Math.max(minW, startW + delta));
         targetEl.style.width = newW + 'px';
       };
@@ -2733,10 +2798,8 @@ if(window.visualViewport){
 
   // Run after DOM ready (called from boot)
   window._initResizePanels = function(){
-    const sidebar    = document.querySelector('.sidebar');
-    const rightpanel = document.querySelector('.rightpanel');
-    initResize('sidebarResize',    sidebar,    'right', SIDEBAR_MIN, SIDEBAR_MAX, 'hermes-sidebar-w');
-    initResize('rightpanelResize', rightpanel, 'left',  PANEL_MIN,   PANEL_MAX,   'hermes-panel-w');
+    initSidebarResize();
+    initWorkspaceResize(document.querySelector('.rightpanel'),PANEL_MIN,PANEL_MAX,'hermes-panel-w');
   };
 })();
 

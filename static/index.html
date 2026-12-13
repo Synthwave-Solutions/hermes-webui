@@ -39,6 +39,7 @@
 <script>(function(){try{var t=localStorage.getItem('hermes-theme')||'dark';if(t==='system')t=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';var c=t==='dark'?'#0f172a':'#f6fbff';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute('content',c);m.removeAttribute('media');});}catch(e){}})()</script>
 <script>(function(){try{document.documentElement.dataset.workspacePanel=localStorage.getItem('hermes-webui-workspace-panel')==='open'?'open':'closed';}catch(e){document.documentElement.dataset.workspacePanel='closed';}})()</script>
 <script>(function(){try{if(localStorage.getItem('hermes-webui-sidebar-collapsed')==='1')document.documentElement.dataset.sidebarCollapsed='1';}catch(e){}})()</script>
+<script>(function(){try{var w=Number(localStorage.getItem('hermes-sidebar-w'));if(w>=180&&w<=480)document.documentElement.style.setProperty('--chat-sidebar-width',Math.round(w)+'px');}catch(e){}})()</script>
 <script>(function(){try{if(new URLSearchParams(location.search).get('pane')==='1')return;var re=localStorage.getItem('hermes-webui-rail-expanded');if(re==='1'||(re===null&&window.innerWidth>=1360))document.documentElement.dataset.railExpanded='1';}catch(e){}})()</script>
 <link rel="preload" href="static/pwa-startup.js?v=__WEBUI_VERSION__" as="script">
 <script src="static/pwa-startup.js?v=__WEBUI_VERSION__"></script>
@@ -516,7 +517,7 @@
         </div>
       </div>
     </div>
-  <div class="resize-handle" id="sidebarResize"></div>
+  <div class="resize-handle" id="sidebarResize" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-controls="appSidebar" tabindex="0"></div>
   </aside>
   <main class="main">
     <div class="chat-mode-header" id="chatModeHeader" role="group" aria-label="Conversation mode" data-i18n-aria-label="chat_mode">
@@ -2231,6 +2232,7 @@
 <script src="static/sessions.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/commands.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/subagent-progress.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/connector-icons.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/tool-friendly.js?v=__WEBUI_VERSION__-chief-team-recovery" defer></script>
 <script src="static/subagent-threads.js?v=__WEBUI_VERSION__-chief-team-bot-cards" defer></script>
 <script src="static/sp-account.js?v=__WEBUI_VERSION__" defer></script>

@@ -23,26 +23,8 @@
     return node;
   };
 
-  // Product names are shared across interfaces, while each switch addresses one source/key.
-  const aliases = {
-    gh:'github', 'github-pat':'github', ntn:'notion', 'notion-werk':'notion',
-    az:'azure', azctx:'azure', 'azure-sandbox':'azure', chromium:'chrome', 'chromium-browser':'chrome',
-    'n8n-cloud':'n8n', 'n8n-manager':'n8n', n8nac:'n8n', 'obsidian-fs':'obsidian',
-    gcloud:'googlecloud', gcloudctx:'googlecloud', 'gcloud-reauth':'googlecloud', bq:'googlecloud', gsutil:'googlecloud',
-    gws:'google', 'gws-hermes':'google', gchat:'google-chat', 'gdrive-dwd':'google-drive',
-    kubectl:'kubernetes', 'linkedin-carousel':'linkedin', sqlcmd:'microsoftsqlserver', node:'nodejs', npx:'npm',
-    psql:'postgresql', 'pg-dump':'postgresql', 'py.test':'pytest', python3:'python', 'python3.11':'python', pip3:'python',
-    sqlite3:'sqlite', scp:'ssh', 'attio-api':'attio', 'mailchimp-api-key':'mailchimp', 'twenty-crm':'twenty',
-    gptimg:'openai', 'synthpulse-office':'synthwave',
-    'synthwave-docx':'synthwave', 'synthwave-pptx':'synthwave', 'synthwave-dashboard':'synthwave',
-  };
-  const localBrands = new Set('github notion omniroute blender azure chrome docker git googlecloud kubernetes linkedin microsoftsqlserver nodejs npm playwright postgresql pytest python sqlite ssh terraform tmux'.split(' '));
-  const installedAppIcons = new Set('designcraft effectcraft filmcraft lightcraft pdfcraft photocraft soundcraft vectorcraft better-trading-agents'.split(' '));
   const failedLogos = new Set();
-  function brandKey(key) {
-    const slug = key.toLowerCase().replace(/^(custom|toolset):/, '').replace(/_/g, '-').replace(/-(mcp|cli)$/, '');
-    return aliases[slug] || slug;
-  }
+  const brandKey = key => window.SynthPulseConnectorIcons?.brandKey(key) || key;
   function catalogLogo(value) {
     if (typeof value !== 'string') return '';
     if (/^\/api\/integrations\/logo\/[a-z0-9._%-]+$/i.test(value)) return value;
@@ -56,11 +38,8 @@
     const key = brandKey(row.key);
     const short = row.name.split(/[\s_:-]+/).filter(Boolean);
     tile.textContent = (short.length > 1 ? short[0][0] + short[1][0] : row.name.slice(0,2)).toUpperCase();
-    let local = '';
-    if (localBrands.has(key)) local = 'static/connector-brands/'+key+'.svg';
-    else if (installedAppIcons.has(key)) local = 'static/connector-brands/'+key+'.png';
-    else if (key === 'synthwave') local = 'static/synthwave-symbol.png';
-    const candidates = [...new Set([local, catalogLogo(row.logo), brandLogos.get(key)])].filter(Boolean);
+    const local = window.SynthPulseConnectorIcons?.get(key)?.src;
+    const candidates = local ? [local] : [...new Set([catalogLogo(row.logo), brandLogos.get(key)])].filter(Boolean);
     function load() {
       const url = candidates.shift();
       if (!url) return;

@@ -9094,16 +9094,37 @@ html:not([data-nav-audience="admin"]) #composerMobileContextCost{display:none!im
 }
 
 /* Compact worklog is the default waiting surface. Retain the same dot for
-   timer ticks. Its two echoes share one compositor animation. */
+   timer ticks. Stagger three compositor-only dots without rebuilding them. */
 #liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot{
-  display:inline-block;width:5px;height:5px;margin-inline:7px 8px;opacity:.85;
-  color:var(--accent);background:currentColor;box-shadow:-7px 0 currentColor,7px 0 currentColor;
+  position:relative;display:inline-block;width:5px;height:5px;margin-inline:7px 8px;
+  color:var(--accent);background:currentColor;opacity:1;
+}
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot::before,
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;
+}
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot::before{left:-7px;right:7px}
+#liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-summary .as-dot::after{left:7px;right:-7px}
+@keyframes response-center{
+  0%,65%,100%{transform:translateY(0)}32%{transform:translateY(-2px)}
+}
+@keyframes response-left{
+  0%,52%,100%{transform:translateY(0);opacity:.5}
+  19%{transform:translateY(-2px);opacity:1}
+  32%{transform:translateY(1px)}
+}
+@keyframes response-right{
+  0%,78%,100%{transform:translateY(0);opacity:.5}
+  32%{transform:translateY(1px)}
+  45%{transform:translateY(-2px);opacity:1}
 }
 #liveAssistantTurn [data-live-activity-current="1"] .tool-worklog-label{
   color:var(--muted);opacity:1;font-variant-numeric:tabular-nums;
 }
 @media(prefers-reduced-motion:no-preference){
-  #liveAssistantTurn [data-live-activity-current="1"] .as-dot{animation:conversation-breathe .8s ease-in-out infinite alternate}
+  #liveAssistantTurn [data-live-activity-current="1"] .as-dot{animation:response-center 1.3s ease-in-out infinite}
+  #liveAssistantTurn [data-live-activity-current="1"] .as-dot::before{animation:response-left 1.3s ease-in-out infinite}
+  #liveAssistantTurn [data-live-activity-current="1"] .as-dot::after{animation:response-right 1.3s ease-in-out infinite}
 }
 @media(min-width:1000px) and (max-height:850px){
   .messages-inner{padding-bottom:8px}
