@@ -580,6 +580,17 @@ def apply_grant_to_policy(raw: dict, payload: dict) -> tuple[str, str] | None:
         # The last gate before the policy document. A permission outside the
         # allowlist is refused here even when something upstream offered it.
         return None
+    if gkind == "mcp":
+        # A request without an exact tool needs manual configuration in the desk.
+        wire = str(payload.get("tool") or "")
+        from api.governance.action_rules import local_tool, parse_rules
+        local = local_tool(value, wire)
+        if local == wire:
+            return None
+        try:
+            parse_rules([{"server": value, "tool": local, "effect": "grant"}])
+        except ValueError:
+            return None
     section, subkeys = target
     values = [value]
     if gkind == "secret_glob":
@@ -609,9 +620,9 @@ def apply_grant_to_policy(raw: dict, payload: dict) -> tuple[str, str] | None:
         if gkind == "mcp":
             tools = sec.setdefault("tools", {})
             names = tools.setdefault(value, [])
-            if "*" not in names:
-                names.append("*")
-                added.append(f"{section}.tools.{value}+*")
+            if "*" not in names and local not in names:
+                names.append(local)
+                added.append(f"{section}.tools.{value}+{local}")
     before = "absent"
     after = ", ".join(added) if added else "already granted"
     return before, after

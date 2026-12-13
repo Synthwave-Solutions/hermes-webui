@@ -325,3 +325,17 @@ def test_ingest_keeps_manual_review_only_for_the_same_request(env, monkeypatch, 
         added = approvals.get(approvals.KIND_GRANT, next_key)
         assert approvals.request_revision(added) != revision
         assert "auto_review" not in added["payload"]
+
+
+def test_desk_limits_even_confident_approvals(env, monkeypatch):
+    raw = _raw()
+    raw["users"][ME]["approval"]["allowed_skills"] = ["reporting"]
+    env.write(raw)
+    calls = _verdict(monkeypatch, "approve")
+    for value, kind in (("jq", "cli"), ("other", "skill")):
+        entry = env.request(value, kind)
+        result = grant_auto_review.auto_review_entry(entry)
+        assert not result["decided"] and result["decision"] == "manual"
+        assert approvals.get(approvals.KIND_GRANT, entry["key"])["status"] == "pending"
+    assert calls == []
+    assert grant_auto_review.auto_review_entry(env.request("reporting","skill"))["decided"]

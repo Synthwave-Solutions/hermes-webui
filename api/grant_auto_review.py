@@ -11,6 +11,7 @@ verdict leaves the request pending for an administrator, exactly as before.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import threading
 import time
@@ -42,21 +43,28 @@ def _access_for(email: str):
     from api.governance.loader import get_policy, policy_etag
     from api.governance.resolver import resolve_effective_access
     policy = get_policy()
-    return resolve_effective_access(policy, GovernanceSubject(email=email)), policy_etag(policy.raw)
+    from api.governance.changes import _entry
+    access = resolve_effective_access(policy, GovernanceSubject(email=email))
+    allowed = None
+    if access.approval_configured:
+        allowed = policy.raw["users"][_entry(policy.raw, email)]["approval"].get("allowed_skills")
+    return access, policy_etag(policy.raw), allowed
 
 
 def _parse_verdict(text):
     try:
-        from hermes_cli.dashboard_governance.action_approval import parse_verdict
-        return parse_verdict(text)
-    except Exception:
-        try:
-            value = json.loads(text)
-        except (ValueError, TypeError):
-            return None
-        if not isinstance(value, dict) or value.get("decision") not in {"approve", "deny", "manual"}:
-            return None
-        return value
+        value = json.loads(text)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(value, dict) or set(value) != {"decision", "reason", "confidence"}:
+        return None
+    if value["decision"] not in ("approve", "deny", "manual"):
+        return None
+    if not isinstance(value["reason"], str) or not value["reason"].strip() or len(value["reason"]) > 1000:
+        return None
+    if type(value["confidence"]) not in (int, float) or not 0 <= value["confidence"] <= 1:
+        return None
+    return value
 
 
 def _ask_model(access, request: dict):
@@ -126,13 +134,15 @@ def auto_review_entry(entry: dict) -> dict | None:
         owner = str(entry.get("owner_email") or "").strip().lower()
         if not key or not owner:
             return None
-        access, policy_revision = _access_for(owner)
+        access, policy_revision, allowed_skills = _access_for(owner)
         if not (access.approval_configured and access.approval_mode == "automatic" and access.approval_prompt):
             return None
         request_revision = approvals.request_revision(entry)
         request = _request_view(entry)
         serialized = json.dumps(request, ensure_ascii=False)
-        if len(serialized) > _MAX_REQUEST_CHARS:
+        if allowed_skills is not None and (request["kind"] != "skill" or request["value"] not in allowed_skills):
+            verdict = {"decision": "manual", "reason": "outside automatic skill list", "confidence": 0}
+        elif len(serialized) > _MAX_REQUEST_CHARS:
             verdict = {"decision": "manual", "reason": "request too large for automatic review", "confidence": 0}
         else:
             try:
@@ -145,7 +155,9 @@ def auto_review_entry(entry: dict) -> dict | None:
         except (TypeError, ValueError):
             confidence = 0.0
         # A hesitant approve or deny is a question for a person, not a decision.
-        if decision in {"approve", "deny"} and confidence < _CONFIDENCE_FLOOR:
+        if not math.isfinite(confidence) or not 0 <= confidence <= 1 or isinstance(verdict.get("confidence"), bool):
+            confidence = 0.0
+        if decision not in ("approve","deny") or confidence < _CONFIDENCE_FLOOR:
             decision = "manual"
         review = {"decision": decision, "reason": str(verdict.get("reason") or ""),
                   "confidence": confidence, "at": time.time(), "decided": False}

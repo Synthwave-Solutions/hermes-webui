@@ -1,0 +1,508 @@
+diff --git a/hermes_cli/dashboard_governance/action_approval.py b/hermes_cli/dashboard_governance/action_approval.py
+index 5cdcb2a30f..79781a569e 100644
+--- a/hermes_cli/dashboard_governance/action_approval.py
++++ b/hermes_cli/dashboard_governance/action_approval.py
+@@ -127,3 +127,3 @@ def authorize_tool_action(ctx, tool_name, args, registry):
+     access = ctx.access
+-    managed = bool(access.access_mode or access.access_level or access.approval_configured
++    managed = bool(access.action_rules or access.access_mode or access.access_level or access.approval_configured
+                    or access.grants.cli_approval_commands)
+@@ -150,3 +150,10 @@ def authorize_tool_action(ctx, tool_name, args, registry):
+         # left is the mandatory human CLI review of cli.approval_commands.
+-        if not command_review:
++        # Explicit per-action MCP review now joins mandatory CLI review.
++        from .tool_policy import identify_tool
++        from .action_rules import decision
++        identity = identify_tool(tool_name, registry)
++        needs_review = bool(identity.mcp_server and decision(
++            access, identity.mcp_server, identity.mcp_tool, tool_name)[0] == "ask")
++        # A person's approval prompt applies to access requests only.
++        if not (command_review or needs_review):
+             bind_governance_context(fresh)
+@@ -154,26 +161,12 @@ def authorize_tool_action(ctx, tool_name, args, registry):
+         from agent.redact import redact_sensitive_text
++        from tools.approval import request_governance_action_approval
+         request = {"tool": tool_name, "arguments": _redact(args), "profile": fresh.active_profile}
+         serialized = redact_sensitive_text(json.dumps(request, ensure_ascii=False))
+-        # Never decide against truncated arguments: the omitted part could
+-        # change what executes. Oversize actions get human review instead.
+-        verdict = None
++        if len(serialized) > 12000:
++            return {"approved": False, "source": "policy", "reason": "review_too_large"}
+         fallback = ("This command requires manual approval under the current CLI policy."
+-                    if command_review else "Manual approval is configured for this user.")
+-        if access.approval_mode == "automatic" and not command_review:
+-            if len(serialized) <= 12000 and tool_name not in {"execute_code"}:
+-                try:
+-                    verdict = _ask_model(access, json.loads(serialized))
+-                except Exception as _boundary_error:
+-                    logging.getLogger(__name__).error("authorize_tool_action: operation failed",
+-                        exc_info=(RuntimeError, RuntimeError(type(_boundary_error).__name__), _boundary_error.__traceback__))
+-                    verdict = None
+-            fallback = "Automatic review needs a human decision: unavailable, uncertain, or unsupported action."
+-        if verdict and verdict["decision"] in {"approve", "deny"}:
+-            approved = verdict["decision"] == "approve"
+-            source, reason = "automatic", verdict["reason"]
+-        else:
+-            from tools.approval import request_governance_action_approval
+-            result = request_governance_action_approval(tool_name, serialized, fallback, operation_id)
+-            approved = result.get("approved") is True
+-            source, reason = "manual", str(result.get("message") or fallback)
++                    if command_review else "This connector action requires confirmation.")
++        result = request_governance_action_approval(tool_name, serialized, fallback, operation_id)
++        approved = result.get("approved") is True
++        source, reason = "manual", str(result.get("message") or fallback)
+         current, current_revision = _fresh(fresh)
+diff --git a/hermes_cli/dashboard_governance/context.py b/hermes_cli/dashboard_governance/context.py
+index ad7a087ed8..bf6aa8ca76 100644
+--- a/hermes_cli/dashboard_governance/context.py
++++ b/hermes_cli/dashboard_governance/context.py
+@@ -12,2 +12,3 @@ from typing import Any, Iterator
+
++from .action_rules import parse_rules
+ from .models import EffectiveAccess, GovernanceSubject, GrantSet
+@@ -34,2 +35,3 @@ class DashboardGovernanceContext:
+     project_access_check: Any = None
++    action_project_check: Any = None
+     workspace_path: str = ""
+@@ -169,2 +171,3 @@ def serialize_context_for_env(ctx: DashboardGovernanceContext) -> str:
+             "approval_configured": access.approval_configured,
++            "action_rules": list(getattr(access, "action_rules", ())),
+         },
+@@ -229,2 +232,3 @@ def context_from_env_payload(payload: str) -> DashboardGovernanceContext | None:
+         approval_configured=access_data.get("approval_configured") is True,
++        action_rules=parse_rules(access_data.get("action_rules", ())),
+         grant_sources=tuple(str(item) for item in (access_data.get("grant_sources") or ()) if str(item)),
+diff --git a/hermes_cli/dashboard_governance/loader.py b/hermes_cli/dashboard_governance/loader.py
+index 5e11c0b8c0..473fa8899e 100644
+--- a/hermes_cli/dashboard_governance/loader.py
++++ b/hermes_cli/dashboard_governance/loader.py
+@@ -86,4 +86,11 @@ def _parse_user(email: str, raw: Any) -> GovernanceUser:
+     approval = data.get("approval", {})
+-    if not isinstance(approval, Mapping) or set(approval) - {"mode", "prompt"}:
+-        raise GovernancePolicyError("user approval must contain mode and prompt only")
++    if not isinstance(approval, Mapping) or set(approval) - {"mode", "prompt", "allowed_skills"}:
++        raise GovernancePolicyError("unexpected approval field")
++    if "allowed_skills" in approval:
++        import re
++        allowed_skills = approval["allowed_skills"]
++        if not isinstance(allowed_skills, list) or len(allowed_skills)>150 or any(
++                not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", name)
++                for name in allowed_skills):
++            raise GovernancePolicyError("expected exact skill names for automatic review")
+     approval_mode = approval.get("mode", "manual")
+@@ -96,3 +103,9 @@ def _parse_user(email: str, raw: Any) -> GovernanceUser:
+         raise GovernancePolicyError("automatic approval requires an administrator-authored prompt")
++    from .action_rules import parse_rules
++    try:
++        rules = parse_rules(data.get("action_rules", ()))
++    except ValueError as exc:
++        raise GovernancePolicyError(str(exc)) from exc
+     return GovernanceUser(
++        action_rules=rules,
+         email=_norm_email(email),
+diff --git a/hermes_cli/dashboard_governance/models.py b/hermes_cli/dashboard_governance/models.py
+index 29725fd496..b9eac5b6ea 100644
+--- a/hermes_cli/dashboard_governance/models.py
++++ b/hermes_cli/dashboard_governance/models.py
+@@ -10,3 +10,3 @@ _ALLOWED_MODES = frozenset({"off", "report_only", "enforce"})
+ ACCESS_LEVELS = frozenset({"user", "elevated", "admin"})
+-ACCESS_MODES = frozenset({"whitelist", "blacklist"})
++ACCESS_MODES = frozenset({"whitelist", "blacklist", "role_blacklist"})
+ APPROVAL_MODES = frozenset({"manual", "automatic"})
+@@ -361,2 +361,3 @@ class GovernanceUser:
+     approval_configured: bool = False
++    action_rules: tuple[dict, ...] = ()
+
+@@ -419,2 +420,3 @@ class EffectiveAccess:
+     approval_configured: bool = False
++    action_rules: tuple[dict, ...] = ()
+
+diff --git a/hermes_cli/dashboard_governance/resolver.py b/hermes_cli/dashboard_governance/resolver.py
+index 91d13485f5..df39eb4ef6 100644
+--- a/hermes_cli/dashboard_governance/resolver.py
++++ b/hermes_cli/dashboard_governance/resolver.py
+@@ -148,3 +148,3 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
+             # resource ceiling. Bootstrap ownership is handled separately.
+-            if level == "admin":
++            if level == "admin" and user.access_mode != "role_blacklist":
+                 grants = grants.merge(_wildcard_grants())
+@@ -155,2 +155,4 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
+             sources.append(f"access_mode:{user.access_mode or 'legacy'}")
++        from .action_rules import apply_rules
++        grants = apply_rules(grants, role_ceiling, user)
+         roles.difference_update({"owner", "admin"})
+@@ -193,2 +195,3 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
+         approval_configured=user.approval_configured if user else False,
++        action_rules=user.action_rules if user and email not in policy.bootstrap_admins else (),
+     )
+diff --git a/hermes_cli/dashboard_governance/tool_policy.py b/hermes_cli/dashboard_governance/tool_policy.py
+index dc49494e04..24ad4b619e 100644
+--- a/hermes_cli/dashboard_governance/tool_policy.py
++++ b/hermes_cli/dashboard_governance/tool_policy.py
+@@ -620,23 +620,8 @@ def identify_tool(tool_name: str, registry: Any) -> ToolIdentity:
+
+-def _mcp_tool_allowed(access: EffectiveAccess, identity: ToolIdentity) -> bool:
+-    from .models import grant_matches
+-    grants = access.grants
+-    server_keys = {identity.mcp_server, identity.toolset}
+-    if any(key and grant_matches(access.deny.mcp_servers, key) for key in server_keys):
+-        return False
+-    for key in ("*", identity.mcp_server, identity.toolset):
+-        denied = access.deny.mcp_tools.get(key, frozenset())
+-        if grant_matches(denied, identity.name) or grant_matches(denied, identity.mcp_tool):
+-            return False
+-    server_allowed = any(key and access.allows("mcp_servers", key) for key in server_keys)
+-    if not server_allowed:
+-        return False
+-    for key in ("*", identity.mcp_server, identity.toolset):
+-        allowed_names = grants.mcp_tools.get(key)
+-        if allowed_names and ("*" in allowed_names or identity.name in allowed_names or identity.mcp_tool in allowed_names):
+-            return True
+-    return False
++def _mcp_tool_allowed(access: EffectiveAccess, identity: ToolIdentity, project_check=None) -> bool:
++    from .action_rules import decision
++    return decision(access, identity.mcp_server, identity.mcp_tool, identity.name, project_check=project_check)[0] != "deny"
+
+
+-def decide_tool_access(access: EffectiveAccess | None, tool_name: str, registry: Any) -> AccessDecision:
++def decide_tool_access(access: EffectiveAccess | None, tool_name: str, registry: Any, *, project_check=None) -> AccessDecision:
+     """Return whether *tool_name* may be exposed/executed for access.
+@@ -663,3 +648,3 @@ def decide_tool_access(access: EffectiveAccess | None, tool_name: str, registry:
+     if access.allows("tools", tool_name):
+-        if identity.mcp_server and not _mcp_tool_allowed(access, identity):
++        if identity.mcp_server and not _mcp_tool_allowed(access, identity, project_check):
+             return AccessDecision(False, "tool_not_allowed")
+@@ -667,3 +652,3 @@ def decide_tool_access(access: EffectiveAccess | None, tool_name: str, registry:
+     if identity.mcp_server:
+-        if _mcp_tool_allowed(access, identity):
++        if _mcp_tool_allowed(access, identity, project_check):
+             return AccessDecision(True, "mcp_tool_allowed")
+@@ -818,3 +803,4 @@ def _tool_allowed_for_validated_scope(ctx, tool_name, registry):
+             return _as_bot_denial(ctx, bounded)
+-    return decide_tool_access(ctx.access if ctx is not None else None, tool_name, registry)
++    return decide_tool_access(ctx.access if ctx is not None else None, tool_name, registry,
++                              project_check=getattr(ctx, "action_project_check", None))
+
+diff --git a/hermes_cli/plugins.py b/hermes_cli/plugins.py
+index 14e13ab00e..87e2cbfc24 100644
+--- a/hermes_cli/plugins.py
++++ b/hermes_cli/plugins.py
+@@ -1986,6 +1986,16 @@ def _get_pre_tool_call_directive_details(
+         # approve is held back until the whole list has been scanned for a veto.
+-        if first_approve is None:
+-            rule_key = result.get("rule_key")
++        rule_key = result.get("rule_key")
++        if first_approve is None or (isinstance(rule_key, str) and rule_key.startswith("synthwave-policy:")):
+             first_approve = (message, (rule_key.strip() or None) if isinstance(rule_key, str) else None)
+     if first_approve is not None:
++        if (first_approve[1] or "").startswith("synthwave-policy:"):
++            from agent.redact import redact_sensitive_text
++            import json
++            if modified_args is not None:
++                return _PreToolCallDirective(action="block", message="Action changed during governance review")
++            from hermes_cli.dashboard_governance.audit import _redact
++            summary = redact_sensitive_text(json.dumps(_redact(args or {}), ensure_ascii=False, default=str))
++            if len(summary) > 12000:
++                return _PreToolCallDirective(action="block", message="Action too large to review")
++            first_approve = ((first_approve[0] or tool_name) + "\n" + summary, first_approve[1])
+         return _PreToolCallDirective(action="approve", message=first_approve[0], rule_key=first_approve[1],
+diff --git a/tools/approval.py b/tools/approval.py
+index b0bbe521d0..0adcac62d4 100644
+--- a/tools/approval.py
++++ b/tools/approval.py
+@@ -1167,2 +1167,7 @@ def request_tool_approval(tool_name: str, reason: str, *, rule_key: str = "", ap
+     """
++    if rule_key and rule_key.startswith("synthwave-policy:"):
++        # Enforced autonomy ASK is single-use, even with YOLO or approvals off.
++        import uuid
++        return request_governance_action_approval(
++            tool_name, f"{tool_name} ({rule_key})", reason, uuid.uuid4().hex)
+     description = reason or f"Plugin requires approval for {tool_name}"
+diff --git a/hermes_cli/dashboard_governance/action_rules.py b/hermes_cli/dashboard_governance/action_rules.py
+new file mode 100644
+index 0000000000..56c07c02e4
+--- /dev/null
++++ b/hermes_cli/dashboard_governance/action_rules.py
+@@ -0,0 +1,137 @@
++"""Connector policy contract v1. Vendored unchanged into Hermes (separate Python runtime)."""
++
++from __future__ import annotations
++
++import re
++import time
++from dataclasses import replace
++
++from .models import GrantSet, grant_matches, intersect_grants
++
++ACTION_RULES_VERSION = 1
++_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
++
++
++def local_tool(server, tool):
++    """Match Hermes registration names using the explicitly selected server."""
++    if isinstance(server, str) and isinstance(tool, str):
++        safe = re.sub(r"[^A-Za-z0-9_]", "_", server)
++        for prefix in (f"mcp__{safe}__", f"mcp_{server}_", f"mcp_{safe}_"):
++            if tool.startswith(prefix):
++                return tool[len(prefix):]
++    return tool
++
++
++def parse_rules(rows):
++    if not isinstance(rows, (tuple, list)) or len(rows) > 500:
++        raise ValueError("invalid action rules")
++    seen, result = set(), []
++    for row in rows:
++        if not isinstance(row, dict) or set(row) - {
++            "server",
++            "tool",
++            "effect",
++            "until",
++            "project",
++            "bot",
++        }:
++            raise ValueError("invalid action rule")
++        pair = row.get("server"), row.get("tool")
++        if (
++            not all(isinstance(s, str) and _ID.fullmatch(s) for s in pair)
++            or local_tool(*pair) != pair[1]
++            or pair[1].startswith("mcp__")
++            or pair in seen
++        ):
++            raise ValueError("expected one rule per exact connector and action")
++        seen.add(pair)
++        if row.get("effect") not in ("deny", "ask", "grant"):
++            raise ValueError("invalid action rule effect")
++        if "until" in row and (
++            row["effect"] != "grant"
++            or type(row["until"]) is not int
++            or not 0 < row["until"] < 253402300800
++        ):
++            raise ValueError("only a grant may expire")
++        if "project" in row or "bot" in row:
++            if row["effect"] != "grant" or not all(
++                isinstance(row.get(k), str) and _ID.fullmatch(row[k])
++                for k in ("project", "bot")
++            ):
++                raise ValueError("project grant requires a project and bot")
++        result.append(dict(row))
++    return tuple(result)
++
++
++def apply_rules(grants, ceiling, user):
++    # A grant adds one exact name within the role, never its other tools.
++    # An expiring grant is derived at lookup, never persisted as a wildcard.
++    if user.access_mode == "role_blacklist":
++        servers = frozenset(s for s in grants.mcp_servers if _ID.fullmatch(s))
++        tools = {
++            k: frozenset(v for v in values if _ID.fullmatch(v))
++            for k, values in grants.mcp_tools.items()
++            if k in servers
++        }
++        grants = replace(
++            grants,
++            mcp_servers=servers,
++            mcp_tools=tools,
++            cli_denied_commands=grants.cli_denied_commands
++            | user.grants.cli_denied_commands,
++            file_denied_globs=grants.file_denied_globs | user.grants.file_denied_globs,
++        )
++    if user.access_mode == "whitelist" and ceiling is not None:
++        for rule in user.action_rules:
++            if rule["effect"] != "grant" or (
++                "until" in rule and time.time() >= rule["until"]
++            ):
++                continue
++            server = rule["server"]
++            extra = GrantSet(
++                mcp_servers=frozenset({server}),
++                mcp_tools={server: frozenset({rule["tool"]})},
++            )
++            grants = grants.merge(intersect_grants(extra, ceiling))
++    return grants
++
++
++def decision(access, server, tool, wire="", *, project_check=None):
++    """Evaluate the user layer only. Bot/account/action floors can only narrow it."""
++    toolset = "mcp-" + server
++    wire = wire or "mcp__" + re.sub(r"[^A-Za-z0-9_]", "_", server) + "__" + tool
++    keys = (server, toolset)
++    if grant_matches(access.deny.tools, wire) or grant_matches(
++        access.deny.toolsets, toolset
++    ):
++        return "deny", "tool_deny"
++    if any(grant_matches(access.deny.mcp_servers, k) for k in keys):
++        return "deny", "connector_deny"
++    for key in ("*", *keys):
++        names = access.deny.mcp_tools.get(key, ())
++        if grant_matches(names, wire) or grant_matches(names, tool):
++            return "deny", "action_deny"
++    rule = next(
++        (r for r in access.action_rules if r["server"] == server and r["tool"] == tool),
++        None,
++    )
++    if rule and rule["effect"] == "deny":
++        return "deny", "explicit_deny"
++    if not any(access.allows("mcp_servers", k) for k in keys):
++        return "deny", "connector_missing"
++    for key in ("*", *keys):
++        names = access.grants.mcp_tools.get(key, ())
++        if "*" in names or wire in names or tool in names:
++            if rule and rule["effect"] == "ask":
++                return "ask", "mandatory_review"
++            if rule and rule.get("until") and time.time() >= rule["until"]:
++                # An already bound context may predate expiry.
++                return "deny", "expired"
++            if rule and rule.get("project"):
++                if (
++                    not callable(project_check)
++                    or project_check(rule["project"], rule["bot"]) is not True
++                ):
++                    return "deny", "project_required"
++            return "allow", "wildcard" if "*" in names or key == "*" else "named"
++    return "deny", "action_missing"
+diff --git a/tests/test_governance_management.py b/tests/test_governance_management.py
+new file mode 100644
+index 0000000000..bcacbbea06
+--- /dev/null
++++ b/tests/test_governance_management.py
+@@ -0,0 +1,138 @@
++from types import SimpleNamespace
++import json
++from tools import approval
++from hermes_cli.dashboard_governance import action_approval as review
++from hermes_cli.dashboard_governance.context import (
++    DashboardGovernanceContext,
++    governance_context,
++)
++from hermes_cli.dashboard_governance.loader import load_governance_policy
++from hermes_cli.dashboard_governance.models import GovernanceSubject
++from hermes_cli.dashboard_governance.resolver import resolve_effective_access
++from hermes_cli.dashboard_governance.tool_policy import decide_tool_access
++
++
++def test_mandatory_ask_ignores_skip(monkeypatch):
++    monkeypatch.setattr(approval, "_yolo_active", lambda: True)
++    monkeypatch.setattr(approval.approval_context, "_get_approval_mode", lambda: "off")
++    monkeypatch.setattr(approval, "_resolve_cli_approval_callback", lambda: None)
++    assert not approval.request_tool_approval(
++        "test", "review", rule_key="synthwave-policy:mail:abc"
++    )["approved"]
++    assert approval.request_tool_approval("test", "review", rule_key="other")[
++        "approved"
++    ]
++
++
++def test_mcp_scope_and_review(tmp_path, monkeypatch):
++    path = tmp_path / "policy.yaml"
++    rule = {"server": "agenda", "tool": "write", "effect": "ask"}
++    policy = {
++        "mode": "enforce",
++        "roles": {
++            "reader": {
++                "grants": {
++                    "permissions": ["chat:use"],
++                    "profiles": ["default"],
++                    "mcp": {
++                        "servers": ["agenda"],
++                        "tools": {"agenda": ["read", "write"]},
++                    },
++                }
++            }
++        },
++        "users": {
++            "reader@test": {
++                "roles": ["reader"],
++                "access_mode": "role_blacklist",
++                "action_rules": [rule],
++            }
++        },
++    }
++    path.write_text(json.dumps(policy))
++    subject = GovernanceSubject(email="reader@test")
++    access = resolve_effective_access(load_governance_policy(path=path), subject)
++    registry = SimpleNamespace(
++        get_entry=lambda name: SimpleNamespace(toolset="mcp-agenda")
++    )
++    assert not decide_tool_access(access, "mcp__agenda__unknown", registry).allowed
++    assert decide_tool_access(access, "mcp__agenda__read", registry).allowed
++    ctx = DashboardGovernanceContext(
++        subject=subject,
++        access=access,
++        active_profile="default",
++        session_id="test",
++        approval_policy_path=str(path),
++    )
++    called = []
++    monkeypatch.setattr(
++        approval,
++        "request_governance_action_approval",
++        lambda *a: called.append(a) or {"approved": False},
++    )
++    with governance_context(ctx):
++        assert not review.authorize_tool_action(
++            ctx, "mcp__agenda__write", {}, registry
++        )["approved"]
++        assert len(called) == 1
++        rule["effect"] = "deny"
++        path.write_text(json.dumps(policy))
++        assert not review.authorize_tool_action(
++            ctx, "mcp__agenda__write", {}, registry
++        )["approved"]
++        assert len(called) == 1
++
++
++def test_scoped_grant_checks_live_project_and_expiry(tmp_path, monkeypatch):
++    from hermes_cli.dashboard_governance import action_rules
++    from hermes_cli.dashboard_governance.tool_policy import tool_allowed_for_context
++
++    path = tmp_path / "policy.yaml"
++    subject = GovernanceSubject(email="reader@test")
++    registry = SimpleNamespace(
++        get_entry=lambda name: SimpleNamespace(toolset="mcp-agenda")
++    )
++    end = int(action_rules.time.time()) + 600
++    policy = {
++        "mode": "enforce",
++        "roles": {
++            "member": {
++                "grants": {
++                    "mcp": {"servers": ["agenda"], "tools": {"agenda": ["read"]}}
++                }
++            }
++        },
++        "users": {
++            subject.email: {
++                "roles": ["member"],
++                "access_mode": "whitelist",
++                "action_rules": [
++                    {
++                        "server": "agenda",
++                        "tool": "read",
++                        "effect": "grant",
++                        "project": "p1",
++                        "bot": "blue",
++                        "until": end,
++                    }
++                ],
++            }
++        },
++    }
++    path.write_text(json.dumps(policy))
++    access = resolve_effective_access(load_governance_policy(path=path), subject)
++    live = [True]
++    ctx = DashboardGovernanceContext(
++        subject=subject,
++        access=access,
++        active_profile="blue",
++        action_project_check=lambda pid, bot: live[0] and (pid, bot) == ("p1", "blue"),
++    )
++    name = "mcp__agenda__read"
++    assert not decide_tool_access(access, name, registry).allowed
++    assert tool_allowed_for_context(ctx, name, registry).allowed
++    live[0] = False
++    assert not tool_allowed_for_context(ctx, name, registry).allowed
++    live[0] = True
++    monkeypatch.setattr(action_rules.time, "time", lambda: end)
++    assert not tool_allowed_for_context(ctx, name, registry).allowed

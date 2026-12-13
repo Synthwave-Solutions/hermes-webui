@@ -93,6 +93,7 @@
 <link rel="stylesheet" href="static/help-tour.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/help-guide.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/bot-builder.css?v=__WEBUI_VERSION__-bot-editor2">
+<link rel="stylesheet" href="static/governance-desk.css?v=__WEBUI_VERSION__-gov1">
 
   <!-- KaTeX math rendering CSS (loaded eagerly from vendored assets to prevent font CSP noise) -->
   <link rel="stylesheet" href="static/vendor/katex/0.16.22/katex.min.css">
@@ -1133,6 +1134,7 @@
       <div class="main-view-body gov-main-body">
         <div class="gov-tab-bar" role="tablist">
           <button type="button" class="gov-tab active" data-gov-tab="overview" onclick="_govSwitchTab('overview')" data-i18n="governance_overview">Overview</button>
+          <button type="button" class="gov-tab" data-gov-tab="desk" onclick="_govSwitchTab('desk')" hidden>Toegang &amp; adminchat</button>
           <button type="button" class="gov-tab" data-gov-tab="users" onclick="_govSwitchTab('users')" data-i18n="governance_users">Users</button>
           <button type="button" class="gov-tab" data-gov-tab="groups" onclick="_govSwitchTab('groups')" data-i18n="governance_groups">Groups</button>
           <button type="button" class="gov-tab" data-gov-tab="approvals" onclick="_govSwitchTab('approvals')"><span data-i18n="governance_approvals">Approvals</span><span class="gov-tab-badge" id="govApprovalsBadge" style="display:none"></span></button>
@@ -1141,6 +1143,7 @@
           <button type="button" class="gov-tab" data-gov-tab="audit" onclick="_govSwitchTab('audit')" data-i18n="governance_audit">Audit</button>
         </div>
         <div class="main-view-content gov-content">
+          <div class="gov-tab-pane" id="govPaneDesk"></div>
           <div class="gov-tab-pane active" id="govPaneOverview"><div class="gov-muted" data-i18n="loading">Loading...</div></div>
           <div class="gov-tab-pane" id="govPaneUsers"></div>
           <div class="gov-tab-pane" id="govPaneGroups"></div>
@@ -2207,7 +2210,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<script src="static/i18n.js?v=__WEBUI_VERSION__-bot-editor2" defer></script>
+<script src="static/i18n.js?v=__WEBUI_VERSION__-bot-editor2-gov1" defer></script>
 <script src="static/icons.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/assistant_turn_anchors.js?v=__WEBUI_VERSION__" defer></script>
 <link rel="stylesheet" href="static/skill_learning_activity.css?v=__WEBUI_VERSION__">
@@ -2278,7 +2281,8 @@
 <script src="static/bot-knowledge.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/bot-screens-link.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/bot-builder.js?v=__WEBUI_VERSION__-bot-editor2" defer></script>
-<script src="static/governance.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/governance-desk.js?v=__WEBUI_VERSION__-gov1" defer></script>
+<script src="static/governance.js?v=__WEBUI_VERSION__-gov1" defer></script>
 <dialog id="chatConnectorsDialog" class="chat-connectors-dialog" aria-labelledby="chatConnectorsTitle">
   <header><h2 id="chatConnectorsTitle" data-i18n="chat_connect_title">Connectors</h2><button type="button" class="sm-btn" id="chatConnectorsClose" data-i18n="help_tour_close">Close</button></header>
   <p data-i18n="chat_connect_intro">Browse MCP servers, CLI tools and APIs for this chat. Changes to your chat selection apply from your next turn.</p>

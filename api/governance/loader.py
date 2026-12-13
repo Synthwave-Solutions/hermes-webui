@@ -18,6 +18,7 @@ import os
 import re
 import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -124,8 +125,15 @@ def _parse_user(email: str, raw: Any) -> GovernanceUser:
         if name in data and (not isinstance(value, str) or value not in allowed):
             raise GovernancePolicyError(f"invalid user {name}: expected one of {', '.join(sorted(allowed))}")
     approval = data.get("approval", {})
-    if not isinstance(approval, Mapping) or set(approval) - {"mode", "prompt"}:
-        raise GovernancePolicyError("user approval must contain mode and prompt only")
+    if not isinstance(approval, Mapping) or set(approval) - {"mode", "prompt", "allowed_skills"}:
+        raise GovernancePolicyError("unexpected approval field")
+    if "allowed_skills" in approval:
+        import re
+        allowed_skills = approval["allowed_skills"]
+        if not isinstance(allowed_skills, list) or len(allowed_skills)>150 or any(
+                not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", name)
+                for name in allowed_skills):
+            raise GovernancePolicyError("expected exact skill names for automatic review")
     approval_mode = approval.get("mode", "manual")
     prompt = approval.get("prompt", "")
     if not isinstance(approval_mode, str) or approval_mode not in APPROVAL_MODES:
@@ -134,7 +142,13 @@ def _parse_user(email: str, raw: Any) -> GovernanceUser:
         raise GovernancePolicyError("user approval prompt must be a string of at most 8000 characters")
     if approval_mode == "automatic" and not prompt.strip():
         raise GovernancePolicyError("automatic approval requires an administrator-authored prompt")
+    from .action_rules import parse_rules
+    try:
+        rules = parse_rules(data.get("action_rules", ()))
+    except ValueError as exc:
+        raise GovernancePolicyError(str(exc)) from exc
     return GovernanceUser(
+        action_rules=rules,
         email=_norm_email(email),
         roles=tuple(str(v) for v in (data.get("roles") or []) if str(v).strip()),
         groups=tuple(str(v) for v in (data.get("groups") or []) if str(v).strip()),
@@ -514,6 +528,20 @@ _POLICY_MUTATION_LOCK = threading.Lock()
 
 def policy_mutation_lock() -> threading.Lock:
     return _POLICY_MUTATION_LOCK
+
+
+@contextmanager
+def policy_write_lock():
+    """Serialize cooperating WebUI writers across workers on the VPS."""
+    with _POLICY_MUTATION_LOCK:
+        policy = resolve_policy_path()
+        if os.name != "posix" or not policy.parent.is_dir():
+            yield
+            return
+        import fcntl
+        with policy.with_suffix(".mutation.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
 
 # Injectable policy accessor: tests swap the loader without touching the

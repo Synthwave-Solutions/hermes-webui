@@ -155,6 +155,9 @@ def _translate_context(agent_mod, policy, email: str, groups: tuple[str, ...],
         # the turn unrestricted (governance_inactive); refuse instead so the
         # caller applies the per-mode failure policy.
         raise GovernanceBindingError("agent governance payload did not round-trip")
+    if access.action_rules or access.access_mode == "role_blacklist":
+        if getattr(ctx.access, "action_rules", None) != access.action_rules:
+            raise GovernanceBindingError("Runtime does not support connector rules")
     if access.access_mode or access.access_level or not access.deny.is_empty() or access.approval_configured:
         import json
         encoded = json.loads(payload).get("access", {})
@@ -246,6 +249,21 @@ def bind_governed_agent_turn(identity: Any, *, active_profile: str = "default",
         from .loader import resolve_policy_path
         fields = getattr(ctx, "__dataclass_fields__", {})
         updates = {}
+        if "action_project_check" in fields and project_workspace:
+            def check_project(pid, bot):
+                from api.models import get_session
+                from api.project_collaboration import project_for
+                from api.group_chat import bot_allowed
+                session = get_session(session_id)
+                project = project_for(pid)
+                return bool(project and project.get("collaboration") and not project.get("deleted")
+                            and project.get("workspace") == project_workspace
+                            and getattr(session, "project_shared", False)
+                            and getattr(session, "project_id", None) == pid
+                            and (email == project.get("owner_email") or email in project.get("members", []))
+                            and bot == active_profile and bot in project.get("bot_participants", [])
+                            and bot_allowed({"email": email, "groups": list(_identity_groups(identity))}, bot))
+            updates["action_project_check"] = check_project
         if _has_bot_policy:
             if "bot_access_check" not in fields:
                 raise GovernanceBindingError("This engine does not support fresh bot access checks")

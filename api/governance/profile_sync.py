@@ -34,7 +34,7 @@ def _python() -> str:
     return sys.executable
 
 
-def _spawn(cmd: list[str], reason: str, email: str | None) -> None:
+def _spawn(cmd: list[str], reason: str, email: str | None) -> bool:
     """Run the sync subprocess, appending output to the sync log."""
     try:
         SYNC_LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -42,11 +42,13 @@ def _spawn(cmd: list[str], reason: str, email: str | None) -> None:
         with open(SYNC_LOG, "a", encoding="utf-8") as log:
             log.write(f"--- {stamp} trigger reason={reason} target={email or 'ALL'}\n")
             log.flush()
-            subprocess.run(
+            result = subprocess.run(
                 cmd, stdout=log, stderr=subprocess.STDOUT, timeout=_TIMEOUT_S,
             )
+            return result.returncode == 0
     except Exception:
         logger.exception("governance profile sync failed (reason=%s)", reason)
+        return False
 
 
 def trigger_profile_sync(email: str | None = None, *, reason: str = "") -> bool:

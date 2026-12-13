@@ -36,6 +36,9 @@ function _govIsAdmin(me) {
 /** Show/hide every governance nav button. Cosmetic only; server enforces. */
 function govApplyVisibility(me) {
   const show = _govIsAdmin(me);
+  const desk = document.querySelector('[data-gov-tab="desk"]');
+  if (desk) desk.hidden = !show || !(me.is_bootstrap_admin || (me.permissions || []).some(key => ['*','governance:write'].includes(key)));
+  if ((!show || desk?.hidden) && typeof GovernanceDesk !== 'undefined') GovernanceDesk.close();
   document.querySelectorAll('[data-panel="governance"]').forEach(btn => {
     btn.style.display = show ? '' : 'none';
   });
@@ -67,9 +70,9 @@ async function loadGovernance() {
   return true;
 }
 
-async function _govSwitchTab(name) {
+async function _govSwitchTab(name, selected) {
   _govEnsureWorkspacesTab();
-  const tab = ['overview', 'users', 'groups', 'workspaces', 'approvals', 'integrations', 'preview', 'audit'].includes(name) ? name : 'overview';
+  const tab = ['overview', 'desk', 'users', 'groups', 'workspaces', 'approvals', 'integrations', 'preview', 'audit'].includes(name) ? name : 'overview';
   _govTab = tab;
   document.querySelectorAll('#mainGovernance .gov-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.govTab === tab);
@@ -77,6 +80,10 @@ async function _govSwitchTab(name) {
   document.querySelectorAll('#mainGovernance .gov-tab-pane').forEach(pane => {
     pane.classList.toggle('active', pane.id === 'govPane' + tab.charAt(0).toUpperCase() + tab.slice(1));
   });
+  if (typeof GovernanceDesk !== 'undefined') {
+    if (tab === 'desk') return GovernanceDesk.open(selected);
+    GovernanceDesk.close();
+  }
   if (tab === 'overview') await _govLoadOverview();
   if (tab === 'users') await _govLoadUsers();
   if (tab === 'groups') await _govLoadGroups();
@@ -211,6 +218,7 @@ async function _govLoadUsers(expectedDraft) {
   if (expectedDraft && expectedDraft !== _govUserDraftSignature()) return;
   _govEtag = data.etag || _govEtag;
   const users = data.users || {};
+  const showAccess = document.querySelector('[data-gov-tab="desk"]')?.hidden === false;
   const rows = Object.keys(users).sort().map(email => {
     const entry = users[email] || {};
     return '<tr>' +
@@ -219,6 +227,8 @@ async function _govLoadUsers(expectedDraft) {
       '<td>' + _govEsc((entry.roles || []).join(', ')) + '</td>' +
       '<td>' + _govEsc((entry.groups || []).join(', ')) + '</td>' +
       '<td class="gov-row-actions">' +
+        (showAccess && !(data.bootstrap_admins || []).includes(email) ?
+          '<button type="button" class="gov-btn" data-user="' + _govEsc(email) + '" onclick="_govSwitchTab(&quot;desk&quot;, this.dataset.user)">Toegang</button>' : '') +
         '<button type="button" class="gov-btn" onclick="_govEditUser(' + _govEsc(JSON.stringify(email)) + ')">' + _govT('governance_edit', 'Edit') + '</button>' +
         '<button type="button" class="gov-btn danger" onclick="_govDeleteUser(' + _govEsc(JSON.stringify(email)) + ')">' + _govT('governance_delete', 'Delete') + '</button>' +
       '</td></tr>';
@@ -461,7 +471,8 @@ function _govUserPolicyHtml() {
     '<select id="govUserAccessMode" aria-describedby="govUserPolicyHint" onchange="_govUserPolicyChanged()">' +
       option('', 'governance_legacy_policy', 'Keep existing policy') +
       option('whitelist', 'governance_mode_whitelist', 'Whitelist — deny until allowed') +
-      option('blacklist', 'governance_mode_blacklist', 'Blacklist — allow except denied') + '</select>' +
+      option('role_blacklist', 'governance_role_blacklist', 'Blacklist within role') +
+      option('blacklist', 'governance_mode_blacklist', 'Legacy blacklist · broad access') + '</select>' +
       '<div id="govUserPolicyHint" class="gov-muted"></div></div>' +
     '<div class="gov-form-row"><label for="govUserApprovalMode">' + _govT('governance_approval_flow', 'Access request review') + '</label>' +
     '<select id="govUserApprovalMode" onchange="_govUserPolicyChanged()">' +
@@ -491,8 +502,9 @@ function _govUserPolicyChanged() {
   const hint = $('govUserPolicyHint');
   if (hint) hint.textContent = mode === 'whitelist'
     ? _govT('governance_whitelist_hint', 'Starts with no capabilities. Allow each needed capability below, within the assigned role and resource access.')
+    : mode === 'role_blacklist' ? _govT('governance_role_hint', 'Only rights within the role and groups, minus exclusions. Connector tools must be named explicitly.')
     : mode === 'blacklist'
-      ? _govT('governance_blacklist_hint', 'Allows capabilities within the assigned role and resource access, except items denied below.')
+      ? _govT('governance_blacklist_hint', 'Legacy mode gives broad access beyond roles, including new connectors unless explicitly excluded.')
       : _govT('governance_legacy_hint', 'Preserves the existing role, group and user grant behavior until you choose a mode.');
   const approvalMode = ($('govUserApprovalMode') || {}).value;
   const automatic = approvalMode === 'automatic';
@@ -929,7 +941,7 @@ async function _govSaveUser() {
     roles: _govChipsGet('govUserRolesSel'),
     groups: _govChipsGet('govUserGroupsSel'),
   };
-  if (approvalMode) entry.approval = { mode: approvalMode, prompt: approvalPrompt };
+  if (approvalMode) entry.approval = { ...(previous.approval || {}), mode: approvalMode, prompt: approvalPrompt };
   else delete entry.approval;
   const level = String(($('govUserAccessLevel') || {}).value || '');
   const mode = String(($('govUserAccessMode') || {}).value || '');

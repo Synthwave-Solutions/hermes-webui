@@ -29,7 +29,7 @@ from api.governance.loader import (
     immutable_field_changes,
     parse_governance_policy,
     policy_etag,
-    policy_mutation_lock,
+    policy_write_lock,
     save_governance_policy,
 )
 from api.governance.models import GovernanceSubject, _norm_email
@@ -50,7 +50,7 @@ _GROUP_ENTRY_KEYS = frozenset({"description", "sso_groups", "roles", "grants", "
 # Group flags of plan 2.5 that an editor unaware of them must not drop: a
 # group update without the key keeps the stored value (send false to clear).
 _GROUP_KEPT_FLAGS = ("delegable", "external")
-_USER_ENTRY_KEYS = frozenset({"description", "roles", "groups", "grants", "deny", "access_level", "access_mode", "approval"})
+_USER_ENTRY_KEYS = frozenset({"description", "roles", "groups", "grants", "deny", "access_level", "access_mode", "approval", "action_rules"})
 
 
 # ── Caller resolution ────────────────────────────────────────────────────────
@@ -365,7 +365,7 @@ def _mutate_policy(handler, parsed, subject: GovernanceSubject, *, op: str, targ
     response (404/409/400). The whole cycle runs under the process-wide
     policy mutation lock so two concurrent admin edits can never interleave.
     """
-    with policy_mutation_lock():
+    with policy_write_lock():
         try:
             current_policy = get_policy()
         except GovernancePolicyError as exc:
@@ -549,7 +549,7 @@ def _handle_policy_replace(handler, parsed, policy, subject, access) -> bool:
     if body is None:
         return True
 
-    with policy_mutation_lock():
+    with policy_write_lock():
         try:
             current_policy = get_policy()
         except GovernancePolicyError as exc:
@@ -814,6 +814,17 @@ def _handle_user_update(handler, parsed, policy, subject, access) -> bool:
         if not found:
             j(handler, {"error": "not_found", "message": f"unknown user: {email}"}, status=404)
             return None
+        # Connector rules and AI limits are managed via confirmed changes only.
+        if "action_rules" in entry and entry["action_rules"] != before.get("action_rules",[]):
+            j(handler, {"error":"use_governance_changes"},status=409)
+            return None
+        existing_limits = (before.get("approval") or {}).get("allowed_skills")
+        if existing_limits is not None and entry.get("approval") != before.get("approval"):
+            j(handler, {"error":"use_governance_changes","message":"Gebruik Toegang & adminchat voor de AI-regels."},status=409)
+            return None
+        # Clients predating the action editor must not silently erase rules.
+        if "action_rules" in before and "action_rules" not in entry:
+            entry["action_rules"] = before["action_rules"]
         users[email] = entry
         raw["users"] = users
         return before, entry
@@ -1471,7 +1482,7 @@ def decide_grant_request(key: str, decision: str, subject: GovernanceSubject, re
     if decision not in ("approve", "reject"):
         return 400, {"error": "invalid_payload", "message": "decision must be approve or reject"}
     decided_by = subject.normalized_email or str(subject.email or "").strip().lower()
-    with policy_mutation_lock(), approvals._REGISTRY_LOCK:
+    with policy_write_lock(), approvals._REGISTRY_LOCK:
         entry = approvals.get(approvals.KIND_GRANT, key)
         if entry is None:
             return 404, {"error": "not_found", "message": f"unknown grant request: {key}"}
@@ -1494,6 +1505,17 @@ def decide_grant_request(key: str, decision: str, subject: GovernanceSubject, re
                 return 409, {"error": "stale_review", "message": "Automatic review is no longer enabled"}
         payload = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
         digest = _approval_digest(entry)
+        if decision == "approve" and source == "automatic":
+            # Never let a prompt alone provision secrets, a bot, a connector or admin rights.
+            from api.governance.changes import _entry
+            if _norm_email(str(payload.get("email") or "")) != owner or owner not in current_policy.users:
+                return 403, {"error":"review_owner_mismatch"}
+            settings = original_raw["users"][_entry(original_raw, owner)].get("approval", {})
+            kind = payload.get("gkind")
+            allowed = settings.get("allowed_skills")
+            if (kind not in ("skill", "cli", "route") or
+                    (allowed is not None and (kind != "skill" or payload.get("value") not in allowed))):
+                return 403, {"error":"manual_review_required"}
         if decision == "approve" and str(payload.get("gkind") or "").startswith("bot_"):
             # A bot ran into its own capability list: widen that bot in the
             # Bot Builder, not the person's policy entry.
@@ -1706,6 +1728,43 @@ def _handle_approvals_decide(handler, parsed, policy, subject, access) -> bool:
 
 # ── Dispatch ─────────────────────────────────────────────────────────────────
 
+def _handle_changes(handler, parsed, policy, subject, access):
+    from api.governance import changes
+
+    if not _require_governance_admin(handler, access, subject, policy):
+        return True
+    identity = _caller_identity(handler) or {}
+    if (identity.get("method") == "auth_disabled" or
+            not identity.get("email") or handler.headers.get("X-Governance-Intent") != "interactive" or
+            handler.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")):
+        j(handler, {"error":"forbidden","message":"Een aangemelde beheerder is vereist."}, status=403)
+        return True
+    body = _read_json(handler)
+    if body is None:
+        return True
+    match = str(handler.headers.get("If-Match", "")).strip('"')
+    try:
+        with policy_write_lock():
+            fresh = get_policy()
+            actor = subject_from_identity(identity, fresh)
+            out = changes.run(fresh, actor, body, match)
+            if out.get("sync"):
+                _audit_policy_change(actor, fresh.mode, parsed, op="change_" + out.get("channel","retry"),
+                                     target=out["sync"], old_etag=match, new_etag=out["etag"],
+                                     after={"id":out["id"], "author":out.get("author")})
+        if out.get("sync"):
+            out["status"] = changes.start_sync(out["id"],out["sync"],out["etag"])
+        j(handler, out)
+    except changes.Refused as exc:
+        j(handler, {"error":"change_refused","message":str(exc)},status=exc.status)
+    except (ValueError,TypeError):
+        j(handler, {"error":"invalid_change","message":"Controleer de actie, connector en beleidsvelden."},status=422)
+    except Exception:
+        logger.exception("governance change unavailable")
+        j(handler, {"error":"change_failed","message":"Controleer de status in de wijzigingshistorie."},status=500)
+    return True
+
+
 _GET_ROUTES = {
     "/api/governance/me": _handle_me,
     "/api/governance/policy": _handle_policy_get,
@@ -1723,6 +1782,7 @@ _GET_ROUTES = {
 }
 
 _POST_ROUTES = {
+    "/api/governance/changes": _handle_changes,
     "/api/governance/approvals/resume": _handle_approval_resume,
     "/api/governance/policy": _handle_policy_replace,
     "/api/governance/validate": _handle_validate,

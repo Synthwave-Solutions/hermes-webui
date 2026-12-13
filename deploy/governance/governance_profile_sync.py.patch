@@ -1,0 +1,69 @@
+--- a/governance_profile_sync.py
++++ b/governance_profile_sync.py
+@@ -28,6 +28,7 @@
+ from __future__ import annotations
+
+ import argparse
++from dataclasses import replace
+ import datetime
+ import fcntl
+ import json
+@@ -673,6 +674,17 @@
+     return "seed-user-profile"
+
+
++def permanent_profile_access(policy, email):
++    # A short-lived or project-only grant must never install shared credentials.
++    user = policy.users[email]
++    permanent = tuple(r for r in user.action_rules if "project" not in r and "until" not in r)
++    if permanent != user.action_rules:
++        users = dict(policy.users)
++        users[email] = replace(user, action_rules=permanent)
++        policy = replace(policy, users=users)
++    return resolve_effective_access(policy, GovernanceSubject(email=email))
++
++
+ def ensure_policy_profile_grant(raw: dict, email: str, name: str) -> bool:
+     users = raw.setdefault("users", {})
+     entry = users.setdefault(email, {})
+@@ -688,6 +700,7 @@
+     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+     ap.add_argument("--apply", action="store_true", help="write changes (default: dry run)")
+     ap.add_argument("--user", action="append", help="limit to specific email(s)")
++    ap.add_argument("--policy-read-only",action="store_true",help="synchronise a confirmed profile without changing grants")
+     args = ap.parse_args()
+
+     # Concurrent triggers (webui login + governance edits) serialize on an
+@@ -702,11 +715,13 @@
+     policy_dirty = False
+     only = {u.strip().lower() for u in (args.user or [])}
+
++    if args.policy_read_only and (len(only)!=1 or not only.issubset(set(policy.users)-set(SKIP_EMAILS))):
++        return 2
+     for email in sorted(policy.users):
+         if email in SKIP_EMAILS or (only and email not in only):
+             continue
+         name = profile_name_for(email)
+-        access = resolve_effective_access(policy, GovernanceSubject(email=email))
++        access = permanent_profile_access(policy, email)
+         profile_dir, dir_action = ensure_profile_dir(name, args.apply)
+         actions = [dir_action] if dir_action != "unchanged" else []
+
+@@ -742,7 +757,7 @@
+         elif not args.apply:
+             actions.extend(["config", "create-soul", "create-env"])
+
+-        if ensure_policy_profile_grant(raw, email, name):
++        if not args.policy_read_only and ensure_policy_profile_grant(raw, email, name):
+             policy_dirty = True
+             actions.append("policy-grant")
+
+@@ -758,6 +773,8 @@
+             missing = sorted(mcp_granted - set(main_servers))
+             if missing:
+                 print(f"  WARNING: granted MCP servers not in main config, skipped: {', '.join(missing)}")
++                if args.policy_read_only:
++                    return 3
+
+     if policy_dirty:
+         if args.apply:

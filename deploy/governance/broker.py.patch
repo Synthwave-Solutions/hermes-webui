@@ -1,0 +1,111 @@
+--- a/broker.py
++++ b/broker.py
+@@ -374,21 +374,29 @@
+         return ident
+
+
+-def is_beheerder(email: str) -> bool:
+-    """Beheerder volgens het beleid zelf, niet volgens een tweede lijstje.
++def _beheer_api():
++    """Import the installed WebUI policy contract, never a path from tool input."""
++    import sys
++    root = Path.home() / "hermes-webui"
++    if str(root) not in sys.path:
++        sys.path.insert(0,str(root))
++    from api.governance import changes, loader
++    if loader.resolve_policy_path().resolve() != POLICY.resolve():
++        raise Geweigerd("De beheerinterface en broker gebruiken ander beleid.")
++    return changes, loader
+
+-    Een aparte lijst hier zou vroeg of laat afwijken van het beleid, en dan
+-    bestuurt iemand de governance die er in de governance niet meer in staat.
+-    """
++
++def is_beheerder(email: str) -> bool:
++    # Preserve the old broker audience as an upper bound during migration.
+     try:
+-        policy = yaml_laad(POLICY)
++        changes, loader = _beheer_api()
++        policy = loader.get_policy()
++        who = email.strip().lower()
++        user = policy.users.get(who)
++        eligible = who in policy.bootstrap_admins or (user and {"owner","admin"} & set(user.roles))
++        return bool(eligible and changes._access(policy,who).has_permission("governance:write"))
+     except Exception:
+         return False
+-    admins = {e.strip().lower() for e in (policy.get("bootstrap_admins") or [])}
+-    if email.lower() in admins:
+-        return True
+-    entry = (policy.get("users") or {}).get(email.lower()) or {}
+-    return bool({"owner", "admin"} & {r.lower() for r in (entry.get("roles") or [])})
+
+
+ # ── voorgenomen wijzigingen ───────────────────────────────────────────────────
+@@ -433,6 +441,15 @@
+
+
+ TOOL_SPECS = [
++    {"name":"toegang_beheren",
++     "description":"Controleer een connectoractie of bereid een wijziging in SynthPulse voor. "
++       "Bijvoorbeeld Controleer agenda/read, Blokkeer agenda/write, Geef agenda/read voor 2 uur, "
++       "Vraag akkoord voor gmail/send, Whitelist of Blacklist binnen rol. "
++       "Bevestiging kan uitsluitend door de beheerder in Governance bij Toegang & adminchat.",
++     "inputSchema":{"type":"object","additionalProperties":False,
++       "properties":{"wie":{"type":"string"},"opdracht":{"type":"string"},
++                     "project":{"type":"string"},"bot":{"type":"string"}},
++       "required":["wie","opdracht"]}},
+     {"name": "overzicht", "description":
+      "Alle toegangslagen van het hele platform naast elkaar, per persoon: rol, "
+      "groep, Hermes-profiel, mappenbegrenzing, SynthPulse-account, agents, "
+@@ -521,6 +538,26 @@
+
+     # -- lezen ------------------------------------------------------------
+
++    def toegang_beheren(self, ident, args):
++        changes, loader = _beheer_api()
++        if set(args) - {"wie","opdracht","project","bot"}:
++            raise Geweigerd("Alleen een controle of voorstel is mogelijk.")
++        data = {"op":"chat","target":email_ok(args.get("wie") or ""),
++                "message":args.get("opdracht"),"project":args.get("project"),"bot":args.get("bot")}
++        try:
++            with loader.policy_write_lock():
++                policy = loader.get_policy()
++                subject = changes.GovernanceSubject(email=ident.email)
++                result = changes.run(policy, subject, data, loader.policy_etag(policy.raw))
++        except (changes.Refused, ValueError) as exc:
++            raise Geweigerd(str(exc)) from exc
++        # The model receives no change token, privileged prompt or interactive proof.
++        if "id" in result:
++            return ("Voorstel voor " + data["target"] + " opgeslagen. Nog niets toegepast. "
++                    "Controleer en bevestig het in Governance → Toegang & adminchat → Voorstellen en wijzigingen.")
++        return json.dumps({k:result[k] for k in ("outcome","reason","mode","level","roles","approval") if k in result},
++                          ensure_ascii=False)
++
+     def overzicht(self, ident: Identiteit, args: dict) -> str:
+         rc, uit = draai([PYTHON, str(SCRIPTS / "synthpulse_governance_audit.py")],
+                         self.timeout)
+@@ -915,6 +952,12 @@
+         return stappen
+
+     def _schrijf_wijziging(self, payload: dict) -> str:
++        # Legacy project and provisioning recipes share the writer lock.
++        _, loader = _beheer_api()
++        with loader.policy_write_lock():
++            return self._schrijf_onder_slot(payload)
++
++    def _schrijf_onder_slot(self, payload: dict) -> str:
+         soort, email = payload["soort"], payload.get("wie", "")
+         if soort == "project":
+             actie = "grant" if payload["actie"] == "toekennen" else "revoke"
+@@ -1144,7 +1187,10 @@
+
+ INSTRUCTIES = (
+     "Het besturingspaneel van de governance van dit platform. Begin bij "
+-    "overzicht om te zien hoe het er nu voor staat. Wijzigen gaat altijd in "
++    "overzicht om te zien hoe het er nu voor staat. Gebruik toegang_beheren "
++    "voor connectoracties, toegangsmodus en aanvraagregels. Dit maakt alleen "
++    "voorstellen die een mens in Toegang & adminchat moet bevestigen. "
++    "Voor andere wijzigingen werkt de oude route in "
+     "twee stappen: voorbereiden toont wat er verandert, en pas na akkoord van "
+     "de beheerder voer je het door met de code. Verzin nooit zelf een code. "
+     "Een wijziging raakt alleen de persoon om wie het gaat."

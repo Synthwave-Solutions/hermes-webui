@@ -7,7 +7,7 @@ from typing import Any, Mapping
 
 _ALLOWED_MODES = frozenset({"off", "report_only", "enforce"})
 ACCESS_LEVELS = frozenset({"user", "elevated", "admin"})
-ACCESS_MODES = frozenset({"whitelist", "blacklist"})
+ACCESS_MODES = frozenset({"whitelist", "blacklist", "role_blacklist"})
 APPROVAL_MODES = frozenset({"manual", "automatic"})
 
 
@@ -390,6 +390,7 @@ class GovernanceUser:
     approval_mode: str = "manual"
     approval_prompt: str = ""
     approval_configured: bool = False
+    action_rules: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -458,6 +459,7 @@ class EffectiveAccess:
     approval_mode: str = "manual"
     approval_prompt: str = ""
     approval_configured: bool = False
+    action_rules: tuple[dict, ...] = ()
 
     def host_execution_restricted(self) -> bool:
         return bool((self.access_mode or self.access_level or self.approval_configured) and (

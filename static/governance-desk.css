@@ -1,0 +1,34 @@
+#govPaneDesk{container-type:inline-size;color:var(--text);font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#govPaneDesk :is(button,input,select,textarea){font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:9px 13px;max-width:100%;min-width:0;min-height:40px}
+#govPaneDesk :is(input,textarea,select){width:100%;display:block;margin-top:5px}
+#govPaneDesk label{display:block;font-size:13px;font-weight:550;margin:12px 0}
+#govPaneDesk button{font-size:13px;cursor:pointer;font-weight:550;transition:background .16s}
+#govPaneDesk button:hover:not(:disabled),#govPaneDesk button[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+#govPaneDesk button.gd-primary{color:white;background:#1262b5;border-color:#1262b5}
+#govPaneDesk button.gd-primary:hover{background:#124d94;color:#fff}
+#govPaneDesk :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#govPaneDesk :disabled{opacity:.55;cursor:default}
+#govPaneDesk .gd-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start;margin-block:16px}
+#govPaneDesk .gd-card{border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:20px;min-width:0}
+#govPaneDesk .gd-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#govPaneDesk .gd-between{justify-content:space-between}
+#govPaneDesk .gd-grow{flex:1 1 160px}
+#govPaneDesk :is(h2,h3,p,fieldset){margin:0 0 12px}
+#govPaneDesk h2{font-size:21px;letter-spacing:-.4px}
+#govPaneDesk h3{font-size:16px}
+#govPaneDesk fieldset{padding:0;border:0;min-width:0}
+#govPaneDesk :is(small,.gd-note){display:block;font-size:13px;color:var(--muted)}
+#govPaneDesk .gd-line{border-top:1px solid var(--border);padding:12px 0}
+#govPaneDesk .gd-notice{margin:12px 0;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);padding:12px 14px;border-radius:0 9px 9px 0;white-space:pre-wrap}
+#govPaneDesk .gd-notice:empty{display:none}
+#govPaneDesk [role=alert]{border-color:#da7445}
+#govPaneDesk .gd-label{font-size:12px;padding:4px 10px;border-radius:20px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#govPaneDesk summary{cursor:pointer;font-weight:600;padding-block:6px}
+#govPaneDesk .gd-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#govPaneDesk .gd-diff{white-space:pre-wrap;max-height:220px;overflow:auto;line-height:1.6;font-size:13px}
+#govPaneDesk .gd-human{margin:14px 0 10px auto;max-width:93%;border-radius:16px 16px 3px;padding:10px 15px;background:#162b48;color:white;white-space:pre-wrap}
+#govPaneDesk .gd-top{margin:0;flex:0 1 310px}
+#govPaneDesk .gd-buttons{margin:12px 0}
+#govPaneDesk .gd-quick{font-size:12px;padding:6px 9px;min-height:34px}
+@container(max-width:750px){#govPaneDesk .gd-grid{grid-template-columns:minmax(0,1fr)}#govPaneDesk .gd-card{padding:15px}}
+@container(max-width:465px){#govPaneDesk .gd-split{grid-template-columns:minmax(0,1fr);gap:0}#govPaneDesk .gd-top{flex-basis:100%}#govPaneDesk :is(select,input,textarea){font-size:16px}}

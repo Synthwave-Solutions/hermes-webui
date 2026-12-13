@@ -203,13 +203,15 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
         else:
             # Whitelist and level-only legacy entries retain their configured
             # resource ceiling. Bootstrap ownership is handled separately.
-            if level == "admin":
+            if level == "admin" and user.access_mode != "role_blacklist":
                 grants = grants.merge(_wildcard_grants())
             if not user.access_mode:
                 grants = grants.merge(user.grants)
             role_ceiling = _level_ceiling(grants, level)
             grants = intersect_grants(user.grants, role_ceiling) if user.access_mode == "whitelist" else role_ceiling
             sources.append(f"access_mode:{user.access_mode or 'legacy'}")
+        from .action_rules import apply_rules
+        grants = apply_rules(grants, role_ceiling, user)
         roles.difference_update({"owner", "admin"})
     if user:
         if role_ceiling is None and not direct_grants_applied:
@@ -249,4 +251,5 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
         approval_mode=user.approval_mode if user else "manual",
         approval_prompt=user.approval_prompt if user else "",
         approval_configured=user.approval_configured if user else False,
+        action_rules=user.action_rules if user and email not in policy.bootstrap_admins else (),
     )
