@@ -64,6 +64,10 @@ s.participants.append(b['email']);s.profile='bot-two'
 manager.sync_all('INJECTED WORKSPACE SECRET', 'ASSISTANT INVENTION')
 manager.raw_user_content='I prefer copper pens'
 manager.sync_all('INJECTED SECOND', 'OTHER INVENTION')
+s.pending_user_source='process_wakeup'
+manager.raw_user_content='INJECTED automated update without known prefix'
+manager.sync_all('INJECTED THIRD','OTHER INVENTION')
+s.pending_user_source=None
 assert manager.flush_pending(timeout=30)
 manager.shutdown_all()
 s.participants.clear();s.profile='bot-one'

@@ -8,9 +8,32 @@ SKILL_PREFIX = "Base directory for this skill:"
 BLOB = re.compile(r"(?:data:[\w.+/-]+;base64,)?([A-Za-z0-9+/]{512,}={0,2})")
 
 
+def automatic(content):
+    value = str(content or "").lstrip()
+    return (
+        value.startswith(
+            (
+                "[ASYNC DELEGATION COMPLETE ",
+                "[ASYNC DELEGATION BATCH COMPLETE ",
+                "[ASYNC DELEGATION TASK FAILED ",
+            )
+        )
+        or (
+            value.startswith(
+                ("[IMPORTANT: Background process ", "[Background process ")
+            )
+            and "\nCommand:" in value
+        )
+        or (
+            value.startswith("[System note: the language server reported problems")
+            and "\n\nLSP diagnostics introduced by your earlier edit of " in value
+        )
+    )
+
+
 def clean_statement(content):
     value = str(content or "")
-    if value.lstrip().startswith(SKILL_PREFIX):
+    if automatic(value) or value.lstrip().startswith(SKILL_PREFIX):
         return ""
 
     def remove_blob(match):
@@ -42,7 +65,8 @@ def _reference_groups(rows):
     return {
         _origin(r)
         for r in rows
-        if r["content"].lstrip().startswith(SKILL_PREFIX)
+        if automatic(r["content"])
+        or r["content"].lstrip().startswith(SKILL_PREFIX)
         or json.loads(r["metadata_json"] or "{}").get("reference_type")
         == "skill_loader"
     } - {None}

@@ -59,7 +59,8 @@ def records(data, sid, skipped):
             skipped['unknown_author'] += 1
             continue
         content = text_content(message.get('content'))
-        if content.lstrip().startswith(SKILL_PREFIX):
+        from api.memory_statements import automatic
+        if automatic(content) or content.lstrip().startswith(SKILL_PREFIX):
             skipped["reference_material"] += 1
             continue
         if not content:

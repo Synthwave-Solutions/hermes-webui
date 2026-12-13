@@ -106,6 +106,9 @@ def _content(value):
 
 
 def remember(identity, session, content):
+    from api.memory_statements import automatic
+    if automatic(content):
+        return None
     content = _content(content)
     bank = _bank(session, identity)
     with _locked(identity, bank) as path, _beam(path) as mem:
@@ -149,6 +152,9 @@ def listing(identity, *, session=None, query='', offset=0, limit=50):
                         status['lifecycle'] = dict(conn.execute('SELECT key,value FROM lifecycle_state'))
                     consolidation.append(status)
                 where = "session_id IN ('personal','consolidated') AND content LIKE ? ESCAPE '\\'"
+                from api.memory_statements import automatic
+                conn.create_function('automatic_notice', 1, automatic)
+                where += ' AND NOT automatic_notice(content)'
                 pattern = '%' + query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
                 memory_rows = "(SELECT id,content,timestamp,metadata_json,session_id FROM working_memory UNION ALL SELECT id,content,timestamp,metadata_json,session_id FROM episodic_memory WHERE source='personal_episode')"
                 total += conn.execute('SELECT count(*) FROM ' + memory_rows + ' WHERE ' + where, (pattern,)).fetchone()[0]
@@ -271,6 +277,7 @@ def attach(agent, identity, session, user_content=None, *, bot=None):
         raise PermissionError('Personal memory requires a turn identity')
     pc.actor_email(identity)
     from types import SimpleNamespace
+    turn_session = session
     # Freeze the selected turn bot and conversation before background sync.
     session = SimpleNamespace(**{name: getattr(session, name, None) for name in
         ('session_id', 'project_id', 'owner_email', 'project_shared')},
@@ -320,6 +327,8 @@ def attach(agent, identity, session, user_content=None, *, bot=None):
         def sync_all(self, user_content, assistant_content, **kwargs):
             # Capture before dispatch: a reused agent may already be running
             # the next turn by the time this background write executes.
+            if getattr(turn_session, "pending_user_source", None) in ("bot_delegation", "process_wakeup"):
+                return
             raw = self.raw_user_content
             super().sync_all(raw if raw is not None else user_content, assistant_content, **kwargs)
 

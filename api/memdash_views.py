@@ -193,6 +193,11 @@ def call(store, view: str, kwargs: dict):
     spec = VIEWS.get(view)
     if spec is None or spec.synthetic:
         raise ViewError("unknown view")
+    if view.startswith("memoria/"):
+        from api.memdash_structured import read
+        data = read(store, view, kwargs)
+        if data is not None:
+            return data, 200
     method = getattr(store, spec.method)
     if view == "memory":
         memory_id = kwargs.get("memory_id") or ""

@@ -137,6 +137,19 @@ INDEX_RULES: tuple[tuple[str, str, int], ...] = (
 )
 
 APP_RULES: tuple[tuple[str, str, int], ...] = (
+    ("async function loadMemoria(){",
+     (REPO / "scripts/memdash_structured.js").read_text() + "\nasync function loadMemoria(){\n  const version = ++structuredVersion;", 1),
+    ("  const stats = await api('/api/memoria/stats');",
+     """  const stats = await api('/api/memoria/stats');
+  if(version !== structuredVersion) return;
+  personalProjection = !!stats.personal;
+  if(personalProjection) return structuredOverview(stats);""", 1),
+    ("  showPanel(section, b.dataset.panel);",
+     "  showPanel(section, b.dataset.panel);\n  if(section==='memoria' && personalProjection) fetchStructured(b.dataset.panel);", 1),
+    ("async function loadMemoriaTable(inputId, apiPath, listId, countId){",
+     "async function loadMemoriaTable(inputId, apiPath, listId, countId){\n  if(personalProjection) return fetchStructured(inputId);", 1),
+    ("async function loadMemoriaKg(){",
+     "async function loadMemoriaKg(){\n  if(personalProjection) return fetchStructured('memoriaKg');", 1),
     ("localStorage", "__mdStore", 4),
     ("import('/static/vendor/three.module.min.js')", "import('./vendor/three.module.min.js')", 1),
     ("['Provider', data.provider ? 'Mnemosyne' : 'Dashboard']",
