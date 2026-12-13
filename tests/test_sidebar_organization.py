@@ -116,11 +116,13 @@ class El{
  appendChild(e){this.children.push(e);return e;} append(...es){this.children.push(...es);}
  insertBefore(e,b){this.children.splice(this.children.indexOf(b),0,e);}
  setAttribute(k,v){this.attrs[k]=v;}addEventListener(){}remove(){}showModal(){this.shown=true;}close(){this.closed=true;}focus(){}
+ querySelector(q){assert.strictEqual(q,'[aria-pressed="true"]');return all(this).find(e=>e.attrs['aria-pressed']==='true');}
  click(){return this.onclick?.({stopPropagation(){}});}
 }
 global.window={};global.document={body:new El('body'),createElement:t=>new El(t)};global.t=k=>k;global.renderSessionListFromCache=()=>{};global.showToast=e=>{throw Error(e);};
-let data={revision:0,sections:[],assignments:{},task_categories:{},task_grouping:'category_bot'},posts=[];
-global.api=async(url,opts)=>{assert.strictEqual(url,'/api/me/sidebar-organization');if(opts?.method==='POST'){let b=JSON.parse(opts.body);posts.push(b);assert.strictEqual(b.revision,data.revision);data.revision++;if(b.action==='create')data.sections.push({id:'new',name:b.name,parent:b.parent});if(b.action==='assign')data.assignments[b.session_id]=b.section;}return structuredClone(data);};
+global._sessionDisplayTitle=s=>s.title;
+let data={revision:0,sections:[],assignments:{},chat_emojis:{},task_categories:{},task_grouping:'category_bot'},posts=[];
+global.api=async(url,opts)=>{assert.strictEqual(url,'/api/me/sidebar-organization');if(opts?.method==='POST'){let b=JSON.parse(opts.body);posts.push(b);assert.strictEqual(b.revision,data.revision);data.revision++;if(b.action==='create')data.sections.push({id:'new',name:b.name,parent:b.parent,emoji:b.emoji});if(b.action==='chat_emoji')data.chat_emojis[b.session_id]=b.emoji;if(b.action==='assign')data.assignments[b.session_id]=b.section;}return structuredClone(data);};
 require(process.argv[1]);let org=window.SynthPulseSidebarOrg;
 const all=(e)=>[e,...e.children.flatMap(all)];
 (async()=>{
@@ -135,6 +137,18 @@ const all=(e)=>[e,...e.children.flatMap(all)];
  all(d).find(e=>e.tag==='select').value='new';
  await all(d).find(e=>e.tag==='button'&&e.textContent==='sidebar_org_save').click();
  assert.strictEqual(posts[1].section,'new');assert.strictEqual(posts[1].session_id,'chat');assert(d.closed);
+ const chat={session_id:'chat',title:'Planning'};
+ for(const emoji of ['📌','']){
+   const previous=org.chatEmoji(chat.session_id);
+   await org.editChatEmoji(chat);d=document.body.children.at(-1);
+   assert.strictEqual(d.querySelector('[aria-pressed="true"]').value,previous);
+   all(d).find(e=>e.tag==='button'&&e.value===emoji&&'aria-pressed' in e.attrs).click();
+   await all(d).find(e=>e.tag==='button'&&e.textContent==='sidebar_org_save').click();
+   assert.strictEqual(org.chatEmoji(chat.session_id),emoji);
+   assert.strictEqual(org.sectionName(data.sections[0]),'💡 My section');
+   assert.strictEqual(data.assignments.chat,'new');
+   assert(d.closed);
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});
 '''
     source=Path(__file__).resolve().parents[1]/'static/sidebar-organization.js'
