@@ -101,6 +101,15 @@ required to combine restricted resources with arbitrary programs. An elevated
 user without such denies may be granted trusted host execution; that remains
 host privilege. Neither AI nor human approval overrides this boundary.
 
+## Per-user folders on a shared profile
+
+A role shared by many people can give each person their own folder:
+`read_roots`, `write_roots`, `allow_globs`, `denied_globs`, `cli.workdir_roots`
+and `workspaces` may contain `{user}` (the subject's lowercased e-mail) or
+`{user_local}` (the part before `@`). The resolver fills them in per request
+or turn, identically in the WebUI and the engine. An unknown subject fails
+closed. See [governance-user-roots.md](governance-user-roots.md).
+
 ## Compatibility and paired upgrade
 
 Existing users with omitted access controls and approval settings keep their
