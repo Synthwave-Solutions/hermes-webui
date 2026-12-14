@@ -51,10 +51,10 @@ def test_saved_prompts_button_hidden_on_mobile():
 def test_saved_prompts_backend_caps_present():
     """The POST /api/prompts route must cap text length and total count so
     saved_prompts.json can't grow unbounded."""
-    routes = read("api/routes.py")
-    assert "text too long" in routes, "POST /api/prompts must cap text length"
-    assert re.search(r"len\(prompts\)\s*>=\s*\d+", routes), (
-        "POST /api/prompts must cap the total number of saved prompts"
+    store = read("api/saved_prompts.py")
+    assert "text too long" in store, "POST /api/prompts must cap text length"
+    assert re.search(r">=\s*MAX_PER_OWNER", store), (
+        "POST /api/prompts must cap the number of saved prompts per owner"
     )
 
 

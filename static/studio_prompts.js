@@ -1,10 +1,14 @@
 /* Studio: shared prompts and the organisation profile (8 Nov 2026).
 
-   Prompts: personal prompts stay in /api/prompts (the composer's saved
-   prompts). Shared prompts live in /api/studio/prompts and are visible to a
-   team, a department or the whole organisation, grouped by category or by
-   where they are shared. "Use in chat" counts the use and puts the prompt in
-   a new conversation.
+   Prompts: two tabs. "My prompts" are your saved prompts from /api/prompts
+   (the composer's saved prompts): private by default, shared with the
+   organisation on purpose (a share request an admin approves, unless
+   share_mode is direct). "Organisation" lists shared saved prompts plus the
+   Studio library (/api/studio/prompts) for a team, a department or the
+   whole organisation, grouped by category or by where they are shared.
+   Admins also see the share requests to review and old prompts without an
+   owner. "Use in chat" counts the use and puts the prompt in a new
+   conversation; a task template offers "Make my own task".
 
    Organisation profile: one profile per installation that the Super Agent
    reads as context in every QuickScan, design and build plan. Organisation
@@ -15,7 +19,7 @@
   const NL = {
     pr_intro: 'Prompts die je team, afdeling of de hele organisatie deelt, plus je eigen opgeslagen prompts. Gebruik ze in de chat met één klik.',
     new_prompt: 'Nieuwe prompt', search: 'Zoek in prompts', group_by: 'Groeperen', g_category: 'Categorie', g_where: 'Gedeeld met',
-    mine: 'Mijn prompts', mine_note: 'Alleen voor jou; ook te kiezen in het chatveld.', team: 'Team', department: 'Afdeling', org: 'Hele organisatie',
+    mine: 'Mijn prompts', mine_note: 'Privé tot je ze deelt; ook te kiezen in het chatveld.', team: 'Team', department: 'Afdeling', org: 'Hele organisatie',
     no_category: 'Zonder categorie', use: 'Gebruik in chat', copy: 'Kopiëren', copied: 'Gekopieerd', edit: 'Bewerken', remove: 'Verwijderen',
     share: 'Delen', uses: 'keer gebruikt', label: 'Naam', text: 'Prompt', category: 'Categorie', share_with: 'Delen met', only_me: 'Alleen ik',
     save: 'Opslaan', cancel: 'Annuleren', saved: 'Prompt opgeslagen', removed: 'Prompt verwijderd', confirm_remove: 'Deze prompt verwijderen voor iedereen die hem ziet?',
@@ -33,7 +37,7 @@
   const EN = {
     pr_intro: 'Prompts your team, department or the whole organisation shares, plus your own saved prompts. Use them in chat with one click.',
     new_prompt: 'New prompt', search: 'Search prompts', group_by: 'Group by', g_category: 'Category', g_where: 'Shared with',
-    mine: 'My prompts', mine_note: 'Only for you; also available in the chat box.', team: 'Team', department: 'Department', org: 'Whole organisation',
+    mine: 'My prompts', mine_note: 'Private until you share them; also available in the chat box.', team: 'Team', department: 'Department', org: 'Whole organisation',
     no_category: 'No category', use: 'Use in chat', copy: 'Copy', copied: 'Copied', edit: 'Edit', remove: 'Remove',
     share: 'Share', uses: 'uses', label: 'Name', text: 'Prompt', category: 'Category', share_with: 'Share with', only_me: 'Only me',
     save: 'Save', cancel: 'Cancel', saved: 'Prompt saved', removed: 'Prompt removed', confirm_remove: 'Remove this prompt for everyone who sees it?',
@@ -55,8 +59,12 @@
   const call = (p, o) => api(p, Object.assign({ timeoutToast: false }, o || {}));
   const post = (p, b) => call(p, { method: 'POST', body: JSON.stringify(b) });
   const errMsg = e => (e && e.message) || String(e);
+  // Strings shared with the composer popup live in the locale bundles.
+  const g = (k, fb, ...a) => (typeof spT === 'function' ? spT(k, fb, ...a) : String(fb));
+  const SP = () => window.SPSavedPrompts || null;
 
-  const P = { body: null, data: null, mine: [], q: '', group: (() => { try { return localStorage.getItem('sp-pr-group') || 'category'; } catch (_e) { return 'category'; } })(),
+  const P = { body: null, data: null, mine: [], meta: { share_mode: 'approval', is_admin: false, legacy: [] }, pending: [], pendingEdit: null,
+              tab: (() => { try { return localStorage.getItem('sp-pr-tab') === 'org' ? 'org' : 'mine'; } catch (_e) { return 'mine'; } })(), q: '', group: (() => { try { return localStorage.getItem('sp-pr-group') || 'category'; } catch (_e) { return 'category'; } })(),
               form: null, profile: null, proposal: null, busy: false };
 
   // ── Prompts ────────────────────────────────────────────────────────────────
@@ -64,35 +72,72 @@
     const [shared, mine] = await Promise.all([call('/api/studio/prompts').catch(e => { toast(errMsg(e)); return { prompts: [], teams: [], departments: [] }; }),
                                               call('/api/prompts').catch(() => ({ prompts: [] }))]);
     P.data = shared; P.mine = (mine && mine.prompts) || [];
+    P.meta = { share_mode: mine && mine.share_mode === 'direct' ? 'direct' : 'approval', is_admin: !!(mine && mine.is_admin),
+               legacy: (mine && Array.isArray(mine.legacy_prompts)) ? mine.legacy_prompts : [] };
+    P.pending = P.meta.is_admin ? await call('/api/prompts?pending=1').then(d => (d && d.prompts) || []).catch(() => []) : [];
+    if (SP()) SP().invalidate();
   }
   const teamName = k => ((P.data.teams || []).find(t => t.key === k) || {}).name || k;
   const deptName = k => ((P.data.departments || []).find(d => d.key === k) || {}).name || k;
   function whereLabel(p){
     return p.scope === 'team' ? w('team') + ' ' + teamName(p.team) : p.scope === 'department' ? w('department') + ' ' + deptName(p.department) : w('org');
   }
-  function card(p, personal){
-    const id = personal ? 'me:' + p.id : p.id;
+  // kind: mine (own saved prompt), saved (shared saved prompt), review (share
+  // request, admins), legacy (old prompt without owner, admins) or library.
+  const PREFIX = { mine: 'me:', saved: 'sv:', review: 'rv:', legacy: 'lg:', library: '' };
+  function statusChip(p){
+    const label = SP() ? SP().statusLabel(p.visibility) : (p.visibility || '');
+    return `<span class="om-chip pr-chip-status" data-visibility="${H(p.visibility || 'private')}">${H(label)}</span>`;
+  }
+  function templateChips(p){
+    if (p.kind !== 'task_template') return '';
+    return `<span class="om-chip">${H(g('task_template', 'Task template'))}</span>${p.schedule ? `<span class="om-chip" title="${H(p.schedule)}">${H(g('task_template_schedule', 'Schedule: {0}', p.schedule))}</span>` : ''}`;
+  }
+  function card(p, kind){
+    const id = PREFIX[kind] + p.id;
+    const template = p.kind === 'task_template';
+    const byOwner = p.owner_email && !p.mine ? `<span class="om-chip">${H(g('prompts_by', 'By {0}', p.owner_email))}</span>` : '';
+    let chips = '';
+    if (kind === 'mine') chips = statusChip(p) + templateChips(p);
+    else if (kind === 'saved') chips = `<span class="om-chip">${H(w('org'))}</span>` + byOwner + templateChips(p);
+    else if (kind === 'review') chips = byOwner + templateChips(p);
+    else if (kind === 'legacy') chips = `<span class="om-chip">${H(g('prompts_legacy', 'Old prompts'))}</span>`;
+    else chips = `<span class="om-chip">${H(whereLabel(p))}</span>${p.category && P.group !== 'category' ? `<span class="om-chip">${H(p.category)}</span>` : ''}`;
+    const btn = (attr, label, cls) => `<button type="button" class="sm-btn${cls ? ' ' + cls : ''}" ${attr}>${H(label)}</button>`;
+    const actions = [template ? btn('data-pr-task', g('task_template_make_own', 'Make my own task'), 'primary') : btn('data-pr-use', w('use'), 'primary'), btn('data-pr-copy', w('copy'))];
+    if (kind === 'mine') {
+      if (p.editable) actions.push(btn('data-pr-edit', w('edit')));
+      actions.push(p.visibility === 'private' ? btn('data-pr-share', g('share_with_org', 'Share with organisation')) : btn('data-pr-withdraw', g('share_withdraw', 'Withdraw sharing')));
+      if (p.editable) actions.push(btn('data-pr-remove', w('remove'), 'pr-quiet'));
+    } else if (kind === 'review') {
+      actions.push(btn('data-pr-approve', g('prompts_approve', 'Approve')), btn('data-pr-reject', g('prompts_reject', 'Reject'), 'pr-quiet'));
+    } else if (kind !== 'legacy' && p.editable) {
+      actions.push(btn('data-pr-edit', w('edit')), btn('data-pr-remove', w('remove'), 'pr-quiet'));
+    }
     return `<div class="pr-card" data-pr="${H(id)}">
       <div class="pr-head"><strong>${H(p.label || p.text.slice(0, 60))}</strong>${p.uses ? `<span class="om-small om-muted">${H(p.uses)} ${H(w('uses'))}</span>` : ''}</div>
       <p class="pr-text">${H(p.text)}</p>
-      <div class="pr-foot"><span class="om-chips">${personal ? `<span class="om-chip">${H(w('only_me'))}</span>` : `<span class="om-chip">${H(whereLabel(p))}</span>${p.category && P.group !== 'category' ? `<span class="om-chip">${H(p.category)}</span>` : ''}`}</span>
-        <span class="pr-actions"><button type="button" class="sm-btn primary" data-pr-use>${H(w('use'))}</button><button type="button" class="sm-btn" data-pr-copy>${H(w('copy'))}</button>
-        ${personal ? `<button type="button" class="sm-btn" data-pr-share>${H(w('share'))}</button><button type="button" class="sm-btn pr-quiet" data-pr-remove>${H(w('remove'))}</button>`
-          : p.editable ? `<button type="button" class="sm-btn" data-pr-edit>${H(w('edit'))}</button><button type="button" class="sm-btn pr-quiet" data-pr-remove>${H(w('remove'))}</button>` : ''}</span></div>
+      ${kind === 'legacy' ? `<p class="om-small om-muted">${H(g('prompts_legacy_note', 'Old prompt without an owner, admins only'))}</p>` : ''}
+      <div class="pr-foot"><span class="om-chips">${chips}</span>
+        <span class="pr-actions">${actions.join('')}</span></div>
     </div>`;
   }
   function formHtml(){
     const f = P.form; if (!f) return '';
     const d = P.data || {};
+    // A new prompt is private ("me"). Only admins publish straight to the
+    // whole organisation; everyone else shares an own prompt on purpose.
+    const ownEdit = !!(f.fromMine && f.id);
+    const orgOption = d.is_admin || (f.id && !f.fromMine && f.scope === 'org');
     const opts = [`<option value="me" ${f.scope === 'me' ? 'selected' : ''}>${H(w('only_me'))}</option>`]
       .concat((d.teams || []).filter(t => (d.my_teams || []).includes(t.key) || d.is_admin).map(t => `<option value="team:${H(t.key)}" ${f.scope === 'team' && f.team === t.key ? 'selected' : ''}>${H(w('team'))} ${H(t.name)}</option>`))
       .concat((d.departments || []).filter(x => (d.my_departments || []).includes(x.key) || d.is_admin).map(x => `<option value="department:${H(x.key)}" ${f.scope === 'department' && f.department === x.key ? 'selected' : ''}>${H(w('department'))} ${H(x.name)}</option>`))
-      .concat([`<option value="org" ${f.scope === 'org' ? 'selected' : ''}>${H(w('org'))}</option>`]);
+      .concat(orgOption ? [`<option value="org" ${f.scope === 'org' ? 'selected' : ''}>${H(w('org'))}</option>`] : []);
     return `<form class="om-card pr-form" data-pr-form>
       <label class="om-field">${H(w('label'))}<input name="label" maxlength="120" value="${H(f.label || '')}"></label>
       <label class="om-field">${H(w('text'))}<textarea name="text" rows="5" required maxlength="8000">${H(f.text || '')}</textarea></label>
       <div class="pr-form-row"><label class="om-field">${H(w('category'))}<input name="category" maxlength="60" list="prCategories" value="${H(f.category || '')}"><datalist id="prCategories">${(d.categories || []).map(c => `<option value="${H(c)}">`).join('')}</datalist></label>
-        <label class="om-field">${H(w('share_with'))}<select name="scope">${opts.join('')}</select></label></div>
+        ${ownEdit ? '<input type="hidden" name="scope" value="me">' : `<label class="om-field">${H(w('share_with'))}<select name="scope">${opts.join('')}</select></label>`}</div>
       <div class="om-value-actions"><button type="submit" class="sm-btn primary">${H(w('save'))}</button><button type="button" class="sm-btn" data-pr-cancel>${H(w('cancel'))}</button></div>
     </form>`;
   }
@@ -100,26 +145,42 @@
     const d = P.data || { prompts: [] };
     const q = P.q.toLowerCase();
     const hit = p => !q || (String(p.label || '') + ' ' + p.text + ' ' + (p.category || '')).toLowerCase().includes(q);
-    const mine = P.mine.filter(hit);
-    const shared = (d.prompts || []).filter(hit);
-    const groups = new Map();
-    for (const p of shared) { const k = P.group === 'category' ? (p.category || w('no_category')) : whereLabel(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
     let open = {}; try { open = JSON.parse(localStorage.getItem('sp-pr-open') || '{}') || {}; } catch (_e) {}
-    const ordered = [...groups.entries()].sort((a, b) => (a[0] === w('no_category')) - (b[0] === w('no_category')) || a[0].localeCompare(b[0]));
+    const section = (id, title, items, note, cls) => `<details class="pb-group ${cls || ''}" data-pr-gopen="${H(id)}" ${open[id] === false ? '' : 'open'}><summary><span class="om-chev" aria-hidden="true"></span><strong>${H(title)}</strong><span class="om-side-count">${items.length}</span>${note ? `<span class="om-small om-muted pr-group-note">${H(note)}</span>` : ''}</summary><div class="pr-grid">${items.join('')}</div></details>`;
+    const tabs = `<div class="om-seg" role="group" aria-label="${H(g('prompts_tabs_label', 'Which prompts'))}">${[['mine', 'prompts_tab_mine', 'My prompts'], ['org', 'prompts_tab_org', 'Organisation']].map(([k, l, fb]) => `<button type="button" aria-pressed="${P.tab === k}" data-pr-tab="${k}">${H(g(l, fb))}</button>`).join('')}</div>`;
+    let content = '';
+    if (P.tab === 'mine') {
+      const mine = P.mine.filter(p => p.mine).filter(hit);
+      content = mine.length ? section('me', w('mine'), mine.map(p => card(p, 'mine')), w('mine_note'))
+        : `<div class="om-empty"><p>${H(q ? w('none_found') : g('prompts_mine_empty', 'No prompts of your own yet.'))}</p></div>`;
+    } else {
+      // Shared saved prompts join the library groups: "Whole organisation" by
+      // where, or their own category (none) by category.
+      const groups = new Map();
+      const add = (k, html) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(html); };
+      for (const p of P.mine.filter(x => x.visibility === 'org').filter(hit)) add(P.group === 'category' ? w('no_category') : w('org'), card(p, 'saved'));
+      for (const p of (d.prompts || []).filter(hit)) add(P.group === 'category' ? (p.category || w('no_category')) : whereLabel(p), card(p, 'library'));
+      const ordered = [...groups.entries()].sort((a, b) => (a[0] === w('no_category')) - (b[0] === w('no_category')) || a[0].localeCompare(b[0]));
+      const review = P.meta.is_admin ? P.pending.filter(hit) : [];
+      const legacy = P.meta.is_admin ? P.meta.legacy.filter(hit) : [];
+      content = (review.length ? section('review', g('prompts_review', 'To review'), review.map(p => card(p, 'review')), g('prompts_reject_note', ''), 'pr-review') : '')
+        + ordered.map(([k, list]) => section(P.group + ':' + k, k, list)).join('')
+        + (legacy.length ? section('legacy', g('prompts_legacy', 'Old prompts'), legacy.map(p => card(p, 'legacy')), g('prompts_legacy_note', '')) : '');
+      if (!content) content = `<div class="om-empty"><p>${H(q ? w('none_found') : g('prompts_org_empty', 'No organisation prompts yet.'))}</p></div>`;
+    }
     P.body.innerHTML = `<p class="om-intro">${H(w('pr_intro'))}</p>
-      <div class="bl-filters"><input class="om-select pb-search" type="search" data-pr-q value="${H(P.q)}" placeholder="${H(w('search'))}" aria-label="${H(w('search'))}">
-        <div class="om-seg" role="group" aria-label="${H(w('group_by'))}">${[['category', 'g_category'], ['where', 'g_where']].map(([g, l]) => `<button type="button" aria-pressed="${P.group === g}" data-pr-group="${g}">${H(w(l))}</button>`).join('')}</div>
+      <div class="bl-filters">${tabs}<input class="om-select pb-search" type="search" data-pr-q value="${H(P.q)}" placeholder="${H(w('search'))}" aria-label="${H(w('search'))}">
+        ${P.tab === 'org' ? `<div class="om-seg" role="group" aria-label="${H(w('group_by'))}">${[['category', 'g_category'], ['where', 'g_where']].map(([gr, l]) => `<button type="button" aria-pressed="${P.group === gr}" data-pr-group="${gr}">${H(w(l))}</button>`).join('')}</div>` : ''}
         <button type="button" class="sm-btn primary" data-pr-new data-tour="studio-prompt-new" style="margin-left:auto">${H(w('new_prompt'))}</button></div>
       ${formHtml()}
-      ${!mine.length && !shared.length ? `<div class="om-empty"><p>${H(w(q ? 'none_found' : 'empty'))}</p></div>` : ''}
-      <div class="pb-groups" data-tour="studio-prompts">
-        ${mine.length ? `<details class="pb-group" data-pr-gopen="me" ${open.me === false ? '' : 'open'}><summary><span class="om-chev" aria-hidden="true"></span><strong>${H(w('mine'))}</strong><span class="om-side-count">${mine.length}</span><span class="om-small om-muted pr-group-note">${H(w('mine_note'))}</span></summary><div class="pr-grid">${mine.map(p => card(p, true)).join('')}</div></details>` : ''}
-        ${ordered.map(([k, list]) => { const id = P.group + ':' + k; return `<details class="pb-group" data-pr-gopen="${H(id)}" ${open[id] === false ? '' : 'open'}><summary><span class="om-chev" aria-hidden="true"></span><strong>${H(k)}</strong><span class="om-side-count">${list.length}</span></summary><div class="pr-grid">${list.map(p => card(p, false)).join('')}</div></details>`; }).join('')}
-      </div>`;
+      <div class="pb-groups" data-tour="studio-prompts">${content}</div>`;
   }
   function find(id){
-    if (id.startsWith('me:')) return { personal: true, p: P.mine.find(x => x.id === id.slice(3)) };
-    return { personal: false, p: ((P.data || {}).prompts || []).find(x => x.id === id) };
+    const pre = id.slice(0, 3);
+    if (pre === 'me:' || pre === 'sv:') return { personal: true, kind: pre === 'me:' ? 'mine' : 'saved', p: P.mine.find(x => x.id === id.slice(3)) };
+    if (pre === 'rv:') return { personal: true, kind: 'review', p: P.pending.find(x => x.id === id.slice(3)) };
+    if (pre === 'lg:') return { personal: true, kind: 'legacy', p: P.meta.legacy.find(x => x.id === id.slice(3)) };
+    return { personal: false, kind: 'library', p: ((P.data || {}).prompts || []).find(x => x.id === id) };
   }
   async function useInChat(text){
     if (typeof switchPanel === 'function') await switchPanel('chat');
@@ -135,8 +196,9 @@
     if (!text) return;
     try {
       if (scope === 'me') {
-        await call('/api/prompts', { method: 'POST', body: JSON.stringify({ text, label }) });
-        if (f.fromMine && f.id) { /* unchanged personal copy stays */ }
+        // New prompts are private; editing your own saved prompt updates it in place.
+        if (f.fromMine && f.id) await post('/api/prompts', { op: 'update', id: f.id, text, label });
+        else await call('/api/prompts', { method: 'POST', body: JSON.stringify({ text, label }) });
       } else {
         const body = { text, label, category: String(fd.get('category') || '').trim(), scope, source: f.source || '' };
         if (scope === 'team') body.team = key;
@@ -208,8 +270,9 @@
     });
     root.addEventListener('click', async ev => {
       const b = ev.target.closest('button'); if (!b || !P.body || !P.body.contains(b)) return;
+      if (b.dataset.prTab) { P.tab = b.dataset.prTab === 'org' ? 'org' : 'mine'; try { localStorage.setItem('sp-pr-tab', P.tab); } catch (_e) {} paintPrompts(); return; }
       if (b.dataset.prGroup) { P.group = b.dataset.prGroup; try { localStorage.setItem('sp-pr-group', P.group); } catch (_e) {} paintPrompts(); return; }
-      if (b.hasAttribute('data-pr-new')) { P.form = { scope: (P.data.my_teams || [])[0] ? 'team' : 'org', team: (P.data.my_teams || [])[0] || '' }; paintPrompts(); const t = P.body.querySelector('[data-pr-form] textarea'); if (t) t.focus(); return; }
+      if (b.hasAttribute('data-pr-new')) { P.form = { scope: 'me' }; paintPrompts(); const t = P.body.querySelector('[data-pr-form] textarea'); if (t) t.focus(); return; }
       if (b.hasAttribute('data-pr-cancel')) { P.form = null; paintPrompts(); return; }
       if (b.hasAttribute('data-pf-research')) {
         const site = (P.body.querySelector('[data-pf-form] [name="website"]') || {}).value || '';
@@ -224,15 +287,34 @@
         P.profile = Object.assign({}, P.profile, cur); paintProfile(); return;
       }
       const cardEl = b.closest('[data-pr]'); if (!cardEl) return;
-      const { personal, p } = find(cardEl.dataset.pr); if (!p) return;
+      const { personal, kind, p } = find(cardEl.dataset.pr); if (!p) return;
+      const sp = SP();
       if (b.hasAttribute('data-pr-use')) { if (!personal) post('/api/studio/prompts', { op: 'use', id: p.id }).catch(() => {}); await useInChat(p.text); return; }
+      if (b.hasAttribute('data-pr-task')) { if (sp) await sp.makeOwnTask(p); else await useInChat(p.text); return; }
+      if (sp && (b.hasAttribute('data-pr-share') || b.hasAttribute('data-pr-withdraw'))) {
+        const row = b.hasAttribute('data-pr-share') ? await sp.share(p, P.meta) : await sp.withdraw(p);
+        if (row) { await loadPrompts(); paintPrompts(); }
+        return;
+      }
+      if (sp && (b.hasAttribute('data-pr-approve') || b.hasAttribute('data-pr-reject'))) {
+        if (await sp.decide(p.id, b.hasAttribute('data-pr-approve') ? 'approve' : 'reject')) { await loadPrompts(); paintPrompts(); }
+        return;
+      }
       if (b.hasAttribute('data-pr-copy')) { try { await navigator.clipboard.writeText(p.text); toast(w('copied')); } catch (_e) { toast(p.text.slice(0, 80)); } return; }
-      if (b.hasAttribute('data-pr-share')) { P.form = { label: p.label, text: p.text, scope: (P.data.my_teams || [])[0] ? 'team' : 'org', team: (P.data.my_teams || [])[0] || '', fromMine: true }; paintPrompts(); P.body.querySelector('[data-pr-form]').scrollIntoView({ block: 'nearest' }); return; }
-      if (b.hasAttribute('data-pr-edit')) { P.form = Object.assign({}, p); paintPrompts(); P.body.querySelector('[data-pr-form]').scrollIntoView({ block: 'nearest' }); return; }
+      if (b.hasAttribute('data-pr-edit')) { P.form = personal ? { id: p.id, label: p.label, text: p.text, scope: 'me', fromMine: true } : Object.assign({}, p); paintPrompts(); P.body.querySelector('[data-pr-form]').scrollIntoView({ block: 'nearest' }); return; }
       if (b.hasAttribute('data-pr-remove')) {
-        if (!confirm(w('confirm_remove'))) return;
-        try { if (personal) await call('/api/prompts', { method: 'DELETE', body: JSON.stringify({ id: p.id }) }); else await post('/api/studio/prompts', { op: 'delete', id: p.id }); toast(w('removed')); }
-        catch (e) { toast(errMsg(e)); }
+        if (personal) {
+          // Own (or, for admins, shared) saved prompt: DELETE /api/prompts {id}.
+          if (sp) { if (!(await sp.remove(p))) return; }
+          else {
+            if (!confirm(w('confirm_remove'))) return;
+            try { await call('/api/prompts', { method: 'DELETE', body: JSON.stringify({ id: p.id }) }); toast(w('removed')); } catch (e) { toast(errMsg(e)); }
+          }
+        } else {
+          if (!confirm(w('confirm_remove'))) return;
+          try { await post('/api/studio/prompts', { op: 'delete', id: p.id }); toast(w('removed')); }
+          catch (e) { toast(errMsg(e)); }
+        }
         await loadPrompts(); paintPrompts();
       }
     });
@@ -245,14 +327,36 @@
       paintProfile(); return;
     }
     body.innerHTML = '<div class="om-skeleton"></div><div class="om-skeleton"></div>';
-    await loadPrompts(); paintPrompts();
+    await loadPrompts();
+    if (P.pendingEdit) {
+      const p = P.mine.find(x => x.id === P.pendingEdit && x.editable);
+      P.pendingEdit = null;
+      if (p) { P.tab = p.mine ? 'mine' : 'org'; P.form = { id: p.id, label: p.label, text: p.text, scope: 'me', fromMine: true }; }
+    }
+    paintPrompts();
   }
+  // Open the Prompts tab from elsewhere (composer popup), optionally on a tab
+  // or straight into editing one of your saved prompts.
+  async function open(tab){
+    if (tab === 'mine' || tab === 'org') P.tab = tab;
+    if (typeof switchPanel === 'function') await switchPanel('studio');
+    if (window.SPStudio && typeof window.SPStudio.setTab === 'function') window.SPStudio.setTab('prompts');
+  }
+  async function editMine(id){ P.pendingEdit = id; await open(); }
   // Save a playbook step's prompt as a shared prompt of the playbook's team (or the organisation).
+  // Without a team only an admin may publish to the whole organisation; for
+  // everyone else the step becomes a private prompt and saveFromStep returns {private: true}.
   async function saveFromStep(pb, step){
     const body = { label: step.title || '', text: step.prompt || '', category: pb.category || '', source: 'playbook:' + pb.id,
                    scope: pb.team ? 'team' : 'org' };
     if (pb.team) body.team = pb.team;
-    return post('/api/studio/prompts', body);
+    try { return await post('/api/studio/prompts', body); }
+    catch (e) {
+      if (pb.team || !e || e.status !== 403) throw e;
+      await post('/api/prompts', { text: body.text, label: body.label });
+      if (SP()) SP().invalidate();
+      return { private: true };
+    }
   }
-  window.SPPrompts = { render, saveFromStep, pfHint: () => w('pf_hint'), pfOpen: () => w('open_profile') };
+  window.SPPrompts = { render, open, editMine, saveFromStep, pfHint: () => w('pf_hint'), pfOpen: () => w('open_profile') };
 })();

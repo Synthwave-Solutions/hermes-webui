@@ -241,7 +241,11 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/provider",            "analytics:read"),
     RouteRule("/api/personalities",       "config:read", match="exact"),
     RouteRule("/api/personality",         "config:write", "config:write"),
-    RouteRule("/api/prompts",             "config:read", "config:write", match="exact"),
+    # Saved prompts are owner-scoped (api/saved_prompts.py): saving your own
+    # prompt is chat use. Publishing to the organisation is decided in the
+    # handler (owner request, admin approval), never by this route rule.
+    RouteRule("/api/prompts",             "chat:use", "chat:use", match="exact"),
+    RouteRule("/api/prompts/decide",      "governance:write", "governance:write", match="exact"),
     # Personal context belongs to the authenticated person, independent of the
     # selected bot. Shared company memory retains its handler-level admin gate.
     RouteRule("/api/memory/write",        "chat:use", "chat:use", match="exact"),

@@ -816,44 +816,77 @@ def _active_skill_search_dirs(skills_dir: Path) -> list[Path]:
 
 
 def _skill_ownership_lookup(skill_dir) -> tuple:
-    """Return (registry_key, entry) for a resolved skill directory.
+    """Return (key, entry) for a resolved skill directory.
 
-    Only skills under the active profile's LOCAL skills root can be
-    registry-owned (that is where /api/skills/save writes). Skills from
-    external search roots and plugin skills return (None, None) and stay
-    global. ``entry`` is None for unregistered (global) skills.
+    Only skills under the active profile's LOCAL skills root carry ownership
+    (``.access.json``, see api/skill_ownership.py). Skills from external
+    search roots and plugin skills return (None, None) and stay global.
+    ``entry`` is None for a local skill without ownership.
     """
     if skill_dir is None:
         return None, None
     from api import skill_ownership
 
     skills_dir = _active_skills_dir()
+    key = skill_ownership.key_for_dir(skill_dir, skills_dir)
+    if key is None:
+        return None, None
+    return key, skill_ownership.entry_for_dir(skill_dir, skills_dir)
+
+
+def _skill_viewer(handler, parsed=None):
+    """Who is looking at skills: email, admin flag and (admins only) the
+    colleagues switched on in the colleague view (``?colleague=a,b`` or ``*``)."""
+    from types import SimpleNamespace
+
+    from api.ownership import request_is_admin, request_owner_email
+
+    is_admin = bool(request_is_admin(handler))
+    colleagues = ()
+    if is_admin and parsed is not None:
+        raw = ",".join(parse_qs(parsed.query or "").get("colleague") or [])
+        colleagues = tuple(c.strip().lower() for c in raw.split(",") if c.strip())
+    return SimpleNamespace(email=(request_owner_email(handler) or "").lower(), is_admin=is_admin,
+                           colleagues=colleagues)
+
+
+def _skill_dir_is_local(skill_dir) -> bool:
     try:
-        rel = Path(skill_dir).resolve().relative_to(skills_dir.resolve())
+        Path(skill_dir).resolve().relative_to(_active_skills_dir().resolve())
+        return True
     except (OSError, ValueError):
-        return None, None
-    parts = rel.parts
-    if not parts:
-        return None, None
-    category = parts[0] if len(parts) >= 2 else None
-    key = skill_ownership.skill_key(parts[-1], category)
-    return key, skill_ownership.get(key)
+        return False
 
 
-def _skill_dir_visible_to_request(handler, skill_dir) -> bool:
-    """Return whether the skill at ``skill_dir`` is visible to the request.
+def _skill_dir_visible_to_request(handler, skill_dir, viewer=None) -> bool:
+    """Whether the skill at ``skill_dir`` is listed for this request.
 
-    Global (unregistered) and approved skills are visible to everyone.
-    Pending user-added skills are visible only to admins and their owner,
-    mirroring the session/project ownership rule (foreign rows 404).
+    Skills outside the local skills root are global. Local skills follow
+    api/skill_ownership.may_list: own and org skills; unregistered ones only
+    when bundled (or for admins); colleagues' private skills never, except in
+    an admin's colleague view. Foreign rows answer 404 like a missing skill.
     """
-    _key, entry = _skill_ownership_lookup(skill_dir)
-    if entry is None:
+    if skill_dir is None or not _skill_dir_is_local(skill_dir):
         return True
     from api import skill_ownership
-    from api.ownership import request_owner_scope
 
-    return skill_ownership.entry_visible_to_scope(entry, request_owner_scope(handler))
+    viewer = viewer or _skill_viewer(handler)
+    _key, entry = _skill_ownership_lookup(skill_dir)
+    bundled = Path(skill_dir).name in skill_ownership.bundled_names(_active_skills_dir())
+    return skill_ownership.may_list(entry, viewer.email, viewer.is_admin, bundled=bundled,
+                                    colleagues=viewer.colleagues)
+
+
+def _skill_dir_readable_by_request(handler, skill_dir, viewer=None) -> bool:
+    """Whether the request may READ the instructions (``use_only`` skills are
+    usable by colleagues but not readable)."""
+    if skill_dir is None or not _skill_dir_is_local(skill_dir):
+        return True
+    from api import skill_ownership
+
+    viewer = viewer or _skill_viewer(handler)
+    _key, entry = _skill_ownership_lookup(skill_dir)
+    return skill_ownership.may_read(entry, viewer.email, viewer.is_admin)
 
 
 def _worktree_retained_payload(session) -> dict:
@@ -941,7 +974,7 @@ def _normalize_disabled_set(values) -> set:
 
 
 def _skills_list_from_dir(
-    skills_dir: Path, category: str | None = None, ownership_scope: str | None = None
+    skills_dir: Path, category: str | None = None, ownership_scope: str | None = None, viewer=None
 ) -> dict:
     """List skills using an explicit local skills directory.
 
@@ -983,7 +1016,11 @@ def _skills_list_from_dir(
 
     from api import skill_ownership
 
-    ownership_registry = skill_ownership.load() if ownership_scope is not None else None
+    if viewer is None and ownership_scope is not None:
+        from types import SimpleNamespace
+        viewer = SimpleNamespace(email="" if ownership_scope == "all" else ownership_scope,
+                                 is_admin=ownership_scope == "all", colleagues=())
+    bundled = skill_ownership.bundled_names(skills_dir) if viewer is not None else set()
 
     for scan_dir in search_dirs:
         for skill_md in iter_skill_index_files(scan_dir, "SKILL.md"):
@@ -1011,17 +1048,16 @@ def _skills_list_from_dir(
                     skill_md, search_dirs, local_skills_dir=skills_dir
                 )
                 ownership_entry = None
-                if ownership_registry is not None and scan_dir == skills_dir:
-                    ownership_entry = ownership_registry.get(
-                        skill_ownership.skill_key(skill_dir.name, skill_category)
-                    )
-                if ownership_entry is not None and not skill_ownership.entry_visible_to_scope(
-                    ownership_entry, ownership_scope
-                ):
-                    # Another user's pending skill: hide the row entirely and
-                    # leave the name unclaimed so a same-named global skill
-                    # from a later search root can still surface.
-                    continue
+                if viewer is not None and scan_dir == skills_dir:
+                    ownership_entry = skill_ownership.entry_for_dir(skill_dir, skills_dir)
+                    if not skill_ownership.may_list(
+                        ownership_entry, viewer.email, viewer.is_admin,
+                        bundled=skill_dir.name in bundled, colleagues=viewer.colleagues,
+                    ):
+                        # Not this viewer's: hide the row entirely and leave
+                        # the name unclaimed so a same-named global skill from
+                        # a later search root can still surface.
+                        continue
                 seen_names.add(name)
                 skill_row = {
                     "name": name,
@@ -1030,12 +1066,18 @@ def _skills_list_from_dir(
                     "disabled": name in disabled,
                 }
                 if ownership_entry is not None:
-                    skill_row["added_by"] = (
-                        str(ownership_entry.get("owner_email") or "").strip().lower() or None
-                    )
-                    skill_row["approval_status"] = str(
-                        ownership_entry.get("status") or skill_ownership.STATUS_PENDING
-                    )
+                    owner = ownership_entry.get("owner_email")
+                    skill_row["added_by"] = owner
+                    skill_row["visibility"] = ownership_entry["visibility"]
+                    skill_row["content_mode"] = ownership_entry["content"]
+                    skill_row["mine"] = bool(owner) and owner == viewer.email
+                    skill_row["can_read"] = skill_ownership.may_read(
+                        ownership_entry, viewer.email, viewer.is_admin)
+                    # Kept for older clients: only an open share request is "pending".
+                    skill_row["approval_status"] = ownership_entry["status"]
+                elif viewer is not None and scan_dir == skills_dir:
+                    skill_row["visibility"] = "org" if skill_dir.name in bundled else "admin"
+                    skill_row["can_read"] = True
                 all_skills.append(skill_row)
             except (UnicodeDecodeError, PermissionError) as e:
                 logger.debug("Failed to read skill file %s: %s", skill_md, e)
@@ -12066,6 +12108,167 @@ def _save_saved_prompts(prompts: list) -> None:
     p.write_text(json.dumps(prompts, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _saved_prompts_caller(handler) -> tuple:
+    """(owner email, is_admin) for the saved-prompts routes.
+
+    A request without identity (auth disabled, single user) acts as the local
+    admin, matching request_owner_scope's 'all' for that case.
+    """
+    from api.ownership import request_is_admin, request_owner_email
+
+    email = request_owner_email(handler) or ""
+    is_admin = bool(request_is_admin(handler))
+    if not email and is_admin:
+        email = "local"
+    return email, is_admin
+
+
+def _saved_prompts_error(handler, exc) -> bool:
+    if isinstance(exc, PermissionError):
+        return bad(handler, str(exc), status=403)
+    if isinstance(exc, KeyError):
+        return bad(handler, "Prompt not found", status=404)
+    return bad(handler, str(exc), status=400)
+
+
+def _handle_saved_prompts_get(handler, parsed) -> bool:
+    """Own prompts + organisation prompts. Admins add ``?colleague=<email>``
+    for that person's private prompts (colleague view, audited) and
+    ``?pending=1`` for the share queue."""
+    from urllib.parse import parse_qs
+
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    qs = parse_qs(parsed.query or "")
+    colleague = (qs.get("colleague") or [""])[0].strip().lower() if is_admin else ""
+    if is_admin and (qs.get("pending") or [""])[0] == "1":
+        return j(handler, {"prompts": saved_prompts.pending_shares()})
+    if colleague:
+        _audit_colleague_view(handler, email, colleague, "prompts")
+    rows = saved_prompts.visible_to(email, is_admin, colleague=colleague or None)
+    payload = {"prompts": rows, "share_mode": saved_prompts.share_mode(), "is_admin": is_admin}
+    if is_admin and not colleague:
+        legacy = saved_prompts.legacy_rows([_saved_prompts_path()])
+        if legacy:
+            payload["legacy_prompts"] = legacy
+    return j(handler, payload)
+
+
+def _handle_saved_prompts_post(handler, body) -> bool:
+    """``op``: create (default), update, share, withdraw."""
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    op = str(body.get("op") or "create").strip().lower()
+    try:
+        if op == "create":
+            row = saved_prompts.create(
+                email, body.get("text"), body.get("label"),
+                visibility=str(body.get("visibility") or saved_prompts.PRIVATE), is_admin=is_admin)
+        elif op == "update":
+            row = saved_prompts.update(email, body.get("id"), text=body.get("text"), label=body.get("label"),
+                                       is_admin=is_admin)
+        elif op == "share":
+            row = saved_prompts.request_share(email, body.get("id"), is_admin=is_admin)
+        elif op == "withdraw":
+            row = saved_prompts.withdraw(email, body.get("id"), is_admin=is_admin)
+        else:
+            return bad(handler, "unknown op")
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True, "prompt": row})
+
+
+def _handle_saved_prompts_delete(handler, body) -> bool:
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    try:
+        saved_prompts.delete(email, body.get("id"), is_admin=is_admin)
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True})
+
+
+def _handle_saved_prompts_decide(handler, body) -> bool:
+    """Admin approves or rejects a share request (audited)."""
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    if not is_admin:
+        return bad(handler, "Only an admin can decide on shared prompts", status=403)
+    try:
+        row = saved_prompts.decide(email, body.get("id"), str(body.get("decision") or ""))
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    _audit_owned_object(handler, email, "prompt.share." + str(body.get("decision")), row.get("id"),
+                        row.get("owner_email"))
+    return j(handler, {"ok": True, "prompt": row})
+
+
+def _handle_cron_template(handler, body) -> bool:
+    """Save one of your own tasks as a private task template (name, prompt,
+    schedule). Sharing it then follows the saved-prompt flow (op=share). The
+    running job itself is never shared onto another account."""
+    from api import saved_prompts
+    from api.cron_scope import row_owner_email
+
+    email, is_admin = _saved_prompts_caller(handler)
+    job_id = str(body.get("job_id") or "").strip()
+    if not job_id:
+        return bad(handler, "job_id is required")
+    _ensure_agent_cron_import_path()
+    try:
+        from api.profiles import cron_profile_context
+
+        with cron_profile_context():
+            from cron.jobs import get_job
+
+            job = get_job(job_id)
+    except Exception:
+        logger.warning("cron template lookup failed", exc_info=True)
+        job = None
+    if not job:
+        return bad(handler, "Task not found", status=404)
+    if row_owner_email(job) != email and not is_admin:
+        return bad(handler, "Only the owner can turn this task into a template", status=403)
+    schedule = job.get("schedule")
+    if isinstance(schedule, dict):
+        schedule = schedule.get("expr") or schedule.get("display") or ""
+    try:
+        row = saved_prompts.create(email, job.get("prompt") or "", job.get("name") or "",
+                                   kind="task_template", schedule=str(schedule or job.get("schedule_display") or ""),
+                                   is_admin=is_admin)
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True, "template": row})
+
+
+def _audit_owned_object(handler, actor, event, object_id, owner) -> None:
+    """Audit line for decisions on someone else's object. Never blocks."""
+    try:
+        from api.governance.audit import append_audit_event
+
+        append_audit_event(event, subject_email=actor, path=str(getattr(handler, "path", "") or ""),
+                           method="POST", reason="ok",
+                           extra={"object_id": str(object_id or ""), "owner": str(owner or "")})
+    except Exception:
+        logger.warning("audit append failed for %s", event, exc_info=True)
+
+
+def _audit_colleague_view(handler, actor, colleague, what) -> None:
+    """Every admin look at a colleague's items is written to the audit log."""
+    try:
+        from api.governance.audit import append_audit_event
+
+        append_audit_event("admin.colleague_view", subject_email=actor,
+                           path=str(getattr(handler, "path", "") or ""), method="GET", reason="ok",
+                           extra={"colleague": colleague, "what": what})
+    except Exception:
+        logger.warning("colleague-view audit append failed", exc_info=True)
+
+
 # In-process cache for the app-shell template. The `/`, `/index.html`, and
 # `/session/<id>` routes are the hottest navigations and each re-read the
 # ~190 KB static/index.html from disk and re-ran the two process-constant
@@ -13873,7 +14076,7 @@ def handle_get(handler, parsed) -> bool:
         })
 
     if parsed.path == "/api/prompts":
-        return j(handler, {"prompts": _load_saved_prompts()})
+        return _handle_saved_prompts_get(handler, parsed)
 
     if parsed.path == "/api/session/export":
         return _handle_session_export(handler, parsed)
@@ -14237,7 +14440,17 @@ def handle_get(handler, parsed) -> bool:
         # 2026: filter the Tasks panel by bot); non cron:admin callers only
         # get the rows inside their scope, whichever bot owns them.
         all_profiles = _all_profiles_enabled(parsed)
-        if not _cron_admin_allowed(handler):
+        if _cron_admin_allowed(handler):
+            # Admins see their own tasks by default; colleagues only through
+            # the colleague view (?colleague=a@x,b@y or *), which is audited.
+            from api.cron_scope import scope_cron_rows_for_admin
+            from api.governance.enforce import _request_identity
+            colleagues = [c for c in ",".join(parse_qs(parsed.query or "").get("colleague") or []).split(",") if c.strip()]
+            for colleague in colleagues:
+                _audit_colleague_view(handler, _cron_request_email(handler), colleague.strip().lower(), "tasks")
+            active_jobs, other_jobs = scope_cron_rows_for_admin(
+                _request_identity(handler), active_jobs, other_jobs, colleagues)
+        else:
             # Governance scope filter (26 Aug 2026 report): non cron:admin
             # callers only see rows from profiles inside their scope. Logic
             # lives in api/cron_scope.py to keep this shared route minimal.
@@ -14351,12 +14564,13 @@ def handle_get(handler, parsed) -> bool:
 
         qs = parse_qs(parsed.query)
         category = qs.get("category", [None])[0]
-        data = _skills_list_from_dir(
-            _active_skills_dir(),
-            category=category,
-            ownership_scope=request_owner_scope(handler),
-        )
-        return j(handler, {"skills": filter_skills(handler, data.get("skills", []))})
+        viewer = _skill_viewer(handler, parsed)
+        for colleague in viewer.colleagues:
+            _audit_colleague_view(handler, viewer.email, colleague, "skills")
+        data = _skills_list_from_dir(_active_skills_dir(), category=category, viewer=viewer)
+        # is_admin lets the Skills screen offer the admin-only content mode switch.
+        return j(handler, {"skills": filter_skills(handler, data.get("skills", [])),
+                           "is_admin": bool(viewer.is_admin)})
 
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
@@ -14414,8 +14628,10 @@ def handle_get(handler, parsed) -> bool:
             if not skill_dir:
                 return bad(handler, "Skill not found", 404)
             if not _skill_dir_visible_to_request(handler, skill_dir):
-                # Another user's pending skill: identical 404 to a missing one.
+                # Another user's private skill: identical 404 to a missing one.
                 return bad(handler, "Skill not found", 404)
+            if not _skill_dir_readable_by_request(handler, skill_dir):
+                return j(handler, {"error": "use_only", "message": "You can use this skill, its instructions are not shown."}, status=403)
             target = (skill_dir / file_path).resolve()
             try:
                 target.relative_to(skill_dir.resolve())
@@ -14431,8 +14647,14 @@ def handle_get(handler, parsed) -> bool:
         if data.get("skill_dir") and not _skill_dir_visible_to_request(
             handler, data.get("skill_dir")
         ):
-            # Another user's pending skill: identical 404 to a missing one.
+            # Another user's private skill: identical 404 to a missing one.
             return bad(handler, "Skill not found", 404)
+        if data.get("skill_dir") and not _skill_dir_readable_by_request(handler, data.get("skill_dir")):
+            # Use without reading: name and description only, never the body.
+            return j(handler, {"error": "use_only", "name": data.get("name") or name,
+                               "description": data.get("description") or "",
+                               "message": "You can use this skill, its instructions are not shown."},
+                     status=403)
         if not isinstance(data.get("linked_files"), dict):
             data["linked_files"] = {}
         return j(handler, data)
@@ -15088,19 +15310,11 @@ def handle_post(handler, parsed) -> bool:
         return True
 
     if parsed.path == "/api/prompts":
-        text = str(body.get("text") or "").strip()
-        label = str(body.get("label") or "").strip()
-        if not text:
-            return bad(handler, "text is required")
-        if len(text) > 8000:
-            return bad(handler, "text too long (max 8000 chars)")
-        prompts = _load_saved_prompts()
-        if len(prompts) >= 200:
-            return bad(handler, "saved prompts limit reached (max 200)")
-        new_prompt = {"id": uuid.uuid4().hex[:12], "label": label or text[:60], "text": text, "created_at": time.time()}
-        prompts.append(new_prompt)
-        _save_saved_prompts(prompts)
-        return j(handler, {"ok": True, "prompt": new_prompt})
+        return _handle_saved_prompts_post(handler, body)
+    if parsed.path == "/api/prompts/decide":
+        return _handle_saved_prompts_decide(handler, body)
+    if parsed.path == "/api/crons/template":
+        return _handle_cron_template(handler, body)
 
     if parsed.path == "/api/session/new":
         if body.get('project_id'):
@@ -16708,6 +16922,8 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, _sanitize_error(e), 500)
 
     # ── Skills (POST) ──
+    if parsed.path in ("/api/skills/share", "/api/skills/withdraw", "/api/skills/content-mode"):
+        return _handle_skill_sharing(handler, parsed, body)
     if parsed.path == "/api/skills/save":
         return _handle_skill_save(handler, body)
 
@@ -18032,12 +18248,7 @@ def handle_delete(handler, parsed) -> bool:
         name = parsed.path[len("/api/mcp/servers/"):]
         return _handle_mcp_server_delete(handler, name)
     if parsed.path == "/api/prompts":
-        pid = str(body.get("id") or "").strip()
-        if not pid:
-            return bad(handler, "id is required")
-        prompts = [p for p in _load_saved_prompts() if p.get("id") != pid]
-        _save_saved_prompts(prompts)
-        return j(handler, {"ok": True})
+        return _handle_saved_prompts_delete(handler, body)
 
     if parsed.path.startswith("/api/integrations/connections/"):
         from urllib.parse import unquote
@@ -27623,11 +27834,11 @@ def _handle_skill_save(handler, body):
         return bad(handler, "Invalid skill path")
 
     from api import skill_ownership
-    from api.ownership import request_owner_scope
 
     registry_key = skill_ownership.skill_key(skill_name, category or None)
-    owner_scope = request_owner_scope(handler)
-    if owner_scope != "all":
+    viewer = _skill_viewer(handler)
+    owner_scope = viewer.email
+    if not viewer.is_admin:
         # Non-admin: may create new skills and edit their own; editing an
         # existing global skill or another user's skill is rejected.
         if not owner_scope:
@@ -27649,12 +27860,50 @@ def _handle_skill_save(handler, body):
     if skill_file.is_symlink():
         return bad(handler, "Cannot save to a symlinked skill file")
     skill_file.write_text(body["content"], encoding="utf-8")
-    if owner_scope != "all":
-        # Register (idempotent) so the new skill is pending and owned by the
-        # requester; re-saving an owned skill keeps its owner and status.
-        skill_ownership.register_skill(registry_key, owner_scope)
+    entry = None
+    if owner_scope or not viewer.is_admin:
+        # Every new skill is private to its creator, admins included (an
+        # admin's personal skill used to be global). Re-saving keeps the
+        # owner and the sharing state.
+        entry = skill_ownership.register_skill(registry_key, owner_scope or "local")
     _SKILLS_STATS_CACHE.clear()
-    return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+    return j(handler, {"ok": True, "name": skill_name, "category": category or None,
+                       "visibility": (entry or {}).get("visibility"),
+                       "where": "Studio > Skills"})
+
+
+def _handle_skill_sharing(handler, parsed, body):
+    """Owner shares (request) or withdraws; admins publish their own skill at
+    once and set an org skill's content mode (``visible`` / ``use_only``)."""
+    from api import skill_ownership
+
+    name = str(body.get("name") or "").strip()
+    category = str(body.get("category") or "").strip() or None
+    if not name or "/" in name or ".." in name or (category and ("/" in category or ".." in category)):
+        return bad(handler, "Invalid skill name")
+    key = skill_ownership.skill_key(name, category)
+    viewer = _skill_viewer(handler)
+    entry = skill_ownership.get(key)
+    if entry is None or not skill_ownership.may_list(entry, viewer.email, viewer.is_admin):
+        return bad(handler, "Skill not found", 404)
+    try:
+        if parsed.path == "/api/skills/share":
+            out = skill_ownership.request_share(key, viewer.email, is_admin=viewer.is_admin)
+        elif parsed.path == "/api/skills/withdraw":
+            out = skill_ownership.withdraw(key, viewer.email)
+        else:
+            if not viewer.is_admin:
+                return bad(handler, "Only an admin can change who may read a shared skill", 403)
+            out = skill_ownership.set_content(key, str(body.get("content") or ""))
+            _audit_owned_object(handler, viewer.email, "skill.content_mode", key, entry.get("owner_email"))
+    except PermissionError as exc:
+        return bad(handler, str(exc), 403)
+    except KeyError:
+        return bad(handler, "Skill not found", 404)
+    except ValueError as exc:
+        return bad(handler, str(exc))
+    _SKILLS_STATS_CACHE.clear()
+    return j(handler, {"ok": True, "key": key, "visibility": out["visibility"], "content_mode": out["content"]})
 
 
 def _handle_skill_delete(handler, body):
@@ -27677,9 +27926,10 @@ def _handle_skill_delete(handler, body):
     from api.ownership import request_owner_scope
 
     registry_key, ownership_entry = _skill_ownership_lookup(skill_dir)
-    owner_scope = request_owner_scope(handler)
+    viewer = _skill_viewer(handler)
+    owner_scope = "all" if viewer.is_admin else viewer.email
     if owner_scope != "all":
-        # Non-admin: may delete only skills they added (registry owner match).
+        # Non-admin: may delete only skills they added (owner match).
         if (
             ownership_entry is None
             or not owner_scope

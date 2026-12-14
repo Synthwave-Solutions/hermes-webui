@@ -216,16 +216,17 @@ def _skill_entry(key: str, raw: dict | None) -> dict | None:
         return None
     status = str(raw.get("status") or "").strip().lower()
     if status not in STATUSES:
-        status = STATUS_PENDING
+        # A private skill is not a request: it has no place in the queue.
+        return None
     return {
         "kind": KIND_SKILL,
         "key": key,
         "label": key,
         "owner_email": _norm_email(raw.get("owner_email")) or None,
-        "requested_at": raw.get("added_at"),
+        "requested_at": raw.get("share_requested_at") or raw.get("added_at") or raw.get("created_at"),
         "status": status,
-        "decided_by": None,
-        "decided_at": None,
+        "decided_by": raw.get("decided_by"),
+        "decided_at": raw.get("decided_at"),
         "payload": {},
         "reason": None,
     }
@@ -289,7 +290,12 @@ def request(kind, key, owner_email, label=None, payload=None, *, force=False) ->
     if kind == KIND_SKILL:
         from api import skill_ownership
 
+        # Asking for a skill means asking to share it with the organisation:
+        # make sure it is owned (private), then open the share request.
         raw = skill_ownership.register_skill(key, owner)
+        if raw.get("visibility") == skill_ownership.PRIVATE:
+            skill_ownership.set_status(key, skill_ownership.STATUS_PENDING)
+            raw = skill_ownership.get(key) or raw
         return _skill_entry(key, raw)
 
     rk = f"{kind}:{key}"
@@ -428,7 +434,7 @@ def _skill_rows() -> list:
     from api import skill_ownership
 
     rows = []
-    for key, raw in skill_ownership.load().items():
+    for key, raw in skill_ownership.list_entries():
         entry = _skill_entry(str(key), raw)
         if entry is not None:
             rows.append(entry)
@@ -504,10 +510,11 @@ def decide(kind, key, decision, decided_by, reason=None) -> dict:
             raise KeyError(f"unknown approval: {kind}:{key}")
         entry = _skill_entry(key, raw)
         if decision == DECISION_APPROVE:
-            skill_ownership.set_status(key, skill_ownership.STATUS_APPROVED)
+            skill_ownership.set_status(key, skill_ownership.STATUS_APPROVED, decider)
             entry["status"] = STATUS_APPROVED
         else:
-            skill_ownership.remove(key)
+            # A rejected share request leaves the skill private to its owner.
+            skill_ownership.reject(key, decider)
             entry["status"] = STATUS_REJECTED
         entry["decided_by"] = decider or None
         entry["decided_at"] = now

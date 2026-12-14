@@ -376,7 +376,7 @@
       if (b.dataset.pbSavePrompt !== undefined) {
         if (!L.runMode && L.pb.editable) collectPb();
         const st = L.pb.steps[Number(b.dataset.pbSavePrompt)];
-        if (st && st.prompt && window.SPPrompts) { try { await window.SPPrompts.saveFromStep(L.pb, st); toast(w(L.pb.team ? 'prompt_saved_team' : 'prompt_saved_org')); } catch (e) { toast(errMsg(e)); } }
+        if (st && st.prompt && window.SPPrompts) { try { const saved = await window.SPPrompts.saveFromStep(L.pb, st); toast(saved && saved.private && typeof spT === 'function' ? spT('prompt_saved_mine', 'Saved in My prompts') : w(L.pb.team ? 'prompt_saved_team' : 'prompt_saved_org')); } catch (e) { toast(errMsg(e)); } }
         return;
       }
       if (b.dataset.pbTry !== undefined) { if (!L.runMode && L.pb.editable) collectPb(); const s = L.pb.steps[Number(b.dataset.pbTry)]; if (s && s.prompt) await tryInChat(s.prompt); return; }

@@ -102,6 +102,22 @@
 .skill-library-message p{margin:0 0 10px}
 .skills-library-inner>.sp-empty-guide{display:block;margin-top:14px}
 #libraryMoreSkills{margin-top:16px}
+.skills-library-head{margin-bottom:10px}
+.skills-library-explainer{margin:0 0 6px;max-width:70ch;color:var(--muted);font-size:13.5px;line-height:1.5}
+.skills-library-explainer-sub{margin-bottom:18px;font-size:12.5px}
+.library-skill .skill-badge{max-width:none;font-size:11px;padding:1px 7px}
+.library-skill-usable{font-size:12px;color:var(--muted)}
+.skill-badge-vis[data-visibility=share_requested]{color:var(--accent);border-color:var(--accent)}
+.skill-badge-vis[data-visibility=org]{color:var(--success,#35ad78);border-color:currentColor}
+.skill-share-bar{display:grid;gap:8px;margin:0 0 18px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--sp-radius-md,10px);background:var(--surface)}
+.skill-share-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.skill-share-bar .skill-badge{font-size:11px;padding:1px 7px;max-width:none;margin:0}
+.skill-share-hint,.skill-content-mode-label{font-size:12.5px;color:var(--muted)}
+.skill-share-usable{margin:0;font-size:13px}
+.skill-share-actions,.skill-content-mode{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.skill-content-mode button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text,var(--accent));background:var(--accent-bg)}
+.skill-use-only-desc{font-size:14px;line-height:1.55;margin:0 0 10px}
+.skill-use-only-note{color:var(--muted);font-size:13px;margin:0}
 #mainSkills [hidden],#panelSkills [hidden]{display:none!important}
 #mainSkills .main-view-header{flex-wrap:wrap;gap:10px}
 #mainSkills .main-view-title{flex:1;min-width:0;overflow-wrap:anywhere}

@@ -791,6 +791,12 @@ def save_prompt(view, body: dict) -> dict:
                 raise PermissionError("You can only share with your own department")
             team = ""
         else:
+            # The whole organisation sees an org prompt, so only an admin
+            # publishes one. Everyone else saves a private prompt and asks to
+            # share it (api/saved_prompts.py), so nothing personal reaches
+            # colleagues by accident.
+            if view.scope != org_structure.SCOPE_ALL:
+                raise PermissionError("Only an admin can publish to the whole organisation; ask to share your own prompt")
             team = dept = ""
         if row is None:
             if len(rows) >= 2000:

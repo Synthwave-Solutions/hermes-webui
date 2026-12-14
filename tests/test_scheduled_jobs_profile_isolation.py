@@ -549,3 +549,90 @@ def test_streaming_profile_home_mutation_avoids_long_lived_cron_cache_patch():
     assert "_STREAMING_CRON_PROFILE_HOME.reset(_streaming_cron_profile_home_token)" in src
     assert "def _patch_streaming_profile_module_caches" not in src
     assert "old_profile_module_cache_snapshot" not in src
+
+
+# ── Private by default: two users on one shared profile ──────────────────────
+# A task one user created on a shared profile used to show up for every user
+# of that profile: the profile grant decided visibility and owner_email only
+# decided edit rights. Owned rows are now personal unless shared.
+
+_SHARED_POLICY = {
+    "version": 1,
+    "mode": "enforce",
+    "default_effect": "deny",
+    "bootstrap_admins": ["boss@example.com"],
+    "roles": {
+        "member": {"grants": {"permissions": ["cron:read", "cron:write"], "profiles": ["shared"],
+                              "routes": ["/api/crons", "/api/crons/*"]}},
+    },
+    "users": {"alice@example.com": {"roles": ["member"]}, "bob@example.com": {"roles": ["member"]}},
+}
+
+
+def _ident(email):
+    return {"email": email, "groups": [], "claims_subset": {}, "method": "oidc"}
+
+
+@pytest.fixture
+def shared_policy(tmp_path, monkeypatch):
+    from api.governance import loader
+    from api.governance.loader import parse_governance_policy
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.delenv("HERMES_WEBUI_CRON_PROFILE_VISIBILITY", raising=False)
+    policy = parse_governance_policy(_SHARED_POLICY)
+    loader.set_policy_loader(lambda: policy)
+    yield
+    loader.set_policy_loader(None)
+
+
+def _shared_rows():
+    return [
+        # created from a WebUI chat: owner_email set, origin without user_id
+        {"id": "a1", "owner_email": "alice@example.com", "owner_profile": "shared",
+         "origin": {"platform": "webui", "chat_id": "c1", "user_id": None}},
+        # created by the agent outside the WebUI (no origin at all)
+        {"id": "b1", "owner_email": "bob@example.com", "owner_profile": "shared", "origin": None},
+        # a system job without an owner stays on the profile rule
+        {"id": "sys", "owner_profile": "shared"},
+        # bob shares one job with alice
+        {"id": "b2", "owner_email": "bob@example.com", "owner_profile": "shared",
+         "shared_with": ["alice@example.com"]},
+    ]
+
+
+def _visible(identity, rows):
+    from api.cron_scope import scope_cron_rows
+
+    active, _other = scope_cron_rows(identity, rows, [], session_owner=lambda _sid: "")
+    return {r["id"] for r in active}
+
+
+def test_users_on_one_shared_profile_do_not_see_each_others_tasks(shared_policy):
+    rows = _shared_rows()
+    assert _visible(_ident("alice@example.com"), rows) == {"a1", "sys", "b2"}
+    assert _visible(_ident("bob@example.com"), rows) == {"b1", "sys", "b2"}
+
+
+def test_agent_created_task_without_origin_is_still_owned(shared_policy):
+    from api.cron_scope import identity_sees_cron_row
+
+    row = _shared_rows()[1]
+    assert identity_sees_cron_row(_ident("bob@example.com"), row)
+    assert not identity_sees_cron_row(_ident("alice@example.com"), row)
+
+
+def test_profile_visibility_escape_hatch(shared_policy, monkeypatch):
+    monkeypatch.setenv("HERMES_WEBUI_CRON_PROFILE_VISIBILITY", "profile")
+    assert _visible(_ident("alice@example.com"), _shared_rows()) == {"a1", "b1", "sys", "b2"}
+
+
+def test_admin_default_list_is_own_and_system_rows_only(shared_policy):
+    from api.cron_scope import scope_cron_rows_for_admin
+
+    rows = _shared_rows() + [{"id": "boss1", "owner_email": "boss@example.com"}]
+    admin = _ident("boss@example.com")
+    ids = lambda cols: {r["id"] for r in scope_cron_rows_for_admin(admin, rows, [], cols)[0]}
+    assert ids(()) == {"sys", "boss1"}
+    assert ids(("alice@example.com",)) == {"sys", "boss1", "a1"}
+    assert ids(("*",)) == {"a1", "b1", "sys", "b2", "boss1"}

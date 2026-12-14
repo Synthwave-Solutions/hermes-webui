@@ -347,6 +347,45 @@ def caller_may_act_on_cron_job(handler, job_id: str, *, path: str) -> bool:
         return False
 
 
+def owner_visibility_enabled() -> bool:
+    """Owned rows are personal (default). ``HERMES_WEBUI_CRON_PROFILE_VISIBILITY=profile``
+    restores the older rule where a profile grant showed every row in that store."""
+    import os
+
+    return os.environ.get("HERMES_WEBUI_CRON_PROFILE_VISIBILITY", "").strip().lower() != "profile"
+
+
+def row_owner_email(row) -> str:
+    """The person a job belongs to: ``owner_email`` (the identity it runs as),
+    else the WebUI identity stamped at creation. Empty for system rows."""
+    if not isinstance(row, dict):
+        return ""
+    owner = str(row.get("owner_email") or "").strip().lower()
+    if owner:
+        return owner
+    origin = row.get("origin")
+    if isinstance(origin, dict) and str(origin.get("platform") or "").strip().lower() == "webui":
+        return str(origin.get("user_id") or "").strip().lower()
+    return ""
+
+
+def row_is_own(identity, row, session_owner=None) -> bool:
+    email = _identity_email(identity)
+    if email and row_owner_email(row) == email:
+        return True
+    return row_owned_by_identity(identity, row, session_owner)
+
+
+def _foreign_owned(identity, row) -> bool:
+    """A row that belongs to somebody else. Private by default: a profile
+    grant on a shared profile is not a ticket to colleagues' tasks (a task one
+    user created showed up for every user of the same profile, Dec 2026)."""
+    if not owner_visibility_enabled():
+        return False
+    owner = row_owner_email(row)
+    return bool(owner) and owner != _identity_email(identity)
+
+
 def _row_profile(row) -> str:
     return str((row.get("owner_profile") if isinstance(row, dict) else None) or ROOT_PROFILE)
 
@@ -361,8 +400,13 @@ def identity_sees_cron_row(identity, row, session_owner=None, store_profile: str
     profile rule (root store: cron:admin only). ``store_profile`` names the
     store a row was read from when the row carries no ``owner_profile`` (the
     per-job detail routes serve the active store)."""
-    if row_owned_by_identity(identity, row, session_owner) or row_shared_with_identity(identity, row):
+    if row_is_own(identity, row, session_owner) or row_shared_with_identity(identity, row):
         return True
+    if _foreign_owned(identity, row) and not _identity_is_cron_admin(identity):
+        if _policy_mode() == "report_only":
+            _audit_would_deny(identity, "owner:" + row_owner_email(row))
+            return True
+        return False
     profile = str((row.get("owner_profile") if isinstance(row, dict) else None) or store_profile or ROOT_PROFILE)
     return identity_sees_cron_profile(identity, profile)
 
@@ -379,6 +423,9 @@ def scope_cron_rows(identity, active_jobs, other_jobs, session_owner=None):
     kept for ``cron:admin`` holders (see _root_store_visible).
     """
     decisions: dict[str, bool] = {}
+    # Cron admins keep the right to see every row here; their default list is
+    # narrowed separately (scope_cron_rows_for_admin).
+    hide_foreign = not _identity_is_cron_admin(identity)
 
     def _profile_ok(profile: str) -> bool:
         if profile not in decisions:
@@ -386,8 +433,13 @@ def scope_cron_rows(identity, active_jobs, other_jobs, session_owner=None):
         return decisions[profile]
 
     def _keep(row) -> bool:
-        if row_owned_by_identity(identity, row, session_owner) or row_shared_with_identity(identity, row):
+        if row_is_own(identity, row, session_owner) or row_shared_with_identity(identity, row):
             return True
+        if hide_foreign and _foreign_owned(identity, row):
+            if _policy_mode() == "report_only":
+                _audit_would_deny(identity, "owner:" + row_owner_email(row))
+                return True
+            return False
         return _profile_ok(_row_profile(row))
 
     return (
@@ -457,3 +509,22 @@ def scope_cron_rows_for_caller(handler, active_jobs, other_jobs):
     except Exception:
         logger.warning("cron scope row filter failed", exc_info=True)
         return [], []
+
+
+def scope_cron_rows_for_admin(identity, active_jobs, other_jobs, colleagues=(), session_owner=None):
+    """Default list for a cron admin: own rows, rows shared with them and
+    system rows without an owner. Colleagues' rows only for the people in
+    ``colleagues`` (the colleague view; ``*`` means everyone). The admin keeps
+    the right to see every task; the list just does not show it unasked."""
+    wanted = {str(c or "").strip().lower() for c in colleagues if str(c or "").strip()}
+
+    def _keep(row) -> bool:
+        owner = row_owner_email(row)
+        if not owner or not owner_visibility_enabled() or "*" in wanted or owner in wanted:
+            return True
+        return row_is_own(identity, row, session_owner) or row_shared_with_identity(identity, row)
+
+    return (
+        [row for row in (active_jobs or []) if _keep(row)],
+        [row for row in (other_jobs or []) if _keep(row)],
+    )

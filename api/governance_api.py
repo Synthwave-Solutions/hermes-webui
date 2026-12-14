@@ -1674,8 +1674,9 @@ def _handle_approvals_decide(handler, parsed, policy, subject, access) -> bool:
     # the row as it was shown, and the row is gone once the skill is.
     digest = _approval_digest(approvals.get(approvals.KIND_SKILL, key))
 
+    decider = str(getattr(subject, "email", "") or "").strip().lower() or None
     if decision == "approve":
-        skill_ownership.set_status(key, skill_ownership.STATUS_APPROVED)
+        skill_ownership.set_status(key, skill_ownership.STATUS_APPROVED, decider)
         _audit_approval(
             subject, policy.mode, parsed, op="approvals.approve", key=key, owner=owner,
             digest=digest,
@@ -1683,38 +1684,12 @@ def _handle_approvals_decide(handler, parsed, policy, subject, access) -> bool:
         j(handler, {"ok": True, "key": key, "status": skill_ownership.STATUS_APPROVED})
         return True
 
-    # Reject: delete the skill directory, then drop the registry entry. The
-    # key is validated above (no traversal tokens) and the resolved path is
-    # re-checked against the skills root, mirroring _handle_skill_save.
-    import shutil
+    # Reject: the share request is declined and the skill goes back to being
+    # private to its owner. It is never deleted: the owner can keep using it.
+    skill_ownership.reject(key, decider)
+    try:
+        from api import routes as api_routes  # late import (routes imports this module)
 
-    from api import routes as api_routes  # late import (routes imports this module)
-
-    skills_dir = api_routes._active_skills_dir()
-    skill_dir = skills_dir / key
-    try:
-        skill_dir.resolve().relative_to(skills_dir.resolve())
-    except (OSError, ValueError):
-        j(
-            handler,
-            {"error": "invalid_payload", "message": "key resolves outside the skills directory"},
-            status=400,
-        )
-        return True
-    removed = False
-    try:
-        if skill_dir.is_symlink():
-            skill_dir.unlink()
-            removed = True
-        elif skill_dir.is_dir():
-            shutil.rmtree(str(skill_dir))
-            removed = True
-    except OSError:
-        logger.exception("Failed to remove rejected skill directory %s", skill_dir)
-        j(handler, {"error": "internal_error", "message": "failed to remove skill directory"}, status=500)
-        return True
-    skill_ownership.remove(key)
-    try:
         api_routes._SKILLS_STATS_CACHE.clear()
     except Exception:
         pass
@@ -1722,7 +1697,7 @@ def _handle_approvals_decide(handler, parsed, policy, subject, access) -> bool:
         subject, policy.mode, parsed, op="approvals.reject", key=key, owner=owner,
         digest=digest,
     )
-    j(handler, {"ok": True, "key": key, "removed": removed})
+    j(handler, {"ok": True, "key": key, "status": "private", "removed": False})
     return True
 
 
