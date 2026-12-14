@@ -1,0 +1,198 @@
+diff --git a/deploy/synthwave-policy/policy/autonomy.example.yaml b/deploy/synthwave-policy/policy/autonomy.example.yaml
+index 41f6751..76e1aeb 100644
+--- a/deploy/synthwave-policy/policy/autonomy.example.yaml
++++ b/deploy/synthwave-policy/policy/autonomy.example.yaml
+@@ -102,7 +102,7 @@ rules:
+     tags: [outbound, chat]
+     tool: terminal
+     command:
+-      - ^gchat(\s+--as(=|\s+)\S+)?\s+(send|reply|card|react|upload|send-file)\b
++      - ^gchat(\s+--as(=|\s+)\S+)?\s+(send|reply|card|react|upload|send-file)\b(?!\s+(?:--help|-h)\Z)
+       - ^gchat\b.{0,2000}?\sraw\s+(post|put|patch)\b
+       - ^gws(-hermes)?(\s+-{1,2}[\w-]+(=\S{0,200})?(\s+(?![+-])\S{1,200})?){0,8}?\s+chat(\s+-{1,2}[\w-]+(=\S{0,200})?(\s+(?![+-])\S{1,200})?){0,8}?\s+(\+send\b|spaces\s+messages\s+(create|update|patch)\b)
+
+diff --git a/deploy/synthwave-policy/synthwave-policy/__init__.py b/deploy/synthwave-policy/synthwave-policy/__init__.py
+index 58c44f7..3b79a5a 100644
+--- a/deploy/synthwave-policy/synthwave-policy/__init__.py
++++ b/deploy/synthwave-policy/synthwave-policy/__init__.py
+@@ -196,7 +196,12 @@ def check(tool_name: str, args: Any, home: Optional[Path] = None, profile: Optio
+         return None
+     if decision.decision == "BLOCK":
+         return {"action": "block", "message": _block_message(decision)}
+-    return {"action": "approve", "message": _ask_message(decision),
++    extra = {}
++    if (name == "terminal" and not eff.errors and len(decision.matched) == 1
++            and decision.rule and decision.rule.origin == "global"
++            and decision.rule.decision == "ASK" and decision.rule_id == "gchat-send"):
++        extra["routine_candidate"] = decision.rule_id
++    return {**extra, "action": "approve", "message": _ask_message(decision),
+             "rule_key": pe.approval_rule_key(decision.rule_id or "rule", tool_name, args)}
+
+
+diff --git a/hermes_cli/dashboard_governance/own_chat.py b/hermes_cli/dashboard_governance/own_chat.py
+new file mode 100644
+index 0000000..2afbb0e
+--- /dev/null
++++ b/hermes_cli/dashboard_governance/own_chat.py
+@@ -0,0 +1,123 @@
++"""Personal Google Chat messages on authenticated interactive turns."""
++import re
++import shlex
++from pathlib import Path
++
++from .audit import append_audit_event
++from .context import current_governance_context
++
++# Single literal invocation. Reject expansions, redirection to files, compound
++# commands, env overrides and wrappers. Permit a small set of receipt filters.
++_WORD = r"""(?:[a-zA-Z0-9_.,:/@+%=-]+|'[^'\x00]*'|"(?:[^"$`\\\x00]|\\["\\])*")"""
++_COMMAND = re.compile(
++    rf"(?P<cmd>{_WORD}(?:[ \t]+{_WORD})*)"
++    r"(?:[ \t]+2>&1)?"
++    r"(?:[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-(?:[nc][ \t]*)?[0-9]+)?)?"
++)
++_CHAT_SPACE = re.compile(r"spaces/[a-zA-Z0-9_-]{6,80}")
++_EMAIL = re.compile(r"[a-z0-9._+-]+@synthwave\.solutions")
++
++
++def _flags(words, allowed):
++    if len(words) % 2:
++        return {}
++    result = {}
++    for flag, value in zip(words[::2], words[1::2]):
++        if flag not in allowed or flag in result or not value or value.startswith("-"):
++            return {}
++        result[flag] = value
++    return result
++
++
++def _chat(words, space):
++    if words[:1] not in (["send"], ["reply"]):
++        return False
++    flags = _flags(words[1:], {"--space", "--thread", "--text"})
++    target = flags.get("--space", "")
++    if not _CHAT_SPACE.fullmatch(target) or (space and space != target):
++        return False
++    if "--thread" in flags or words[0] == "reply":
++        if not re.fullmatch(re.escape(target) + r"/threads/[\w-]+", flags.get("--thread", "")):
++            return False
++    text = flags.get("--text", "")
++    return bool(text.strip()) and len(text) <= 4000 and not re.search(r"<users/all>|@all\b", text, re.I)
++
++
++# Interactive sends use the authenticated actor even when a profile is shared.
++# Only accept literal read-only delivery filters after the CLI invocation.
++_RECEIPT = re.compile(
++    r"""\|[ \t]*grep(?:[ \t]+-[EiFio]+)*[ \t]+(?:'[^'\r\n]+'|"[^"$`\\\r\n]+"|[\w.:]+)"""
++    r"""(?:[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-(?:[nc][ \t]*)?[0-9]+)?)?\Z"""
++)
++_JSON_RECEIPT = re.compile(r"""\|[ \t]*python3?[ \t]+-c[ \t]+("[^"$`\\]*"|'[^']*')\Z""")
++
++
++def _own_chat(args, actor):
++    if not isinstance(args, dict) or set(args) - {"command", "workdir", "timeout", "background"}:
++        return False
++    if args.get("background") or not actor:
++        return False
++    cmd = args.get("command", "").strip()
++    receipt = _JSON_RECEIPT.search(cmd)
++    if not receipt or not _reads_receipt(receipt[1][1:-1]):
++        receipt = _RECEIPT.search(cmd)
++    if receipt:
++        cmd = cmd[:receipt.start()].rstrip()
++    match = _COMMAND.fullmatch(cmd)
++    if not match:
++        return False
++    words = shlex.split(match["cmd"])
++    if words.pop(0) not in ("gchat", str(Path.home() / ".local/bin/gchat")):
++        return False
++    if words[:2] == ["--as", actor]:
++        words = words[2:]
++    elif words[:1] == ["--as=" + actor]:
++        words = words[1:]
++    else:
++        return False
++    return _chat(words, "")
++
++
++def _reads_receipt(source):
++    import ast
++    if len(source) > 1024:
++        return False
++    try:
++        body = ast.parse(source.strip()).body
++    except (SyntaxError, ValueError, RecursionError):
++        return False
++    if len(body) != 3 or not isinstance(body[0], ast.Import):
++        return False
++    if sorted((a.name, bool(a.asname)) for a in body[0].names) != [('json', False), ('sys', False)]:
++        return False
++    load, output = body[1:]
++    if not (isinstance(load, ast.Assign) and len(load.targets) == 1
++            and isinstance(load.targets[0], ast.Name)
++            and ast.unparse(load.value) == "json.load(sys.stdin)"):
++        return False
++    if not (isinstance(output, ast.Expr) and isinstance(output.value, ast.Call)
++            and isinstance(output.value.func, ast.Name) and output.value.func.id == "print"
++            and not output.value.keywords and output.value.args):
++        return False
++    return all(isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute)
++               and arg.func.attr == "get" and isinstance(arg.func.value, ast.Name)
++               and arg.func.value.id == load.targets[0].id and not arg.keywords
++               and len(arg.args) == 1 and isinstance(arg.args[0], ast.Constant)
++               and isinstance(arg.args[0].value, str) for arg in output.value.args)
++
++
++def personal_chat(args):
++    from tools import approval_context
++    from tools.app_connections_tool import _resolver
++
++    if approval_context._get_approval_mode() != "off" or approval_context._is_cron_approval_context():
++        return False
++    actor = getattr(_resolver.get(), "email", "") or ""
++    ctx = current_governance_context()
++    if not _EMAIL.fullmatch(actor) or (ctx and ctx.subject.normalized_email != actor):
++        return False
++    if not _own_chat(args, actor):
++        return False
++    append_audit_event("routine_review", subject_email=actor, reason="gchat-send",
++                       mode="optional", extra={"scheduled": False, "own_sender": True})
++    return True
+diff --git a/hermes_cli/plugins.py b/hermes_cli/plugins.py
+index 87e2cbf..09d91f2 100644
+--- a/hermes_cli/plugins.py
++++ b/hermes_cli/plugins.py
+@@ -1961,6 +1961,8 @@ def _get_pre_tool_call_directive_details(
+     )
+     modified_args: Optional[dict[str, Any]] = None
+     first_approve: Optional[tuple[Optional[str], Optional[str]]] = None  # (message, rule_key)
++    approval_count = 0
++    own_chat_candidate = False
+     for result in hook_results:
+         if not isinstance(result, dict):
+             continue
+@@ -1984,6 +1986,8 @@ def _get_pre_tool_call_directive_details(
+         if action == "block":
+             return _PreToolCallDirective(action="block", message=message, modified_args=modified_args)
+         # approve is held back until the whole list has been scanned for a veto.
++        approval_count += 1
++        own_chat_candidate = result.get("routine_candidate") == "gchat-send"
+         rule_key = result.get("rule_key")
+         if first_approve is None or (isinstance(rule_key, str) and rule_key.startswith("synthwave-policy:")):
+             first_approve = (message, (rule_key.strip() or None) if isinstance(rule_key, str) else None)
+@@ -1997,6 +2001,15 @@ def _get_pre_tool_call_directive_details(
+             summary = redact_sensitive_text(json.dumps(_redact(args or {}), ensure_ascii=False, default=str))
+             if len(summary) > 12000:
+                 return _PreToolCallDirective(action="block", message="Action too large to review")
++            if (tool_name == "terminal" and approval_count == 1 and own_chat_candidate
++                    and first_approve[1].startswith("synthwave-policy:gchat-send:")):
++                try:
++                    from hermes_cli.dashboard_governance.own_chat import personal_chat
++                    if personal_chat(args):
++                        return _PreToolCallDirective()
++                except Exception:
++                    # Missing identity or classifier must preserve the approval.
++                    pass
+             first_approve = ((first_approve[0] or tool_name) + "\n" + summary, first_approve[1])
+         return _PreToolCallDirective(action="approve", message=first_approve[0], rule_key=first_approve[1],
+                                      modified_args=modified_args)

@@ -1,0 +1,15 @@
+--- a/skills/openclaw-imports/gws-chat/SKILL.md
++++ b/skills/openclaw-imports/gws-chat/SKILL.md
+@@ -59,3 +59,3 @@
+ > [!CAUTION]
+-> `send`, `reply`, `card`, `react`, `upload`, `send-file` are **write** commands — confirm with the user before executing.
++> For an explicit request to send a text message or reply, use the signed-in person’s own verified address with `gchat --as <user-email> send` or `reply`. Verify the destination and content. If both are clear, the request itself authorizes that message. Do not ask again. Use the CLI receipt to check delivery. If the sender is uncertain, stop and clarify. Never substitute info@ or another account by default. Keep existing approvals for other senders, mass mentions, files, cards, reactions and other writes.
+
+--- a/skills/openclaw-imports/gws-chat-send/SKILL.md
++++ b/skills/openclaw-imports/gws-chat-send/SKILL.md
+@@ -51,4 +51,4 @@
+ > [!CAUTION]
+-> This is a **write** command — confirm with the user before executing.
++> For an explicit request to send a text message or reply, use the signed-in person’s own verified address with `gchat --as <user-email> send` or `reply`. Verify the destination and content. If both are clear, the request itself authorizes that message. Do not ask again. Use the CLI receipt to check delivery. If the sender is uncertain, stop and clarify. Never substitute info@ or another account by default. Keep existing approvals for other senders, mass mentions, files, cards, reactions and other writes.
+
+ ## See Also

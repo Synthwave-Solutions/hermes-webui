@@ -31,3 +31,11 @@ scripts/run_tests.sh tests/test_governance_management.py tests/test_governance_m
 De bijgevoegde gebruiksinstructies zijn opgenomen in de twee lokale skills. De beheerchat kent Nederlandse opdrachten. De broker kan een voorstel maken. De UI verzorgt bevestiging en eventuele tweede beoordeling. Een voorstel is tien minuten geldig. Het lokale bestand .governance-changes/changes.sqlite3 naast het beleid bevat ook de eerdere en voorgestelde gebruikersinstellingen, inclusief beoordelingsprompts. De opruiming bij gebruik hanteert 180 dagen. Beperk leesrechten en neem geen geheimen op in prompts.
 
 Oudere beheer- en importpaden blijven beschikbaar. Ze volgen nog niet allemaal de bevestigingsroute. Oude automatische profielen zonder toegestane skilllijst kunnen nog CLI- en routeaanvragen beoordelen. Het nieuwe scherm stelt de toegestane skills expliciet in. Controleer deze profielen afzonderlijk. De eerste versie richt zich op MCP-connectoracties. Voor gelijk beleid over alle API-, CLI- en browserroutes is verdere integratie per actie en account nodig. De testset gebruikt geen productieaccounts of werkelijke externe connectors.
+
+## Google Chat vanuit het eigen account
+
+Pas op een schone Hermes-basis na `hermes-agent.patch` ook `gchat-self.patch` toe met `git apply --check` en daarna `git apply`. Voer vanuit de Hermes-bronmap met de Hermes-interpreter `python /pad/naar/deploy/governance/verify_gchat_self.py` uit. Deze controle gebruikt een tijdelijk profiel en verstuurt niets.
+
+Installeer de bijgewerkte Synthwave-policyplugin ook in profielkopieën. Neem uit de voorbeeldconfiguratie alleen de gewijzigde expressie onder `gchat-send` over in het actieve beleid. Behoud de lokale modus en de overige regels. Pas `gchat-skills.patch` toe vanuit iedere profielmap met de betreffende skills. Controleer met `git apply --reverse --check` of een gedeelde kopie al bijgewerkt is. Herstart de WebUI zodra de actieve gesprekken zijn afgerond.
+
+De uitzondering geldt bij automatische verwerking voor een ingelogde medewerker die met het eigen geverifieerde Synthwave-adres een tekstbericht of antwoord stuurt. Een tweede goedkeuringsregel, handmatige controle, geplande taken, massavermeldingen en andere afzenders behouden de bestaande controles.
