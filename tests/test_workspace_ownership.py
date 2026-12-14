@@ -1,8 +1,8 @@
 """Tests for per-user workspace ownership plus admin assignment.
 
 Covers: owner stamping on add, non-admin list filtering (owner or member
-match), admin sees all, legacy ownerless passthrough (visible and mutable for
-everyone), forbidden mutations on foreign owned entries, the admin-only
+match), admin sees all, legacy ownerless passthrough (visible and usable for
+everyone, removable by admins only), forbidden mutations on foreign owned entries, the admin-only
 /api/workspaces/assign handler, and _clean_workspace_list preserving the
 ownership keys it used to strip.
 """
@@ -134,8 +134,33 @@ class TestWorkspaceMutationGuards:
     @patch("api.ownership.request_owner_scope", return_value=STEVE)
     @patch("api.routes.save_workspaces")
     @patch("api.routes.load_workspaces")
-    def test_remove_legacy_allowed_for_non_admin(self, mock_load, mock_save, _scope):
-        """Legacy ownerless entries stay mutable by everyone (shared picker)."""
+    def test_remove_legacy_forbidden_for_non_admin(self, mock_load, mock_save, _scope):
+        """A legacy ownerless entry is the shared default of everyone on the
+        profile: a non-admin uses it but cannot remove it for colleagues."""
+        mock_load.return_value = [{"path": "/home/user/legacy", "name": "L"}]
+        handler = _make_handler()
+        _handle_workspace_remove(handler, {"path": "/home/user/legacy"})
+        handler.send_response.assert_called_with(403)
+        mock_save.assert_not_called()
+
+    @patch("api.ownership.request_is_admin", return_value=False)
+    @patch("api.ownership.request_owner_scope", return_value=STEVE)
+    @patch("api.routes.save_workspaces")
+    @patch("api.routes.load_workspaces")
+    def test_remove_as_member_forbidden(self, mock_load, mock_save, _scope, _admin):
+        mock_load.return_value = [
+            {"path": "/home/user/assigned", "name": "A", "owner_email": MICHAEL, "members": [STEVE]},
+        ]
+        handler = _make_handler()
+        _handle_workspace_remove(handler, {"path": "/home/user/assigned"})
+        handler.send_response.assert_called_with(403)
+        mock_save.assert_not_called()
+
+    @patch("api.ownership.request_is_admin", return_value=True)
+    @patch("api.ownership.request_owner_scope", return_value=STEVE)
+    @patch("api.routes.save_workspaces")
+    @patch("api.routes.load_workspaces")
+    def test_remove_legacy_allowed_for_admin(self, mock_load, mock_save, _scope, _admin):
         mock_load.return_value = [{"path": "/home/user/legacy", "name": "L"}]
         handler = _make_handler()
         _handle_workspace_remove(handler, {"path": "/home/user/legacy"})

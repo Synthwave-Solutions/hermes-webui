@@ -174,3 +174,19 @@ def test_unassigned_attachment_only_for_its_creator_or_a_cron_admin(board, monke
     assert fetch().status == 404
     viewer["admin"] = True
     assert fetch().status == 200
+
+
+def test_create_stamps_the_signed_in_creator_over_the_body(board, monkeypatch):
+    """The creator decides who sees a task waiting on a person, so a signed-in
+    client cannot file a task under a colleague's name."""
+    spoofed = {"title": "Mine", "created_by": "colleague@example.test"}
+    task = kanban_bridge._create_task_payload(dict(spoofed), creator="ann@example.test")["task"]
+    assert task["created_by"] == "ann@example.test"
+    # Identity-less installs (single user, automation) keep the client value.
+    assert kanban_bridge._create_task_payload(dict(spoofed))["task"]["created_by"] == "colleague@example.test"
+
+    seen = {}
+    monkeypatch.setattr(kanban_bridge, "j", lambda handler, payload, status=200: seen.update(payload=payload))
+    monkeypatch.setattr("api.ownership.request_owner_email", lambda handler: "Ann@Example.test")
+    assert kanban_bridge.handle_kanban_post(object(), SimpleNamespace(path="/api/kanban/tasks", query=""), dict(spoofed))
+    assert seen["payload"]["task"]["created_by"] == "ann@example.test"
