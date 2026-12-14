@@ -36,6 +36,28 @@
     else if (target === 'overview' && allowed('studio')) switchPanel('studio');
     else finishEntry();
   }
+  // Deep link used by messaging confirmations: /?open=skills|tasks|prompts|memory
+  // opens that screen instead of pointing people at a file path. Runs once,
+  // only for screens this person may open, then cleans the address bar.
+  const DEEP_LINKS = {skills: 'skills', tasks: 'tasks', memory: 'memory', prompts: 'studio:prompts',
+                      chats: 'conversations', gesprekken: 'conversations'};
+  let deepLinkDone = false;
+  function applyDeepLink() {
+    if (deepLinkDone || !Array.isArray(window.__GOV_ME__?.hidden_nav)) return;
+    deepLinkDone = true;
+    let url;
+    try { url = new URL(location.href); } catch (_) { return; }
+    const target = DEEP_LINKS[String(url.searchParams.get('open') || '').toLowerCase()];
+    if (!target) return;
+    url.searchParams.delete('open');
+    try { history.replaceState(history.state, '', url.pathname + (url.search || '') + url.hash); } catch (_) {}
+    finishEntry();
+    const [panel, tab] = target.split(':');
+    if (panel === 'conversations') { if (allowed('chat')) switchPanel('conversations'); return; }
+    if (!allowed(panel)) return;
+    if (tab && window.SPStudio) window.SPStudio.setTab(tab);
+    switchPanel(panel);
+  }
   async function openHome() {
     if (!allowed('studio')) return;
     if (_currentPanel !== 'studio' && !(await switchPanel('studio'))) return;
@@ -81,7 +103,8 @@
     }
     const home = document.getElementById('workspaceHome');
     if (home) home.disabled = !allowed('studio');
-    applyStart();
+    if (new URLSearchParams(location.search).has('open')) applyDeepLink();
+    else applyStart();
     if (window.SPNavGroups) window.SPNavGroups.sync();
   }
   function start() {

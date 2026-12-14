@@ -843,6 +843,10 @@ def _skill_viewer(handler, parsed=None):
 
     is_admin = bool(request_is_admin(handler))
     colleagues = ()
+    if is_admin and parsed is not None and (parse_qs(parsed.query or "").get("presentation") or [""])[0] == "1":
+        # Presentation mode: list exactly what a colleague would see, so not
+        # even the presenter's own private skills reach the shared screen.
+        return SimpleNamespace(email="", is_admin=False, colleagues=())
     if is_admin and parsed is not None:
         raw = ",".join(parse_qs(parsed.query or "").get("colleague") or [])
         colleagues = tuple(c.strip().lower() for c in raw.split(",") if c.strip())
@@ -12170,6 +12174,10 @@ def _handle_saved_prompts_get(handler, parsed) -> bool:
 
     email, is_admin = _saved_prompts_caller(handler)
     qs = parse_qs(parsed.query or "")
+    if (qs.get("presentation") or [""])[0] == "1":
+        # Presentation mode: only what every colleague sees (org prompts).
+        return j(handler, {"prompts": saved_prompts.visible_to("", False), "share_mode": saved_prompts.share_mode(),
+                           "is_admin": False, "presentation": True})
     colleague = (qs.get("colleague") or [""])[0].strip().lower() if is_admin else ""
     if is_admin and (qs.get("pending") or [""])[0] == "1":
         return j(handler, {"prompts": saved_prompts.pending_shares()})
@@ -14251,6 +14259,10 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/me/channels":
         from api.gateway_channels import handle_me as _channels_me
         return _channels_me(handler, "GET", parsed.path, None)
+
+    if parsed.path == "/api/connections/status":
+        from api.connection_status import handle as _connection_status
+        return _connection_status(handler, parsed.query)
 
     if parsed.path == "/api/projects/files":
         return _handle_project_collaboration(handler, parsed)

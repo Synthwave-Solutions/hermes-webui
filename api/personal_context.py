@@ -101,14 +101,35 @@ def write(identity, section, content, session=None):
     return target
 
 
+def display_name(identity):
+    """The signed-in person's display name from the login claims, or ""."""
+    claims = (identity or {}).get("claims_subset") or {}
+    name = str(claims.get("name") or "").strip()
+    if not name or "@" in name or len(name) > 120:
+        return ""
+    return " ".join(name.split())
+
+
+def identity_overlay(identity):
+    """Who the agent is talking to. Without this the agent greeted people
+    generically or, worse, guessed a name from context (Dec 2026)."""
+    name = display_name(identity)
+    email = str((identity or {}).get("email") or "").strip().lower()
+    if not name:
+        return ""
+    first = name.split()[0]
+    return (f"You are talking with {name} ({email}). Address this person as {first}. "
+            "Never use another person's name for them.")
+
+
 def prompt_overlay(identity, session):
     values = read(identity, session)
-    return "\n\n".join(
-        title + "\n" + values[key]
-        for key, title in (("soul", "Personal preferences of the authenticated user"),
-                           ("project_context", "Private notes for this selected project"))
-        if values[key].strip()
-    )
+    parts = [identity_overlay(identity)]
+    parts += [title + "\n" + values[key]
+              for key, title in (("soul", "Personal preferences of the authenticated user"),
+                                 ("project_context", "Private notes for this selected project"))
+              if values[key].strip()]
+    return "\n\n".join(p for p in parts if p)
 
 
 def shared_project_context(identity, session, bot=None):

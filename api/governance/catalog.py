@@ -176,6 +176,8 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/me/avatar",           "sessions:read", "sessions:read", match="exact"),
     # Own bot and own platform ids (Connections, "Your bot"): always the caller.
     RouteRule("/api/me/channels",         "sessions:read", "sessions:read"),
+    # Own connection status: runs the install's probes for the caller only.
+    RouteRule("/api/connections/status",  "chat:use", match="exact"),
     RouteRule("/api/background",          "sessions:read", "sessions:write"),
     RouteRule("/api/bg-task-complete-ack", "sessions:write", "sessions:write", match="exact"),
     RouteRule("/api/process-complete-ack", "sessions:write", "sessions:write", match="exact"),

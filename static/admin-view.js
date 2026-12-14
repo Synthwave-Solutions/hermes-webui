@@ -117,10 +117,15 @@
     if (!presentationActive()) return input;
     try {
       const raw = typeof input === 'string' ? input : (input && input.url);
-      if (!raw || raw.indexOf('api/') === -1 || !/[?&](colleague|all_people)=/.test(raw)) return input;
+      if (!raw || raw.indexOf('api/') === -1) return input;
       const url = new URL(raw, document.baseURI || location.href);
+      const lists = /\/api\/(skills|prompts)$/.test(url.pathname);
+      if (!lists && !/[?&](colleague|all_people)=/.test(raw)) return input;
       url.searchParams.delete('colleague');
       url.searchParams.delete('all_people');
+      // Skill and prompt lists: the server answers as for a business partner,
+      // so admin-only skills and the admin review queues stay off screen.
+      if (lists) url.searchParams.set('presentation', '1');
       if (typeof input === 'string') return url.toString();
       return new Request(url.toString(), input);
     } catch (_) { return input; }

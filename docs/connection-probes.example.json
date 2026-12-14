@@ -1,0 +1,48 @@
+[
+  {
+    "id": "mail",
+    "label_nl": "Microsoft mail",
+    "label_en": "Microsoft mail",
+    "command": ["/usr/local/bin/mail-probe", "whoami"],
+    "timeout": 10,
+    "fix_hint_nl": "Koppel je Microsoft account opnieuw via Instellingen en probeer het daarna nog eens.",
+    "fix_hint_en": "Reconnect your Microsoft account in Settings and try again."
+  },
+  {
+    "id": "agenda",
+    "label_nl": "Agenda",
+    "label_en": "Calendar",
+    "command": ["/usr/local/bin/calendar-probe", "--next-event"],
+    "timeout": 10,
+    "fix_hint_nl": "Geef opnieuw toestemming voor je agenda.",
+    "fix_hint_en": "Grant calendar access again."
+  },
+  {
+    "id": "files",
+    "label_nl": "SharePoint en OneDrive",
+    "label_en": "SharePoint and OneDrive",
+    "command": ["/usr/local/bin/files-probe", "list-root"],
+    "timeout": 15,
+    "ok_regex": "^ok$",
+    "fix_hint_nl": "Vraag je beheerder om toegang tot de gedeelde bestanden.",
+    "fix_hint_en": "Ask your administrator for access to the shared files."
+  },
+  {
+    "id": "portal",
+    "label_nl": "Klantportaal",
+    "label_en": "Customer portal",
+    "command": ["/usr/local/bin/portal-probe", "session"],
+    "timeout": 10,
+    "fix_hint_nl": "Log opnieuw in op het portaal of vraag je beheerder om een account.",
+    "fix_hint_en": "Sign in to the portal again or ask your administrator for an account."
+  },
+  {
+    "id": "whatsapp",
+    "label_nl": "WhatsApp",
+    "label_en": "WhatsApp",
+    "command": ["/usr/local/bin/whatsapp-probe", "status"],
+    "timeout": 8,
+    "fix_hint_nl": "Koppel je telefoon opnieuw via Instellingen, Kanalen.",
+    "fix_hint_en": "Pair your phone again in Settings, Channels."
+  }
+]

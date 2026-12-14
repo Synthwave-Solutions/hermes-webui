@@ -496,6 +496,10 @@
             <span data-i18n="settings_tab_access">Access requests</span>
             <span class="access-pending-badge" id="accessPendingBadge" hidden aria-live="polite"></span>
           </button>
+          <button type="button" class="side-menu-item" data-settings-section="connections" onclick="switchSettingsSection('connections',{fromSidebarItem:true})">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span data-i18n="settings_tab_connections">My connections</span>
+          </button>
           <button type="button" class="side-menu-item" data-settings-section="providers" onclick="switchSettingsSection('providers',{fromSidebarItem:true})">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
             <span data-i18n="providers_tab_title">Providers</span>
@@ -1929,6 +1933,19 @@
             </div>
             <div id="accessRequestsList" class="access-requests-list"><div style="padding:12px;color:var(--muted);font-size:12px" data-i18n="loading">Loading...</div></div>
           </div>
+          <div class="settings-pane" id="settingsPaneConnections">
+            <div class="settings-section-head">
+              <div>
+                <div class="settings-section-title" data-i18n="settings_tab_connections">My connections</div>
+                <div class="settings-section-meta" data-i18n="connections_meta">See which connections you have and whether they work right now. Only your own connections are checked.</div>
+              </div>
+              <div>
+                <button type="button" class="btn-tiny" id="btnConnectionStatusRefresh" onclick="loadConnectionStatus(true)" data-i18n="connections_recheck">Check again</button>
+              </div>
+            </div>
+            <p id="connectionStatusSummary" class="conn-status-summary" role="status" aria-live="polite"></p>
+            <div id="connectionStatusList" class="conn-status"></div>
+          </div>
           <div class="settings-pane" id="settingsPaneSystem">
             <div class="settings-section-head">
               <div>
@@ -2256,6 +2273,7 @@
 <link rel="stylesheet" href="static/synthwave-skin.css?v=__WEBUI_VERSION__">
 <script src="static/cron-agenda.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/panels.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/connection-status.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/cron_scripts.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/nav_groups.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/premium.js?v=__WEBUI_VERSION__" defer></script>

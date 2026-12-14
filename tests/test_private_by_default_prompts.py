@@ -211,3 +211,16 @@ def test_task_is_shared_as_template_never_as_running_job(env, monkeypatch):
     env.call("POST", ALICE, {"op": "share", "id": tpl["id"]})
     env.call("DECIDE", ADMIN, {"id": tpl["id"], "decision": "approve"})
     assert _ids(env.call("GET", BOB)) == {tpl["id"]}
+
+
+def test_presentation_mode_hides_admin_queues_and_legacy(env):
+    legacy = env.tmp / "profile" / "webui" / "saved_prompts.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(json.dumps([{"id": "old1", "label": "old", "text": "old text"}]))
+    a = _create(env, ALICE)
+    mine = _create(env, ADMIN, "admin private")
+    org = _create(env, ADMIN, "admin org", visibility="org")
+    h = env.call("GET", ADMIN, query="presentation=1&colleague=" + ALICE)
+    assert _ids(h) == {org["id"]}, "only what every colleague sees"
+    assert "legacy_prompts" not in h.body and h.body["is_admin"] is False
+    assert a["id"] not in _ids(h) and not env.audit

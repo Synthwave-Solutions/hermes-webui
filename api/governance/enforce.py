@@ -27,6 +27,7 @@ OWN_DATA_ROUTES = frozenset({
     "/api/memdash/banks", "/api/memdash/v1/view", "/api/memdash/v1/action",
     "/api/memdash/access-log", "/api/memdash/access-log/seen", "/api/memdash/notice",
     "/api/prompts",
+    "/api/connections/status",
 })
 
 

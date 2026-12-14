@@ -10680,7 +10680,7 @@ function switchSettingsSection(name,opts){
     _settingsSection = name;
     return;
   }
-  let section=(name==='appearance'||name==='access'||name==='preferences'||name==='providers'||name==='plugins'||name==='extensions'||name==='system'||name==='help')?name:'conversation';
+  let section=(name==='appearance'||name==='access'||name==='connections'||name==='preferences'||name==='providers'||name==='plugins'||name==='extensions'||name==='system'||name==='help')?name:'conversation';
   // Deep-linking to the Plugins pane when the tab is hidden (no plugins
   // installed, #3457) falls back to Conversation. Resolve this BEFORE toggling
   // panes/sidebar/dropdown below so every downstream selection uses the
@@ -10692,13 +10692,13 @@ function switchSettingsSection(name,opts){
   }
   _settingsSection=section;
   _currentSettingsSection=section;
-  const map={conversation:'Conversation',appearance:'Appearance',access:'Access',preferences:'Preferences',providers:'Providers',plugins:'Plugins',extensions:'Extensions',system:'System',help:'Help'};
+  const map={conversation:'Conversation',appearance:'Appearance',access:'Access',connections:'Connections',preferences:'Preferences',providers:'Providers',plugins:'Plugins',extensions:'Extensions',system:'System',help:'Help'};
   // Sidebar menu items
   document.querySelectorAll('#settingsMenu .side-menu-item').forEach(it=>{
     it.classList.toggle('active', it.dataset.settingsSection===section);
   });
   // Panes in main
-  ['conversation','appearance','access','preferences','providers','plugins','extensions','system','help'].forEach(key=>{
+  ['conversation','appearance','access','connections','preferences','providers','plugins','extensions','system','help'].forEach(key=>{
     const pane=$('settingsPane'+map[key]);
     if(pane) pane.classList.toggle('active', key===section);
   });
@@ -10713,6 +10713,7 @@ function switchSettingsSection(name,opts){
     if(section==='plugins') loadPluginsPanel();
     if(section==='extensions') loadExtensionsPanel();
     if(section==='access'&&typeof loadMyAccessRequests==='function') loadMyAccessRequests();
+    if(section==='connections'&&typeof loadConnectionStatus==='function') loadConnectionStatus(false);
     if(section==='preferences'&&typeof loadInteractionPreferences==='function') loadInteractionPreferences();
     if(section==='system'&&typeof loadCapacityAlerts==='function') loadCapacityAlerts();
     if(section==='appearance'&&typeof loadProfilePhotoSetting==='function') loadProfilePhotoSetting();

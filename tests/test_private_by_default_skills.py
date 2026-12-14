@@ -240,3 +240,17 @@ def test_use_only_content_route_returns_name_and_description_only(env, monkeypat
     assert "steps" not in json.dumps(h.body)
     h = get(ADMIN)
     assert h.status == 200 and "steps" in json.dumps(h.body)
+
+
+def test_presentation_mode_lists_what_a_partner_sees(env):
+    _skill(env.root, "notes/stray")                 # unregistered: admins only
+    _save(env, ADMIN, "admin-notes")                # admin's own private skill
+    _save(env, ADMIN, "lead-script")
+    _share(env, ADMIN, "lead-script")               # org, use_only
+    _save(env, ALICE, "alice-notes")
+    shown = env.listed(ADMIN, "presentation=1&colleague=" + ALICE)
+    partner = env.listed(BOB)
+    assert set(shown) == set(partner) == {"lead-script"}, "exactly the partner view, own private skills hidden too"
+    assert "stray" not in shown and "alice-notes" not in shown
+    assert shown["lead-script"]["can_read"] is False, "no admin read rights on screen"
+    assert not env.audit, "no colleague view while presenting"
