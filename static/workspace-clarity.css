@@ -138,3 +138,10 @@
 #panelSkills .skill-new-label{display:none}
 #librarySkillCreateSlot #btnNewSkill{display:inline-flex;align-items:center;gap:8px;width:auto;height:auto;min-height:40px;padding:8px 14px;border:1px solid var(--border);background:var(--surface);color:var(--strong,var(--text));font:600 13px var(--font-ui)}
 #librarySkillCreateSlot #btnNewSkill svg{width:15px;height:15px}
+
+/* Big "New chat" button at the top of the conversation list. */
+.new-chat-large{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 10px 8px;padding:10px 14px;min-height:42px;
+  border-radius:10px;border:0;background:var(--accent);color:var(--bg);font-size:15px;font-weight:600;cursor:pointer}
+.new-chat-large:hover{filter:brightness(1.06)}
+.new-chat-large:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.new-chat-large svg{width:18px;height:18px;flex-shrink:0}

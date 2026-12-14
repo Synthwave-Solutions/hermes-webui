@@ -471,7 +471,17 @@ def handle_transcribe(handler):
             suffix = Path(safe_name).suffix or '.webm'
         # The engine's local-command interface passes file paths. Its WAV
         # converter preserves the stem, including our per-recording language hint.
-        prefix = 'webui-watch-nl-' if fields.get('surface') == 'watch' else 'webui-stt-'
+        # Desktop dictation sends the UI language ('nl', 'en', ...); it rides in
+        # the prefix as webui-stt-<lang>- so the local recognizer does not guess.
+        language = str(fields.get('language') or '').strip().lower()
+        if not _re.fullmatch(r'[a-z]{2}', language):
+            language = ''
+        if fields.get('surface') == 'watch':
+            prefix = 'webui-watch-nl-'
+        elif language:
+            prefix = f'webui-stt-{language}-'
+        else:
+            prefix = 'webui-stt-'
         pcm = action and suffix == '.pcm'
         with tempfile.NamedTemporaryFile(prefix=prefix, suffix='.wav' if pcm else suffix, delete=False) as tmp:
             temp_path = tmp.name
@@ -491,7 +501,7 @@ def handle_transcribe(handler):
             from tools.transcription_tools import transcribe_audio
         except ImportError:
             return j(handler, {'error': 'Speech-to-text is unavailable on this server'}, status=503)
-        result = transcribe_audio(temp_path)
+        result = _transcribe_with_language(transcribe_audio, temp_path, language)
         if not result.get('success'):
             msg = str(result.get('error') or 'Transcription failed')
             status = 503 if 'unavailable' in msg.lower() or 'not configured' in msg.lower() else 400
@@ -511,6 +521,22 @@ def handle_transcribe(handler):
                 Path(temp_path).unlink(missing_ok=True)
             except Exception:
                 pass
+
+
+def _transcribe_with_language(transcribe_audio, path, language):
+    """Pass the dictation language when the engine's transcriber accepts one.
+
+    Older engines take only the path; for those the language still reaches the
+    local recognizer through the temp-file prefix.
+    """
+    if language:
+        try:
+            import inspect
+            if 'language' in inspect.signature(transcribe_audio).parameters:
+                return transcribe_audio(path, language=language)
+        except (TypeError, ValueError):
+            pass
+    return transcribe_audio(path)
 
 
 def _stt_provider_capability_from_module(stt):

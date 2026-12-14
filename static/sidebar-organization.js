@@ -92,6 +92,8 @@
     if(kind!=='jobs'){
       const assigned=new Set(), sectionRows=orderedSections(data), bySection=new Map();
       for(const s of chats){
+        // A pinned chat stays in Pinned at the top, also when it has a section.
+        if(s.pinned)continue;
         const section=data.assignments[s.session_id];
         if(section){if(!bySection.has(section))bySection.set(section,[]);bySection.get(section).push(s);}
       }
@@ -104,7 +106,9 @@
       }
       // Chats without a section come first, above the sections (18 Nov 2026).
       const loose=[];
-      for(const g of original){const items=g.items.filter(s=>!job(s)&&!assigned.has(s.session_id));if(items.length)loose.push({...g,items});}
+      for(const g of original){const items=g.items.filter(s=>!job(s)&&(g.isPinned||!assigned.has(s.session_id)));if(items.length)loose.push({...g,items});}
+      // Pinned is always the first group, above loose chats and sections.
+      loose.sort((a,b)=>(b.isPinned?1:0)-(a.isPinned?1:0));
       result.unshift(...loose);
     }else if(chats.length){result.push({key:'active-chat',label:tx('active_chat'),items:chats});}
     result.push(...taskGroups(tasks,data));

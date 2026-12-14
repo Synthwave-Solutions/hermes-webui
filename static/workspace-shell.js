@@ -14,9 +14,24 @@
       (!window.SynthPulseModules || window.SynthPulseModules.canOpen(panel));
   }
   function finishEntry() { delete document.documentElement.dataset.workspaceEntry; }
+  // Admins keep Studio as their start page; everyone else (business partners)
+  // starts in their conversations. Mirrors api.ownership.identity_is_admin.
+  function isAdmin(me) {
+    if (!me) return false;
+    if (typeof me.is_admin === 'boolean') return me.is_admin;
+    if (me.is_bootstrap_admin) return true;
+    const perms = Array.isArray(me.permissions) ? me.permissions : [];
+    if (perms.includes('*') || perms.includes('governance:write')) return true;
+    const roles = Array.isArray(me.roles) ? me.roles : [];
+    return roles.includes('owner') || roles.includes('admin');
+  }
+  function startTarget(target, me) {
+    return target === 'overview' && !isAdmin(me) ? 'conversations' : target;
+  }
   function applyStart() {
-    const target = document.documentElement.dataset.workspaceEntry;
-    if (!target || !Array.isArray(window.__GOV_ME__?.hidden_nav) || !window.SPStudio) return;
+    const entry = document.documentElement.dataset.workspaceEntry;
+    if (!entry || !Array.isArray(window.__GOV_ME__?.hidden_nav) || !window.SPStudio) return;
+    const target = startTarget(entry, window.__GOV_ME__);
     if (target === 'conversations' && allowed('chat')) switchPanel('conversations');
     else if (target === 'overview' && allowed('studio')) switchPanel('studio');
     else finishEntry();
@@ -88,7 +103,7 @@
     new MutationObserver(() => sync()).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   }
   document.getElementById('workspaceHome')?.addEventListener('click', openHome);
-  window.SynthPulseWorkspace = {sync, allowed, openHome, finishEntry};
+  window.SynthPulseWorkspace = {sync, allowed, openHome, finishEntry, startTarget};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

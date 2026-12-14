@@ -455,6 +455,9 @@ def _handle_me(handler, parsed, policy, subject, access) -> bool:
             "method": subject.provider,
             "mode": policy.mode,
             "is_bootstrap_admin": _is_bootstrap(subject, policy),
+            # Same rule as api.ownership.identity_is_admin, so the client can
+            # offer admin-only views (colleague view, presentation mode).
+            "is_admin": _me_is_admin(subject, policy, access),
             "roles": sorted(access.roles),
             "groups": sorted(access.groups),
             "permissions": sorted(access.permissions),
@@ -478,6 +481,17 @@ def _handle_me(handler, parsed, policy, subject, access) -> bool:
         },
     )
     return True
+
+
+def _me_is_admin(subject, policy, access) -> bool:
+    if str(getattr(subject, "provider", "") or "") == "auth_disabled" or _is_bootstrap(subject, policy):
+        return True
+    try:
+        from api.governance.nav import administrative_access
+
+        return bool(administrative_access(access))
+    except Exception:
+        return False
 
 
 def _nav_audience(access, policy) -> str:

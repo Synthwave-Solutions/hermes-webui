@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import socketserver
@@ -37,7 +38,13 @@ class RecordingHandler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(30)
         try:
-            language = {b"N":"nl", b"A":None}[self.rfile.read(1)]
+            mode = self.rfile.read(1)
+            if mode == b"L":
+                language = self.rfile.read(2).decode("ascii")
+                if not re.fullmatch(r"[a-z]{2}", language):
+                    raise ValueError("Invalid language")
+            else:
+                language = {b"N":"nl", b"A":None}[mode]
             audio = self.rfile.read(MAX_RECORDING + 1)
             if not 0 < len(audio) <= MAX_RECORDING:
                 raise ValueError("Invalid recording size")
@@ -92,19 +99,38 @@ def warm_transcript(source, language):
         except (FileNotFoundError, ConnectionRefusedError):
             return None
         with source.open("rb") as audio, conn.makefile("wb") as outgoing:
-            outgoing.write(b"N" if language == "nl" else b"A")
+            if language == "nl":
+                outgoing.write(b"N")
+            elif language:
+                outgoing.write(b"L" + language.encode("ascii"))
+            else:
+                outgoing.write(b"A")
             shutil.copyfileobj(audio, outgoing)
         conn.shutdown(socket.SHUT_WR)
         with conn.makefile("rb") as incoming:
             response = json.load(incoming)
     if "text" not in response:
+        if language not in (None, "nl"):
+            return None  # A warm service from before language hints: load the model here.
         raise ValueError("Audio could not be transcribed")
     return response["text"]
 
 
+def language_from_name(name):
+    """The language hint the WebUI put in the recording's file name.
+
+    webui-watch-nl-* is the watch (always Dutch); webui-stt-<xx>-* is desktop
+    dictation in the user's UI language; anything else is auto-detected.
+    """
+    if name.startswith("webui-watch-nl-"):
+        return "nl"
+    match = re.match(r"webui-stt-([a-z]{2})-", name)
+    return match.group(1) if match else None
+
+
 def main(input_path, output_dir):
     source = Path(input_path)
-    language = "nl" if source.name.startswith("webui-watch-nl-") else None
+    language = language_from_name(source.name)
     text = warm_transcript(source, language)
     if text is None:
         text = transcript(load_model(), str(source), language)

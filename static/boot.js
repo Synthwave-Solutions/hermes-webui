@@ -917,10 +917,20 @@ function _micToastKeyForRecognitionError(error){
     return !!(SpeechRecognition&&localStorage.getItem(_micForceMediaRecorderKey)!=='1');
   }
 
+  // Dictation language: the active UI locale ('nl', 'en', 'zh-Hant' -> 'zh'),
+  // so the recognizer does not guess; Dutch when the locale is unknown.
+  function _dictationLanguage(){
+    let code='';
+    try{ code=String((typeof _localeCode!=='undefined'&&_localeCode)||(typeof _locale!=='undefined'&&_locale&&_locale._lang)||''); }catch(_){ code=''; }
+    const base=code.trim().toLowerCase().split(/[-_]/)[0];
+    return /^[a-z]{2}$/.test(base)?base:'nl';
+  }
+
   async function _transcribeBlob(blob, prefixSnapshot){
     const ext=(blob.type&&blob.type.includes('ogg'))?'ogg':'webm';
     const form=new FormData();
     form.append('file',new File([blob],`voice-input.${ext}`,{type:blob.type||`audio/${ext}`}));
+    form.append('language',_dictationLanguage());
     // Snapshot is passed in from the recorder.onstop handler — taken there
     // BEFORE _setRecording(false) clears _prefix (async server STT path).
     setComposerStatus('Transcribing…');

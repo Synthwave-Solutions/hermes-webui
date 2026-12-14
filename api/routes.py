@@ -3123,6 +3123,35 @@ def _build_session_list_cache_payload(
     # scope keeps only rows stamped with that owner email. Unowned rows
     # (legacy chats, cron/CLI imports) are admin-only by construction.
     from api.project_collaboration import session_access_checker, visible_with_project_access
+    from api.ownership import ADMIN_OWN_SCOPE_PREFIX, COLLEAGUE_SCOPE_PREFIX
+    _scope_text = str(owner_scope) if owner_scope is not None else "all"
+    if _scope_text.startswith(COLLEAGUE_SCOPE_PREFIX):
+        # Admin colleague view: exactly the rows that colleague owns. Group
+        # chats they were only named in stay with their owner.
+        diag_stage("ownership_scope")
+        _colleague = _scope_text[len(COLLEAGUE_SCOPE_PREFIX):].strip().lower()
+        merged = [
+            s for s in merged
+            if isinstance(s, dict) and _colleague
+            and str(s.get("owner_email") or "").strip().lower() == _colleague
+        ]
+        owner_scope = "all"
+    elif _scope_text.startswith(ADMIN_OWN_SCOPE_PREFIX):
+        # Admin default sidebar: own rows, chats the admin was named in, and
+        # unowned system rows (CLI, cron, messaging imports) that only an
+        # admin can see anyway. Colleagues' chats need ?colleague=.
+        diag_stage("ownership_scope")
+        _admin_email = _scope_text[len(ADMIN_OWN_SCOPE_PREFIX):].strip().lower()
+        _admin_project_access = session_access_checker(_admin_email)
+
+        def _admin_own_row(s):
+            access = _admin_project_access(s)
+            if access is None and not str(s.get("owner_email") or "").strip():
+                return True
+            return visible_with_project_access(s, _admin_email, access)
+
+        merged = [s for s in merged if isinstance(s, dict) and _admin_own_row(s)]
+        owner_scope = "all"
     _project_row_access = session_access_checker(owner_scope)
     if owner_scope is not None and str(owner_scope) != "all":
         diag_stage("ownership_scope")
@@ -12257,6 +12286,154 @@ def _audit_owned_object(handler, actor, event, object_id, owner) -> None:
         logger.warning("audit append failed for %s", event, exc_info=True)
 
 
+_COLLEAGUE_CHAT_OPEN_AUDIT_TTL = 120.0
+_COLLEAGUE_CHAT_OPEN_AUDITED: dict = {}
+_COLLEAGUE_CHAT_OPEN_LOCK = threading.Lock()
+
+
+def _admin_colleague_session_owner(session, handler):
+    """The colleague's email when an admin opens a chat that is not theirs.
+
+    None for non-admins (they only ever reach their own or shared chats), for
+    the admin's own chats, chats the admin was named in, chats shared with the
+    admin through a project, unowned system rows, and identity-less or
+    auth-disabled requests.
+    """
+    if handler is None:
+        return None
+    try:
+        from api.ownership import admin_default_own_email
+        from api.group_chat import is_member
+        from api.project_collaboration import session_access_checker
+
+        me = admin_default_own_email(handler)
+        if not me:
+            return None
+        owner = str(getattr(session, "owner_email", None) or "").strip().lower()
+        if not owner or owner == me:
+            return None
+        if is_member(owner, getattr(session, "participants", None), me):
+            return None
+        if session_access_checker(me)(session) is True:
+            return None
+        return owner
+    except Exception:
+        logger.debug("colleague-chat owner check failed", exc_info=True)
+        return None
+
+
+def _audit_colleague_chat_open(handler, session, colleague) -> None:
+    """Write 'admin.colleague_chat_open' once per open, not per poll.
+
+    The caller only invokes this for the transcript load (messages=1 without
+    paging); a short per (admin, chat) window absorbs reload bursts.
+    """
+    try:
+        from api.ownership import request_owner_email
+        from api.governance.audit import append_audit_event
+
+        actor = str(request_owner_email(handler) or "").strip().lower()
+        sid = str(getattr(session, "session_id", "") or "")
+        now = time.monotonic()
+        key = (actor, sid)
+        with _COLLEAGUE_CHAT_OPEN_LOCK:
+            last = _COLLEAGUE_CHAT_OPEN_AUDITED.get(key)
+            if last is not None and now - last < _COLLEAGUE_CHAT_OPEN_AUDIT_TTL:
+                return
+            if len(_COLLEAGUE_CHAT_OPEN_AUDITED) > 2048:
+                _COLLEAGUE_CHAT_OPEN_AUDITED.clear()
+            _COLLEAGUE_CHAT_OPEN_AUDITED[key] = now
+        append_audit_event("admin.colleague_chat_open", subject_email=actor,
+                           path=str(getattr(handler, "path", "") or ""), method="GET", reason="ok",
+                           extra={"colleague": colleague, "session_id": sid,
+                                  "opened_at": int(time.time())})
+    except Exception:
+        logger.warning("colleague-chat-open audit append failed", exc_info=True)
+
+
+def _colleague_write_refusal(handler, session, body) -> bool:
+    """Refuse an admin's message into a colleague's chat unless explicitly overridden.
+
+    Returns True when a 403 was written. ``allow_colleague_write: true`` in
+    the body lets it through and is audited as 'admin.colleague_chat_write'.
+    """
+    colleague = _admin_colleague_session_owner(session, handler)
+    if not colleague:
+        return False
+    sid = str(getattr(session, "session_id", "") or "")
+    if isinstance(body, dict) and body.get("allow_colleague_write") is True:
+        try:
+            from api.ownership import request_owner_email
+            from api.governance.audit import append_audit_event
+
+            append_audit_event("admin.colleague_chat_write",
+                               subject_email=str(request_owner_email(handler) or "").strip().lower(),
+                               path=str(getattr(handler, "path", "") or ""), method="POST", reason="override",
+                               extra={"colleague": colleague, "session_id": sid})
+        except Exception:
+            logger.warning("colleague-chat-write audit append failed", exc_info=True)
+        return False
+    j(handler, {
+        "error": "This is a colleague's conversation. It is read-only for you.",
+        "code": "colleague_chat_read_only",
+        "error_key": "colleague_chat_read_only",
+    }, status=403)
+    return True
+
+
+def _admin_session_list_scopes(handler, parsed):
+    """Resolve an admin's /api/sessions scope: own by default, colleagues on request.
+
+    Returns ``(owner_scope, colleague_scopes)``. Admins MAY see everyone's
+    chats, but the sidebar lists only their own (plus chats they were named in
+    and unowned system rows). ``?colleague=a@x,b@y`` adds those colleagues'
+    chats, tagged ``colleague_view``; ``?all_people=1`` is the escape for
+    internal tooling and returns the unscoped list. Both are audited.
+    Identity-less and auth-disabled requests keep the full list.
+    """
+    from api.ownership import (
+        ADMIN_OWN_SCOPE_PREFIX,
+        COLLEAGUE_SCOPE_PREFIX,
+        admin_default_own_email,
+    )
+
+    me = admin_default_own_email(handler)
+    if not me:
+        return "all", []
+    if _query_flag(parsed, "all_people"):
+        _audit_colleague_view(handler, me, "*", "chats")
+        return "all", []
+    raw = ",".join(parse_qs(parsed.query or "").get("colleague") or [])
+    colleagues = []
+    for part in raw.split(","):
+        who = part.strip().lower()
+        if who and "@" in who and who != me and who not in colleagues:
+            colleagues.append(who)
+    for who in colleagues:
+        _audit_colleague_view(handler, me, who, "chats")
+    return ADMIN_OWN_SCOPE_PREFIX + me, [COLLEAGUE_SCOPE_PREFIX + who for who in colleagues]
+
+
+def _colleague_session_rows(scopes, *, key_builder, payload_builder, diag=None) -> list:
+    """Sidebar rows for each colleague scope, tagged so the client keeps them apart."""
+    from api.ownership import COLLEAGUE_SCOPE_PREFIX
+
+    rows = []
+    for scope in scopes:
+        payload = _get_cached_session_list_payload(
+            key=key_builder(scope),
+            builder=lambda scope=scope: payload_builder(scope),
+            diag=diag,
+        )
+        colleague = scope[len(COLLEAGUE_SCOPE_PREFIX):]
+        for row in _session_list_payload_to_response(payload).get("sessions") or []:
+            if isinstance(row, dict) and row:
+                row["colleague_view"] = True
+                row["colleague_email"] = colleague
+                rows.append(row)
+    return rows
+
+
 def _audit_colleague_view(handler, actor, colleague, what) -> None:
     """Every admin look at a colleague's items is written to the audit log."""
     try:
@@ -13358,6 +13535,9 @@ def handle_get(handler, parsed) -> bool:
             _session_profile = getattr(s, 'profile', None) or None
             if not _session_visible_to_request(s, handler):
                 return bad(handler, "Session not found", 404)
+            _colleague_owner = _admin_colleague_session_owner(s, handler)
+            if _colleague_owner and load_messages and msg_before is None:
+                _audit_colleague_chat_open(handler, s, _colleague_owner)
             original_stream_id = getattr(s, "active_stream_id", None)
             _clear_stale_stream_state(s)
             cli_meta = _lookup_cli_session_metadata(sid) if _session_requires_cli_metadata_lookup(s) else {}
@@ -13583,6 +13763,10 @@ def handle_get(handler, parsed) -> bool:
                 "threshold_tokens": _threshold_tokens,
                 "last_prompt_tokens": getattr(s, "last_prompt_tokens", 0) or 0,
             }
+            if _colleague_owner:
+                # An admin reading a colleague's chat: the client shows the
+                # read-only banner and disables the composer.
+                raw["colleague_owner_email"] = _colleague_owner
             if original_stream_id:
                 try:
                     journal = find_run_summary(original_stream_id)
@@ -13906,12 +14090,15 @@ def handle_get(handler, parsed) -> bool:
 
             owner_scope = request_owner_scope(handler)
             watch_surface = parse_qs(parsed.query).get("surface") == ["watch"]
+            colleague_scopes = []
             if (watch_surface or _query_flag(parsed, "personal")) and owner_scope == "all":
                 from api.ownership import request_owner_email as personal_owner
                 owner = personal_owner(handler)
                 if watch_surface and not owner:
                     return j(handler, {"sessions": []}, extra_headers={"Cache-Control": "private, no-store"})
                 owner_scope = owner or owner_scope
+            elif owner_scope == "all":
+                owner_scope, colleague_scopes = _admin_session_list_scopes(handler, parsed)
             # /api/sessions is the default sidebar contract, so keep the route-owned
             # visible-row filter in the shared cache builder for both cache hits and misses.
             key = _session_list_cache_key(
@@ -13980,6 +14167,47 @@ def handle_get(handler, parsed) -> bool:
             from api.private_projects import annotate
             response = _session_list_payload_to_response(_safe_project_payload)
             annotate(_cached_project_actor(handler), response.get("sessions", []))
+            if colleague_scopes:
+                diag.stage("colleague_rows")
+                response["sessions"] = list(response.get("sessions") or []) + _colleague_session_rows(
+                    colleague_scopes,
+                    key_builder=lambda scope: _session_list_cache_key(
+                        active_profile=active_profile,
+                        all_profiles=all_profiles,
+                        show_cli_sessions=show_cli_sessions,
+                        show_claude_code_sessions=show_claude_code_sessions,
+                        show_previous_messaging_sessions=show_previous_messaging_sessions,
+                        show_cron_sessions=show_cron_sessions,
+                        include_archived=include_archived,
+                        exclude_hidden=exclude_hidden,
+                        visible_only=True,
+                        show_webhook_sessions=show_webhook_sessions,
+                        source_filter=agent_session_source_filter,
+                        sidebar_source=sidebar_source,
+                        archived_limit=archived_limit,
+                        archived_offset=archived_offset,
+                        owner_scope=scope,
+                    ),
+                    payload_builder=lambda scope: _build_session_list_cache_payload(
+                        active_profile=active_profile,
+                        all_profiles=all_profiles,
+                        show_cli_sessions=show_cli_sessions,
+                        show_claude_code_sessions=show_claude_code_sessions,
+                        show_previous_messaging_sessions=show_previous_messaging_sessions,
+                        show_cron_sessions=show_cron_sessions,
+                        include_archived=include_archived,
+                        exclude_hidden=exclude_hidden,
+                        visible_only=True,
+                        show_webhook_sessions=show_webhook_sessions,
+                        source_filter=agent_session_source_filter,
+                        sidebar_source=sidebar_source,
+                        archived_limit=archived_limit,
+                        archived_offset=archived_offset,
+                        owner_scope=scope,
+                        diag=diag,
+                    ),
+                    diag=diag,
+                )
             return j(handler, response, pretty=False)
         finally:
             diag.finish()
@@ -16509,6 +16737,14 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/chat/start":
         return _handle_chat_start(handler, body, diag=diag)
 
+    if parsed.path in ("/api/chat", "/api/chat/steer") and isinstance(body, dict) and body.get("session_id"):
+        try:
+            _write_target = get_session(str(body.get("session_id")), metadata_only=True)
+        except (KeyError, ValueError, OSError):
+            _write_target = None
+        if _write_target is not None and _colleague_write_refusal(handler, _write_target, body):
+            return True
+
     if parsed.path == "/api/chat":
         return _handle_chat_sync(handler, body)
 
@@ -18581,6 +18817,21 @@ def _handle_sessions_search(handler, parsed):
             if str(s.get("owner_email") or "").strip().lower()
             and str(s.get("owner_email") or "").strip().lower() == owner_scope
         ]
+    else:
+        # Admins search what their sidebar shows: own chats, chats they were
+        # named in and unowned system rows, never colleagues' titles, unless
+        # internal tooling asks for ?all_people=1 (audited).
+        from api.ownership import admin_default_own_email
+        from api.group_chat import is_member
+        _admin_me = admin_default_own_email(handler)
+        if _admin_me and _query_flag(parsed, "all_people"):
+            _audit_colleague_view(handler, _admin_me, "*", "chat_search")
+        elif _admin_me:
+            sessions = [
+                s for s in sessions
+                if not str(s.get("owner_email") or "").strip()
+                or is_member(s.get("owner_email"), s.get("participants"), _admin_me)
+            ]
     if not all_profiles:
         sessions = [
             s for s in sessions
@@ -23544,6 +23795,8 @@ def _handle_chat_start(handler, body, diag=None):
                 pass
         except PermissionError:
             return bad(handler, "Read-only imported sessions cannot be continued from WebUI", 403)
+        if _colleague_write_refusal(handler, s, body):
+            return True
         diag.stage("validate_profile") if diag else None
         requested_profile = str(body.get("profile") or "").strip()
         active_profile = _get_active_profile_name()

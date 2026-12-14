@@ -1,0 +1,43 @@
+/* Admin colleague view and presentation mode (static/admin-view.js). */
+:root{
+  --colleague-row-bg:#EEF3FB;--colleague-row-bg-hover:#E1EAF7;--colleague-row-border:#B9CBE6;
+  --colleague-person:#2F5C9A;--colleague-banner-bg:#FFF4D6;--colleague-banner-border:#E2C779;--colleague-banner-text:#5A4508;
+  --presentation-chip-bg:#2F5C9A;--presentation-chip-text:#FFFFFF;
+}
+:root.dark{
+  --colleague-row-bg:#1B2540;--colleague-row-bg-hover:#233056;--colleague-row-border:#34466F;
+  --colleague-person:#9DBBEA;--colleague-banner-bg:#3A3015;--colleague-banner-border:#6E5A21;--colleague-banner-text:#F5E3A8;
+  --presentation-chip-bg:#9DBBEA;--presentation-chip-text:#0D0D1A;
+}
+.colleague-view{border-top:1px solid var(--border);padding:8px 8px 10px;max-height:45vh;overflow:auto;flex-shrink:0}
+.colleague-view-head{width:100%;text-align:start;background:none;border:0;color:var(--text);font-weight:600;font-size:13px;padding:4px 2px;cursor:pointer}
+.colleague-view-head[aria-expanded="false"]::before{content:'\25B8  '}
+.colleague-view-head[aria-expanded="true"]::before{content:'\25BE  '}
+.colleague-view-hint{color:var(--muted);font-size:12px;margin:4px 2px 6px}
+.colleague-view-people{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0 2px 8px}
+.colleague-view-person{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text);cursor:pointer}
+.colleague-view-list{display:flex;flex-direction:column;gap:4px}
+.colleague-chat-row{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:start;
+  background:var(--colleague-row-bg);border:1px solid var(--colleague-row-border);border-radius:8px;padding:6px 8px;cursor:pointer;color:var(--text)}
+.colleague-chat-row:hover,.colleague-chat-row.active{background:var(--colleague-row-bg-hover)}
+.colleague-chat-person{font-size:11px;font-weight:600;color:var(--colleague-person)}
+.colleague-chat-title{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.colleague-read-only-banner{background:var(--colleague-banner-bg);border:1px solid var(--colleague-banner-border);color:var(--colleague-banner-text);
+  border-radius:8px;padding:8px 12px;margin:0 0 8px;font-size:13px}
+.presentation-mode-chip{position:fixed;inset-block-end:12px;inset-inline-start:12px;z-index:9999;border:0;border-radius:999px;
+  padding:4px 12px;font-size:12px;font-weight:600;background:var(--presentation-chip-bg);color:var(--presentation-chip-text);cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.presentation-mode-chip[hidden]{display:none}
+.app-titlebar-presentation.active{color:var(--presentation-chip-bg)}
+/* Presentation mode: what an audience must not see on an admin's screen. */
+body.presentation-mode [data-admin-only],
+body.presentation-mode #colleagueChats,
+body.presentation-mode #colleagueReadOnlyBanner,
+body.presentation-mode #workspaceRoleBadge,
+body.presentation-mode .nav-tab[data-panel="governance"],
+body.presentation-mode .nav-tab[data-panel="insights"],
+body.presentation-mode .nav-tab[data-panel="msp"],
+body.presentation-mode .nav-tab[data-panel="logs"],
+body.presentation-mode .nav-tab[data-panel="files"],
+body.presentation-mode .nav-tab[data-panel="todos"],
+body.presentation-mode .nav-tab[data-panel="kanban"]{display:none !important}

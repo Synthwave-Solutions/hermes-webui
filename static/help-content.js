@@ -959,19 +959,19 @@ window.SynthPulseHelpContent = {
       },
       "pages": {
         "chat": {
-          "title": "Chats",
+          "title": "Gesprekken",
           "summary": "Praat met je AI-assistent. Elk gesprek wordt bewaard, zodat je het later weer kunt oppakken.",
           "sections": [
             {
               "id": "new",
-              "title": "Nieuwe chat starten",
-              "body": "Start met de plusknop een nieuw gesprek. Je eerdere chats blijven in de lijst staan.",
+              "title": "Nieuw gesprek starten",
+              "body": "Start met de knop Nieuw gesprek bovenaan de lijst een nieuw gesprek. Je eerdere gesprekken blijven in de lijst staan.",
               "target": "[data-tour='chat-new']"
             },
             {
               "id": "list",
               "title": "Je gesprekken",
-              "body": "Ga verder met een gesprek, zoek het terug of orden chats in secties met subsecties. Geplande uitvoeringen staan onder Taken; persoonlijke Scout-gesprekken blijven tussen je chats.",
+              "body": "Ga verder met een gesprek, zoek het terug of orden gesprekken in secties met subsecties. Geplande uitvoeringen staan onder Taken; persoonlijke Scout-gesprekken blijven tussen je gesprekken.",
               "target": "[data-tour='chat-list']"
             },
             {
@@ -994,7 +994,7 @@ window.SynthPulseHelpContent = {
             },
             {
               "id": "search",
-              "title": "Een chat zoeken",
+              "title": "Een gesprek zoeken",
               "body": "Zoek op titel of op woorden uit het gesprek.",
               "target": "[data-tour='chat-search']"
             },
@@ -1304,7 +1304,7 @@ window.SynthPulseHelpContent = {
             {
               "id": "add",
               "title": "Een ruimte toevoegen",
-              "body": "Wijs een map aan die je als ruimte wilt gebruiken. Chats in die ruimte kunnen de bestanden lezen en schrijven.",
+              "body": "Wijs een map aan die je als ruimte wilt gebruiken. Gesprekken in die ruimte kunnen de bestanden lezen en schrijven.",
               "target": "[data-tour='spaces-add']"
             },
             {

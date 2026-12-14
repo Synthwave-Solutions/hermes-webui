@@ -1325,9 +1325,14 @@ function _markSessionCompletedInList(session, previousSid = null) {
       : (Array.isArray(session.messages) ? session.messages.length : (_allSessions[idx].message_count || 0))
   );
   const lastMessageAt = Number(session.last_message_at || session.updated_at || _allSessions[idx].last_message_at || 0);
+  // The sidebar row owns the pin state (pin/unpin updates it, a list refresh
+  // replaces it). The done payload can predate the last pin toggle, so a
+  // finished turn never moves a chat out of Pinned.
+  const keptPinned = typeof _allSessions[idx].pinned === 'boolean' ? _allSessions[idx].pinned : sessionMeta.pinned;
   _allSessions[idx] = {
     ..._allSessions[idx],
     ...sessionMeta,
+    pinned: keptPinned,
     session_id: finalSid,
     message_count: messageCount,
     last_message_at: lastMessageAt,
@@ -2808,7 +2813,8 @@ async function _openSidebarSession(session, loadOpts={}){
 }
 
 function _isReadOnlySession(session) {
-  return !!(session && (session.read_only || session.is_read_only));
+  // colleague_owner_email: an admin reading a colleague's chat (read-only).
+  return !!(session && (session.read_only || session.is_read_only || session.colleague_owner_email));
 }
 
 function _isBranchableReadOnlySession(session) {
@@ -5747,6 +5753,8 @@ function _applySessionListPayload(sessData, projData, opts){
   if (typeof sessData.server_tz === 'string') {
     _serverTz = sessData.server_tz;
   }
+  // Colleague rows (admin colleague view) live in their own list, never here.
+  if (Array.isArray(sessData.sessions)) sessData.sessions = sessData.sessions.filter(s=>!(s&&s.colleague_view));
   const serverSessions=_optimisticallyRemovedSessionIds.size
     ? (sessData.sessions||[]).filter(s=>s&&!_optimisticallyRemovedSessionIds.has(s.session_id))
     : (sessData.sessions||[]);
@@ -7606,7 +7614,12 @@ function upsertActiveSessionForLocalTurn({title='', messageCount=0, timestampMs=
     profile:S.session.profile||S.activeProfile||'default',
     is_streaming:true,
   };
-  if(existingIdx>=0) _allSessions[existingIdx]={..._allSessions[existingIdx],...row};
+  if(existingIdx>=0){
+    // S.session can predate a pin toggle made from the sidebar; sending a
+    // message must not move the chat out of (or into) Pinned.
+    const existing=_allSessions[existingIdx];
+    _allSessions[existingIdx]={...existing,...row,pinned:typeof existing.pinned==='boolean'?existing.pinned:row.pinned};
+  }
   else _allSessions.unshift(row);
   renderSessionListFromCache();
 }
@@ -7614,6 +7627,8 @@ function upsertActiveSessionForLocalTurn({title='', messageCount=0, timestampMs=
 function _sessionRowsWithActiveEphemeralSession(rows){
   rows=Array.isArray(rows)?rows:[];
   if(!S.session||!S.session.session_id) return rows;
+  // A colleague's chat opened from the colleague view stays out of the main list.
+  if(S.session.colleague_owner_email) return rows;
   const sid=S.session.session_id;
   if(rows.some(s=>s&&s.session_id===sid)) return rows;
   const nowSec=Math.floor(Date.now()/1000);
