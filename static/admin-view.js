@@ -83,6 +83,7 @@
 
   function applyPresentation() {
     const active = presentationActive();
+    const changed = active !== presentation.active;
     presentation.active = active;
     root.SynthPulsePresentation.active = active;
     if (document.body) document.body.classList.toggle('presentation-mode', active);
@@ -95,6 +96,36 @@
     }
     try { root.dispatchEvent(new CustomEvent('synthpulse:presentation', { detail: { active } })); } catch (_) {}
     syncColleagueView();
+    if (changed) refreshListsForPresentation();
+  }
+
+  // Lists already loaded (skills, saved prompts, Studio prompts, slash
+  // command skills) were fetched with the other view; fetch them again so the
+  // screen matches the mode right away, not only after a reload.
+  function refreshListsForPresentation() {
+    try { _skillsData = null; } catch (_) { /* panels.js not loaded */ }
+    try { _cronSkillsCache = null; } catch (_) {}
+    try { if (typeof root.invalidateSlashSkillCaches === 'function') root.invalidateSlashSkillCaches(); } catch (_) {}
+    try { if (root.SPSavedPrompts && typeof root.SPSavedPrompts.invalidate === 'function') root.SPSavedPrompts.invalidate(); } catch (_) {}
+    const popup = document.getElementById('savedPromptsPopup');
+    if (popup && popup.style.display !== 'none' && typeof root.toggleSavedPromptsPopup === 'function') {
+      popup.style.display = 'none';
+      void root.toggleSavedPromptsPopup();
+    }
+    const panel = currentPanel();
+    if (panel === 'skills' && typeof root.loadSkills === 'function') {
+      void Promise.resolve(root.loadSkills()).then(() => {
+        let detail = null;
+        try { detail = typeof _currentSkillDetail !== 'undefined' ? _currentSkillDetail : null; } catch (_) {}
+        let rows = [];
+        try { rows = Array.isArray(_skillsData) ? _skillsData : []; } catch (_) {}
+        // An open skill that this view may not list goes back to the library.
+        if (detail && !rows.some(r => r && r.name === detail.name) && typeof root.showSkillLibrary === 'function') root.showSkillLibrary();
+      }).catch(() => {});
+    }
+    if (panel === 'studio' && document.querySelector('#panelStudio [data-pr-tab]') && root.SPStudio && typeof root.SPStudio.setTab === 'function') {
+      root.SPStudio.setTab('prompts');
+    }
   }
 
   function setPresentation(on) {
@@ -177,6 +208,8 @@
         const label = tx('presentation_mode_toggle', 'Presentation mode: hide colleague chats and admin items while you share your screen');
         btn.setAttribute('aria-label', label);
         btn.setAttribute('data-tooltip', label);
+        btn.setAttribute('data-i18n-title', 'presentation_mode_toggle');
+        btn.setAttribute('data-i18n-aria-label', 'presentation_mode_toggle');
         btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="16" height="16"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
         btn.onclick = () => root.SynthPulsePresentation.toggle();
         anchor.parentNode.insertBefore(btn, anchor);
@@ -190,6 +223,10 @@
       chip.hidden = true;
       chip.textContent = tx('presentation_mode', 'Presentation mode');
       chip.title = tx('presentation_mode_chip_title', 'Presentation mode is on. Colleague chats and admin items are hidden. Click to turn it off.');
+      // The locale can switch after boot (server language setting): let
+      // applyLocaleToDOM relabel the chip.
+      chip.setAttribute('data-i18n', 'presentation_mode');
+      chip.setAttribute('data-i18n-title', 'presentation_mode_chip_title');
       chip.onclick = () => setPresentation(false);
       document.body.appendChild(chip);
     }
@@ -360,10 +397,26 @@
 
   // ── Read-only banner for a colleague's chat ─────────────────────────────
   let readOnlyFor = null;
+  let leaving = false;
+  function leaveColleagueChat() {
+    if (leaving) return;
+    leaving = true;
+    readOnlyFor = undefined;  // forces the next sync to lift the read-only state
+    const btn = document.getElementById('btnNewChat');
+    Promise.resolve(btn ? btn.onclick ? btn.onclick() : btn.click() : null)
+      .catch(() => {})
+      .finally(() => { leaving = false; readOnlyFor = undefined; syncReadOnly(); });
+  }
   function syncReadOnly() {
     const state = appState();
     const session = state && state.session;
     const owner = session && session.colleague_owner_email ? String(session.colleague_owner_email).toLowerCase() : null;
+    if (owner && presentationActive()) {
+      // Never leave a colleague's conversation on a shared screen: the banner
+      // is hidden while presenting, so it would look like your own chat.
+      leaveColleagueChat();
+      return;
+    }
     const key = owner ? owner + '|' + session.session_id : null;
     if (key === readOnlyFor) return;
     readOnlyFor = key;
@@ -405,6 +458,11 @@
     }
     // The open chat changes from many places; a light check keeps the banner right.
     setInterval(() => { syncReadOnly(); }, 1000);
+    // The locale can switch after boot (server language setting): relabel.
+    if (typeof root.MutationObserver === 'function' && document.documentElement) {
+      new root.MutationObserver(() => { render(); readOnlyFor = null; syncReadOnly(); })
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    }
   }
 
   root.SynthPulseColleagueView = { refresh: refreshRows, selected: selectedColleagues, isAdmin, canUse: canUseColleagueView };

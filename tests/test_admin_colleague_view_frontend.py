@@ -45,7 +45,7 @@ const calls=[];let ended=null;
 const store={};
 global.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
 const body={classList:{set:new Set(),toggle(c,on){on?this.set.add(c):this.set.delete(c);}},appendChild(){}};
-global.document={readyState:'complete',body,baseURI:'https://app.example.com/',getElementById:()=>null,createElement:()=>({}),addEventListener(){}};
+global.document={readyState:'complete',body,baseURI:'https://app.example.com/',getElementById:()=>null,createElement:()=>({setAttribute(){}}),addEventListener(){}};
 global.location={href:'https://app.example.com/'};
 global.CustomEvent=function(n,d){this.type=n;this.detail=d&&d.detail;};
 const track={readyState:'live',addEventListener:(n,f)=>{ended=f;}};
@@ -99,3 +99,42 @@ def test_dutch_labels():
     assert "presentation_mode: 'Presentatiemodus'" in nl
     for text in (nl, _read("admin-view.js"), _read("admin-view.css")):
         assert "\u2013" not in text and "\u2014" not in text
+
+
+def test_presentation_mode_refreshes_open_lists_and_leaves_a_colleague_chat():
+    """Browser test finding (Dec 2026): switching presentation mode on kept a
+    loaded skill list (with admin-only skills) and an open colleague chat on
+    screen, the latter without its read-only banner."""
+    script = r'''
+const assert=require('assert');
+const store={};
+global.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
+const body={classList:{set:new Set(),toggle(c,on){on?this.set.add(c):this.set.delete(c);}},appendChild(){}};
+let newChats=0;
+const els={btnNewChat:{onclick:async()=>{newChats++;S.session={session_id:'fresh'};}}};
+global.document={readyState:'complete',body,baseURI:'https://app.example.com/',getElementById:id=>els[id]||null,
+  querySelector:()=>null,createElement:()=>({setAttribute(){}}),addEventListener(){}};
+global.location={href:'https://app.example.com/'};
+global.CustomEvent=function(n,d){this.type=n;this.detail=d&&d.detail;};
+global.window=global;
+window.dispatchEvent=()=>{};
+window.fetch=()=>Promise.resolve({});
+window.__GOV_ME__={email:'admin@example.com',is_admin:true,hidden_nav:[]};
+window.api=async()=>({people:[]});
+global.setInterval=()=>0;
+globalThis._skillsData=[{name:'stray'}];
+globalThis._currentPanel='skills';
+globalThis.S={session:{session_id:'alice-chat',colleague_owner_email:'alice@example.com'}};
+let loads=0;
+window.loadSkills=async()=>{loads++;};
+require(process.argv[1]);
+(async()=>{
+  window.SynthPulsePresentation.set(true);
+  assert.strictEqual(globalThis._skillsData,null,'cached skill list dropped');
+  assert.strictEqual(loads,1,'open skill list fetched again');
+  await new Promise(r=>setTimeout(r,0));
+  assert.strictEqual(newChats,1,'colleague chat left for a new chat');
+  assert.strictEqual(S.session.session_id,'fresh');
+})().catch(e=>{console.error(e);process.exit(1);});
+'''
+    _node(script, STATIC / "admin-view.js")

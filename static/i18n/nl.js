@@ -815,6 +815,7 @@ window.__registerHermesLocale('nl', {
   workspace_switch_failed: 'Wisselen van werkruimte mislukt: ',
   new_session: 'Nieuw gesprek gemaakt',
   new_session_creating: 'Nieuw gesprek maken…',
+  new_session_workspace_announce: 'Nieuw gesprek gestart in werkruimte: {0}.',
   compressing: 'Samenvatten van de context aanvragen...',
   compress_running_label: 'Bezig met samenvatten',
   compress_complete_label: 'Samenvatten klaar',

@@ -837,6 +837,7 @@ window.__registerHermesLocale('en', {
     workspace_switch_failed: 'Workspace switch failed: ',
     new_session: 'New session created',
     new_session_creating: 'Creating new conversation…',
+    new_session_workspace_announce: 'New chat started in workspace: {0}.',
     compressing: 'Requesting context compression...',
     compress_running_label: 'Compressing',
     compress_complete_label: 'Compression complete',
