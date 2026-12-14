@@ -25784,10 +25784,11 @@ def _workspace_visible_to(w, handler) -> bool:
 
     Admins and identity-less requests see everything. Owned entries require
     an owner or member match. LEGACY ownerless entries stay visible (and
-    mutable) for ALL authenticated users: this deliberately deviates from
+    usable) for ALL authenticated users: this deliberately deviates from
     row_visible_to's admin-only default for unowned rows, because workspace
     entries are shared filesystem roots (not private chat data) and hiding
-    them would empty the picker for existing non-admin users.
+    them would empty the picker for existing non-admin users. Removing an
+    entry is stricter: see ``_workspace_manage_allowed``.
     """
     from api.ownership import request_owner_scope
 
@@ -25933,12 +25934,14 @@ def _handle_workspace_remove(handler, body):
     if not path_str:
         return bad(handler, "path is required")
     wss = load_workspaces()
-    # Ownership boundary (user isolation): non-admins cannot remove a foreign
-    # owned entry. Legacy ownerless entries stay removable by everyone
-    # (behavior-preserving for shared pickers).
+    # Ownership boundary (user isolation): removing an entry removes it for
+    # everyone on the profile, so it is owner/admin only, like renaming its
+    # shared attributes. A member, or anyone facing a legacy ownerless entry
+    # (the shared default on a profile many people use), cannot take a space
+    # away from colleagues; an admin assigns or removes those.
     target = next((w for w in wss if w["path"] == path_str), None)
-    if target is not None and not _workspace_visible_to(target, handler):
-        return bad(handler, "forbidden", 403)
+    if target is not None and not _workspace_manage_allowed(target, handler):
+        return bad(handler, "Only the owner or an admin can remove this space", 403)
     wss = [w for w in wss if w["path"] != path_str]
     save_workspaces(wss)
     return j(handler, {"ok": True, "workspaces": _workspaces_response_list(wss, handler)})

@@ -13,6 +13,7 @@ Supported operations:
 
 from __future__ import annotations
 
+import logging
 import json
 from api.sse_chunked import end_sse_headers
 import time
@@ -338,8 +339,14 @@ def _set_status_direct(conn, task_id: str, new_status: str) -> bool:
     return True
 
 
-def _create_task_payload(body: dict, *, board=None):
-    """Create a new task from a parsed request body and return the task dict in a read_only envelope."""
+def _create_task_payload(body: dict, *, board=None, creator=None):
+    """Create a new task from a parsed request body and return the task dict in a read_only envelope.
+
+    ``creator`` is the signed-in requester. It wins from a ``created_by`` in
+    the body: the creator decides who sees a task waiting on a person
+    (``waiting_tasks_payload``), so a client must not pick a colleague. The
+    body value only applies to identity-less (single-user/automation) calls.
+    """
     title = str(body.get("title") or "").strip()
     if not title:
         raise ValueError("title is required")
@@ -355,7 +362,7 @@ def _create_task_payload(body: dict, *, board=None):
             title=title,
             body=body.get("body") or None,
             assignee=body.get("assignee") or None,
-            created_by=body.get("created_by") or "webui",
+            created_by=creator or body.get("created_by") or "webui",
             tenant=body.get("tenant") or None,
             priority=priority,
             parents=body.get("parents") or (),
@@ -1350,6 +1357,16 @@ def handle_kanban_get(handler, parsed) -> bool | None:
         return bad(handler, str(exc), status=409)
 
 
+def _request_creator(handler):
+    """The requester's e-mail for owner stamping, or None without an identity."""
+    try:
+        from api.ownership import request_owner_email
+        return (request_owner_email(handler) or "").strip().lower() or None
+    except Exception:
+        logging.getLogger(__name__).debug("kanban creator resolution failed", exc_info=True)
+        return None
+
+
 def handle_kanban_post(handler, parsed, body) -> bool | None:
     """Dispatch a Kanban POST. See ``handle_kanban_get`` for the
     three-valued ``True | None | False`` contract (#1843)."""
@@ -1377,7 +1394,7 @@ def handle_kanban_post(handler, parsed, body) -> bool | None:
         if path == "/api/kanban/tasks/bulk":
             return j(handler, _bulk_tasks_payload(body, board=board)) or True
         if path == "/api/kanban/tasks":
-            return j(handler, _create_task_payload(body, board=board)) or True
+            return j(handler, _create_task_payload(body, board=board, creator=_request_creator(handler))) or True
         if path == "/api/kanban/links":
             return j(handler, _link_tasks_payload(body, board=board)) or True
         if path == "/api/kanban/links/delete":
