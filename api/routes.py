@@ -11997,7 +11997,19 @@ def _handle_shutdown(handler) -> bool:
 
 
 def _handle_health_restart(handler) -> bool:
-    """Restart the Hermes messaging gateway service."""
+    """Recover a down chat gateway. Explicit operator restarts use /api/gateway/restart."""
+    from api.governance.enforce import _request_identity
+
+    # An old browser tab may keep the button through a recovery or a backend
+    # switch. An extra restart signal during bootstrap can kill the new owner.
+    identity = _request_identity(handler)
+    if (not identity or identity.get("method") != "auth_disabled"
+            or not gateway_chat_config_status().get("enabled")):
+        return j(handler, {"ok": False, "error": "Chat runs independently. Reload the page to update its status."},
+                 status=409)
+    if build_agent_health_payload().get("alive") is not False:
+        return j(handler, {"ok": False, "error": "Gateway outage no longer confirmed. Refresh the status."},
+                 status=409)
     outcome = restart_active_profile_gateway()
 
     if outcome.get("status") == "completed":

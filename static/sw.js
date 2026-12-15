@@ -7,7 +7,7 @@
 
 // Cache version is injected by the server at request time (routes.py /sw.js handler).
 // Bumps automatically whenever the git commit changes — no manual edits needed.
-const CACHE_NAME = 'synthpulse-shell-__WEBUI_VERSION__';
+const CACHE_NAME = 'synthpulse-shell-__WEBUI_VERSION__-heartbeat-bed8c2109518';
 
 // Static assets that form the app shell.
 //
@@ -63,7 +63,7 @@ const SHELL_ASSETS = [
   './static/vendor/guida/0.2.0/guida.umd.js' + VQ,
   './static/memory_dashboard.js' + VQ,
   './static/memory_dashboard.css' + VQ,
-  './static/ui.js' + VQ,
+  './static/ui.js' + VQ + '-heartbeat-bed8c2109518',
   './static/messages.js' + VQ + '-provider-recovery',
   './static/sessions.js' + VQ,
   './static/sp-picker.js' + VQ,

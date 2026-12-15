@@ -131,6 +131,9 @@ def _gateway_reasoning_effort_for_request(cfg, *, model=None, model_provider=Non
 
 def gateway_chat_config_status(config_data=None, environ: dict[str, str] | None = None) -> dict:
     """Return redacted Gateway-backed chat configuration status."""
+    if config_data is None and environ is None:
+        from api.config import get_config
+        config_data = get_config()
     mode = webui_chat_backend_mode(config_data, environ)
     base_url = _gateway_base_url(config_data, environ)
     return {

@@ -63,6 +63,10 @@ class InlineThread:
 
 
 def _call_health_restart(monkeypatch, helper_result):
+    from api.governance import enforce
+    monkeypatch.setattr(enforce, "_request_identity", lambda _: {"method": "auth_disabled"})
+    monkeypatch.setattr(routes, "gateway_chat_config_status", lambda: {"enabled": True})
+    monkeypatch.setattr(routes, "build_agent_health_payload", lambda: {"alive": False})
     handler = types.SimpleNamespace()
     responses = []
     monkeypatch.setattr(
@@ -308,3 +312,22 @@ def test_handle_health_restart_concurrency(monkeypatch):
             429,
         )
     ]
+
+
+def test_stale_chat_banner_cannot_interrupt_a_gateway(monkeypatch):
+    from api.governance import enforce
+
+    responses = []
+    monkeypatch.setattr(routes, "j", lambda _, payload, **kw: responses.append(kw.get("status", 200)) or True)
+    def unexpected_restart():
+        raise AssertionError("a stale banner attempted to restart the gateway")
+    monkeypatch.setattr(routes, "restart_active_profile_gateway", unexpected_restart)
+    for method, enabled, alive in [
+        ("session", True, False), ("auth_disabled", False, False),
+        ("auth_disabled", True, True), ("auth_disabled", True, None),
+    ]:
+        monkeypatch.setattr(enforce, "_request_identity", lambda _: {"method": method})
+        monkeypatch.setattr(routes, "gateway_chat_config_status", lambda: {"enabled": enabled})
+        monkeypatch.setattr(routes, "build_agent_health_payload", lambda: {"alive": alive})
+        routes._handle_health_restart(types.SimpleNamespace())
+        assert responses[-1] == 409

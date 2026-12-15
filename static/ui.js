@@ -10688,15 +10688,30 @@ function dismissAgentHealthAlert(){
   _setAgentHealthDismissed(true);
   _hideAgentHealthAlert();
 }
+// Managed chats run in the WebUI worker. The messaging gateway has its
+// own status in Integrations and Tasks, separate from browser connectivity.
+function _chatNeedsGateway(payload){
+  const me=window.__GOV_ME__;
+  if(me?.method && me.method!=='auth_disabled') return false;
+  const chat=typeof S!=='undefined' ? S?.session : null;
+  if(chat?.project_id || chat?.participants?.length || chat?.bot_participants?.length) return false;
+  return payload?.gateway_chat?.enabled!==false;
+}
 async function restartGatewayService(){
   const btn = $('btnRestartGateway');
   const dismissBtn = $('agentHealthDismiss');
-  if(!btn) return;
+  if(!btn || btn.disabled) return;
   btn.disabled = true;
   if(dismissBtn) dismissBtn.disabled = true;
   const originalText = btn.textContent;
   btn.textContent = 'Restarting...';
   try {
+    // The gateway may already have recovered since the last 30s poll.
+    const current=await api('/api/health/agent',{timeoutToast:false});
+    if(current?.alive!==false || !_chatNeedsGateway(current)){
+      _hideAgentHealthAlert();
+      return;
+    }
     const res = await api('/api/health/restart', {method: 'POST'});
     if(res && res.ok){
       showToast('Gateway service restarted successfully');
@@ -10728,6 +10743,11 @@ async function pollAgentHealth(){
       return;
     }
     if(payload.alive === false){
+      if(!_chatNeedsGateway(payload)){
+        _agentHealthLastState='independent';
+        _hideAgentHealthAlert();
+        return;
+      }
       _agentHealthLastState='down';
       _showAgentHealthAlert(payload);
       return;

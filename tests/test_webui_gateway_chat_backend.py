@@ -1596,3 +1596,10 @@ def test_gateway_worker_skips_runs_api_when_opt_in_absent():
     finally:
         with STREAMS_LOCK:
             STREAMS.pop(stream_id, None)
+
+
+def test_health_uses_the_same_config_as_chat_start(monkeypatch):
+    from api import config
+    monkeypatch.delenv("HERMES_WEBUI_CHAT_BACKEND", raising=False)
+    monkeypatch.setattr(config, "get_config", lambda: {"webui_chat_backend": "gateway"})
+    assert gateway_chat_config_status()["enabled"] is True

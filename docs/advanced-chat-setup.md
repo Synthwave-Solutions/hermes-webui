@@ -86,7 +86,19 @@ rather than showing the Gateway's generic provider-style "Invalid API key" body.
 see whether gateway mode, base URL, and API-key presence are configured without
 exposing the key value. That `gateway_chat` field is an operator diagnostic
 payload only; it is not currently rendered as a user-facing health banner in the
-browser UI.
+browser UI. The chat uses the enabled flag to decide whether a gateway failure
+affects delivery. Signed-in chats, projects and group conversations run locally.
+Their connection warnings concern the WebUI itself. Gateway status for other
+services remains available under Tasks and Integrations. The chat rechecks
+gateway health before sending a restart request.
+
+For large session stores, the companion [Hermes Agent patch](../deploy/heartbeat/hermes-agent.patch)
+lets heartbeat probes run while the gateway restores local sessions. The patch
+was checked against Synthwave-Solutions/hermes-agent at `603cbc7b8d`. From the
+Agent checkout, use `git apply --check` with the patch path before applying it.
+Run `scripts/run_tests.sh tests/gateway/test_local_session_recovery.py` and
+restart the gateway gracefully after active work finishes. The WebUI deployment
+does not apply this patch automatically.
 
 The bridge is best used by operators who already run Hermes Gateway/API Server
 locally and want browser-originated chat to use the same runtime/tool path as
