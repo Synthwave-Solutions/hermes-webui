@@ -435,6 +435,51 @@ def _operation_payloads(item: dict, email: str, gkind: str, value: str) -> dict:
     return result
 
 
+_REJECTED_REOPEN_AFTER = 6 * 3600
+
+
+def _approved_grant_gone(payload: dict) -> bool:
+    """True when an approved grant is no longer in the policy (it was revoked
+    later), so a new denial for it is a real new request. In any doubt, or for
+    grants that do not live in the person's policy entry (bot grants), False:
+    the approval keeps standing."""
+    if not isinstance(payload, dict) or str(payload.get("gkind") or "").startswith("bot_"):
+        return False
+    try:
+        from copy import deepcopy
+        from api.governance import loader
+        raw = deepcopy(dict(loader.get_policy().raw or {}))
+        result = apply_grant_to_policy(raw, payload)
+    except Exception:
+        return False
+    return result is not None and result[1] != "already granted"
+
+
+def _should_reopen(entry: dict, item: dict, email: str, payload: dict) -> bool:
+    """Whether a decided row hit again by a newer denial goes back to pending.
+
+    Approved: only when the grant is no longer in the policy (revoked after the
+    approval); otherwise the denial is unrelated noise and the decision stands.
+    Rejected: only for a person with automatic review, and not sooner than six
+    hours after the rejection, so a refused ask cannot flood the administrators.
+    """
+    decided_at = float(entry.get("decided_at") or 0)
+    last_seen = float(item.get("last_seen") or 0)
+    if not decided_at or last_seen <= decided_at:
+        return False
+    status = str(entry.get("status") or "")
+    if status == "approved":
+        return _approved_grant_gone(payload)
+    if status != "rejected" or last_seen - decided_at < _REJECTED_REOPEN_AFTER:
+        return False
+    try:
+        from api.grant_auto_review import _access_for
+        access = _access_for(email)[0]
+        return bool(access.approval_mode == "automatic" and access.approval_prompt)
+    except Exception:
+        return False
+
+
 def ingest_spool(owner_scope: str | None = None) -> int:
     """Sync the denial spool into the approvals registry. Returns how many
     pending grant rows exist afterwards. Never raises.
@@ -508,6 +553,20 @@ def ingest_spool(owner_scope: str | None = None) -> int:
                     entry["payload"] = payload
                     approvals.save(registry)
                     pending += 1
+                elif _should_reopen(entry, item, email, payload):
+                    # A denial AFTER the decision that no longer holds (an approved
+                    # grant was revoked later, or a person with automatic review
+                    # hit the same wall again): without reopening, the assistant
+                    # said "an access request is filed" while no row ever reached
+                    # the queue or the automatic reviewer.
+                    entry.update(status="pending", requested_at=float(item.get("last_seen") or time.time()),
+                                 previous_decision={k: entry.get(k) for k in ("status", "decided_by", "decided_at", "reason")},
+                                 payload=payload)
+                    for stale in ("decided_by", "decided_at", "reason"):
+                        entry.pop(stale, None)
+                    approvals.save(registry)
+                    pending += 1
+                    notification = dict(entry)
             if notification is not None:
                 # 14-09-2026: a person with approval: automatic gets the
                 # administrator's rules applied first; administrators are only

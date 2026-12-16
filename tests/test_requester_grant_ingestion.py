@@ -37,6 +37,11 @@ def test_requester_refresh_preserves_decided_request_without_reopening(as_user, 
     _, pending = _call('/api/governance/approvals/mine')
     assert pending.body['requests'][0]['status'] == 'pending'
     approvals.decide('grant', key, decision, 'admin@example.test')
+    if decision == 'approve':  # as the admin queue does: the grant lands in the policy
+        from api.governance import loader
+        raw = dict(loader.get_policy().raw)
+        assert grant_requests.apply_grant_to_policy(raw, approvals.get('grant', key)['payload'])
+        loader.save_governance_policy(raw)
     assert grant_requests.record_route_denial(email, '/api/skills')
     _, decided = _call('/api/governance/approvals/mine')
     assert len(decided.body['requests']) == 1
