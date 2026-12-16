@@ -816,44 +816,81 @@ def _active_skill_search_dirs(skills_dir: Path) -> list[Path]:
 
 
 def _skill_ownership_lookup(skill_dir) -> tuple:
-    """Return (registry_key, entry) for a resolved skill directory.
+    """Return (key, entry) for a resolved skill directory.
 
-    Only skills under the active profile's LOCAL skills root can be
-    registry-owned (that is where /api/skills/save writes). Skills from
-    external search roots and plugin skills return (None, None) and stay
-    global. ``entry`` is None for unregistered (global) skills.
+    Only skills under the active profile's LOCAL skills root carry ownership
+    (``.access.json``, see api/skill_ownership.py). Skills from external
+    search roots and plugin skills return (None, None) and stay global.
+    ``entry`` is None for a local skill without ownership.
     """
     if skill_dir is None:
         return None, None
     from api import skill_ownership
 
     skills_dir = _active_skills_dir()
+    key = skill_ownership.key_for_dir(skill_dir, skills_dir)
+    if key is None:
+        return None, None
+    return key, skill_ownership.entry_for_dir(skill_dir, skills_dir)
+
+
+def _skill_viewer(handler, parsed=None):
+    """Who is looking at skills: email, admin flag and (admins only) the
+    colleagues switched on in the colleague view (``?colleague=a,b`` or ``*``)."""
+    from types import SimpleNamespace
+
+    from api.ownership import request_is_admin, request_owner_email
+
+    is_admin = bool(request_is_admin(handler))
+    colleagues = ()
+    if is_admin and parsed is not None and (parse_qs(parsed.query or "").get("presentation") or [""])[0] == "1":
+        # Presentation mode: list exactly what a colleague would see, so not
+        # even the presenter's own private skills reach the shared screen.
+        return SimpleNamespace(email="", is_admin=False, colleagues=())
+    if is_admin and parsed is not None:
+        raw = ",".join(parse_qs(parsed.query or "").get("colleague") or [])
+        colleagues = tuple(c.strip().lower() for c in raw.split(",") if c.strip())
+    return SimpleNamespace(email=(request_owner_email(handler) or "").lower(), is_admin=is_admin,
+                           colleagues=colleagues)
+
+
+def _skill_dir_is_local(skill_dir) -> bool:
     try:
-        rel = Path(skill_dir).resolve().relative_to(skills_dir.resolve())
+        Path(skill_dir).resolve().relative_to(_active_skills_dir().resolve())
+        return True
     except (OSError, ValueError):
-        return None, None
-    parts = rel.parts
-    if not parts:
-        return None, None
-    category = parts[0] if len(parts) >= 2 else None
-    key = skill_ownership.skill_key(parts[-1], category)
-    return key, skill_ownership.get(key)
+        return False
 
 
-def _skill_dir_visible_to_request(handler, skill_dir) -> bool:
-    """Return whether the skill at ``skill_dir`` is visible to the request.
+def _skill_dir_visible_to_request(handler, skill_dir, viewer=None) -> bool:
+    """Whether the skill at ``skill_dir`` is listed for this request.
 
-    Global (unregistered) and approved skills are visible to everyone.
-    Pending user-added skills are visible only to admins and their owner,
-    mirroring the session/project ownership rule (foreign rows 404).
+    Skills outside the local skills root are global. Local skills follow
+    api/skill_ownership.may_list: own and org skills; unregistered ones only
+    when bundled (or for admins); colleagues' private skills never, except in
+    an admin's colleague view. Foreign rows answer 404 like a missing skill.
     """
-    _key, entry = _skill_ownership_lookup(skill_dir)
-    if entry is None:
+    if skill_dir is None or not _skill_dir_is_local(skill_dir):
         return True
     from api import skill_ownership
-    from api.ownership import request_owner_scope
 
-    return skill_ownership.entry_visible_to_scope(entry, request_owner_scope(handler))
+    viewer = viewer or _skill_viewer(handler)
+    _key, entry = _skill_ownership_lookup(skill_dir)
+    bundled = Path(skill_dir).name in skill_ownership.bundled_names(_active_skills_dir())
+    return skill_ownership.may_list(entry, viewer.email, viewer.is_admin, bundled=bundled,
+                                    colleagues=viewer.colleagues)
+
+
+def _skill_dir_readable_by_request(handler, skill_dir, viewer=None) -> bool:
+    """Whether the request may READ the instructions (``use_only`` skills are
+    usable by colleagues but not readable)."""
+    if skill_dir is None or not _skill_dir_is_local(skill_dir):
+        return True
+    from api import skill_ownership
+
+    viewer = viewer or _skill_viewer(handler)
+    _key, entry = _skill_ownership_lookup(skill_dir)
+    return skill_ownership.may_read(entry, viewer.email, viewer.is_admin)
 
 
 def _worktree_retained_payload(session) -> dict:
@@ -941,7 +978,7 @@ def _normalize_disabled_set(values) -> set:
 
 
 def _skills_list_from_dir(
-    skills_dir: Path, category: str | None = None, ownership_scope: str | None = None
+    skills_dir: Path, category: str | None = None, ownership_scope: str | None = None, viewer=None
 ) -> dict:
     """List skills using an explicit local skills directory.
 
@@ -983,7 +1020,11 @@ def _skills_list_from_dir(
 
     from api import skill_ownership
 
-    ownership_registry = skill_ownership.load() if ownership_scope is not None else None
+    if viewer is None and ownership_scope is not None:
+        from types import SimpleNamespace
+        viewer = SimpleNamespace(email="" if ownership_scope == "all" else ownership_scope,
+                                 is_admin=ownership_scope == "all", colleagues=())
+    bundled = skill_ownership.bundled_names(skills_dir) if viewer is not None else set()
 
     for scan_dir in search_dirs:
         for skill_md in iter_skill_index_files(scan_dir, "SKILL.md"):
@@ -1011,17 +1052,16 @@ def _skills_list_from_dir(
                     skill_md, search_dirs, local_skills_dir=skills_dir
                 )
                 ownership_entry = None
-                if ownership_registry is not None and scan_dir == skills_dir:
-                    ownership_entry = ownership_registry.get(
-                        skill_ownership.skill_key(skill_dir.name, skill_category)
-                    )
-                if ownership_entry is not None and not skill_ownership.entry_visible_to_scope(
-                    ownership_entry, ownership_scope
-                ):
-                    # Another user's pending skill: hide the row entirely and
-                    # leave the name unclaimed so a same-named global skill
-                    # from a later search root can still surface.
-                    continue
+                if viewer is not None and scan_dir == skills_dir:
+                    ownership_entry = skill_ownership.entry_for_dir(skill_dir, skills_dir)
+                    if not skill_ownership.may_list(
+                        ownership_entry, viewer.email, viewer.is_admin,
+                        bundled=skill_dir.name in bundled, colleagues=viewer.colleagues,
+                    ):
+                        # Not this viewer's: hide the row entirely and leave
+                        # the name unclaimed so a same-named global skill from
+                        # a later search root can still surface.
+                        continue
                 seen_names.add(name)
                 skill_row = {
                     "name": name,
@@ -1030,12 +1070,18 @@ def _skills_list_from_dir(
                     "disabled": name in disabled,
                 }
                 if ownership_entry is not None:
-                    skill_row["added_by"] = (
-                        str(ownership_entry.get("owner_email") or "").strip().lower() or None
-                    )
-                    skill_row["approval_status"] = str(
-                        ownership_entry.get("status") or skill_ownership.STATUS_PENDING
-                    )
+                    owner = ownership_entry.get("owner_email")
+                    skill_row["added_by"] = owner
+                    skill_row["visibility"] = ownership_entry["visibility"]
+                    skill_row["content_mode"] = ownership_entry["content"]
+                    skill_row["mine"] = bool(owner) and owner == viewer.email
+                    skill_row["can_read"] = skill_ownership.may_read(
+                        ownership_entry, viewer.email, viewer.is_admin)
+                    # Kept for older clients: only an open share request is "pending".
+                    skill_row["approval_status"] = ownership_entry["status"]
+                elif viewer is not None and scan_dir == skills_dir:
+                    skill_row["visibility"] = "org" if skill_dir.name in bundled else "admin"
+                    skill_row["can_read"] = True
                 all_skills.append(skill_row)
             except (UnicodeDecodeError, PermissionError) as e:
                 logger.debug("Failed to read skill file %s: %s", skill_md, e)
@@ -3081,6 +3127,35 @@ def _build_session_list_cache_payload(
     # scope keeps only rows stamped with that owner email. Unowned rows
     # (legacy chats, cron/CLI imports) are admin-only by construction.
     from api.project_collaboration import session_access_checker, visible_with_project_access
+    from api.ownership import ADMIN_OWN_SCOPE_PREFIX, COLLEAGUE_SCOPE_PREFIX
+    _scope_text = str(owner_scope) if owner_scope is not None else "all"
+    if _scope_text.startswith(COLLEAGUE_SCOPE_PREFIX):
+        # Admin colleague view: exactly the rows that colleague owns. Group
+        # chats they were only named in stay with their owner.
+        diag_stage("ownership_scope")
+        _colleague = _scope_text[len(COLLEAGUE_SCOPE_PREFIX):].strip().lower()
+        merged = [
+            s for s in merged
+            if isinstance(s, dict) and _colleague
+            and str(s.get("owner_email") or "").strip().lower() == _colleague
+        ]
+        owner_scope = "all"
+    elif _scope_text.startswith(ADMIN_OWN_SCOPE_PREFIX):
+        # Admin default sidebar: own rows, chats the admin was named in, and
+        # unowned system rows (CLI, cron, messaging imports) that only an
+        # admin can see anyway. Colleagues' chats need ?colleague=.
+        diag_stage("ownership_scope")
+        _admin_email = _scope_text[len(ADMIN_OWN_SCOPE_PREFIX):].strip().lower()
+        _admin_project_access = session_access_checker(_admin_email)
+
+        def _admin_own_row(s):
+            access = _admin_project_access(s)
+            if access is None and not str(s.get("owner_email") or "").strip():
+                return True
+            return visible_with_project_access(s, _admin_email, access)
+
+        merged = [s for s in merged if isinstance(s, dict) and _admin_own_row(s)]
+        owner_scope = "all"
     _project_row_access = session_access_checker(owner_scope)
     if owner_scope is not None and str(owner_scope) != "all":
         diag_stage("ownership_scope")
@@ -12078,6 +12153,319 @@ def _save_saved_prompts(prompts: list) -> None:
     p.write_text(json.dumps(prompts, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _saved_prompts_caller(handler) -> tuple:
+    """(owner email, is_admin) for the saved-prompts routes.
+
+    A request without identity (auth disabled, single user) acts as the local
+    admin, matching request_owner_scope's 'all' for that case.
+    """
+    from api.ownership import request_is_admin, request_owner_email
+
+    email = request_owner_email(handler) or ""
+    is_admin = bool(request_is_admin(handler))
+    if not email and is_admin:
+        email = "local"
+    return email, is_admin
+
+
+def _saved_prompts_error(handler, exc) -> bool:
+    if isinstance(exc, PermissionError):
+        return bad(handler, str(exc), status=403)
+    if isinstance(exc, KeyError):
+        return bad(handler, "Prompt not found", status=404)
+    return bad(handler, str(exc), status=400)
+
+
+def _handle_saved_prompts_get(handler, parsed) -> bool:
+    """Own prompts + organisation prompts. Admins add ``?colleague=<email>``
+    for that person's private prompts (colleague view, audited) and
+    ``?pending=1`` for the share queue."""
+    from urllib.parse import parse_qs
+
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    qs = parse_qs(parsed.query or "")
+    if (qs.get("presentation") or [""])[0] == "1":
+        # Presentation mode: only what every colleague sees (org prompts).
+        return j(handler, {"prompts": saved_prompts.visible_to("", False), "share_mode": saved_prompts.share_mode(),
+                           "is_admin": False, "presentation": True})
+    colleague = (qs.get("colleague") or [""])[0].strip().lower() if is_admin else ""
+    if is_admin and (qs.get("pending") or [""])[0] == "1":
+        return j(handler, {"prompts": saved_prompts.pending_shares()})
+    if colleague:
+        _audit_colleague_view(handler, email, colleague, "prompts")
+    rows = saved_prompts.visible_to(email, is_admin, colleague=colleague or None)
+    payload = {"prompts": rows, "share_mode": saved_prompts.share_mode(), "is_admin": is_admin}
+    if is_admin and not colleague:
+        legacy = saved_prompts.legacy_rows([_saved_prompts_path()])
+        if legacy:
+            payload["legacy_prompts"] = legacy
+    return j(handler, payload)
+
+
+def _handle_saved_prompts_post(handler, body) -> bool:
+    """``op``: create (default), update, share, withdraw."""
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    op = str(body.get("op") or "create").strip().lower()
+    try:
+        if op == "create":
+            row = saved_prompts.create(
+                email, body.get("text"), body.get("label"),
+                visibility=str(body.get("visibility") or saved_prompts.PRIVATE), is_admin=is_admin)
+        elif op == "update":
+            row = saved_prompts.update(email, body.get("id"), text=body.get("text"), label=body.get("label"),
+                                       is_admin=is_admin)
+        elif op == "share":
+            row = saved_prompts.request_share(email, body.get("id"), is_admin=is_admin)
+        elif op == "withdraw":
+            row = saved_prompts.withdraw(email, body.get("id"), is_admin=is_admin)
+        else:
+            return bad(handler, "unknown op")
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True, "prompt": row})
+
+
+def _handle_saved_prompts_delete(handler, body) -> bool:
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    try:
+        saved_prompts.delete(email, body.get("id"), is_admin=is_admin)
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True})
+
+
+def _handle_saved_prompts_decide(handler, body) -> bool:
+    """Admin approves or rejects a share request (audited)."""
+    from api import saved_prompts
+
+    email, is_admin = _saved_prompts_caller(handler)
+    if not is_admin:
+        return bad(handler, "Only an admin can decide on shared prompts", status=403)
+    try:
+        row = saved_prompts.decide(email, body.get("id"), str(body.get("decision") or ""))
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    _audit_owned_object(handler, email, "prompt.share." + str(body.get("decision")), row.get("id"),
+                        row.get("owner_email"))
+    return j(handler, {"ok": True, "prompt": row})
+
+
+def _handle_cron_template(handler, body) -> bool:
+    """Save one of your own tasks as a private task template (name, prompt,
+    schedule). Sharing it then follows the saved-prompt flow (op=share). The
+    running job itself is never shared onto another account."""
+    from api import saved_prompts
+    from api.cron_scope import row_owner_email
+
+    email, is_admin = _saved_prompts_caller(handler)
+    job_id = str(body.get("job_id") or "").strip()
+    if not job_id:
+        return bad(handler, "job_id is required")
+    _ensure_agent_cron_import_path()
+    try:
+        from api.profiles import cron_profile_context
+
+        with cron_profile_context():
+            from cron.jobs import get_job
+
+            job = get_job(job_id)
+    except Exception:
+        logger.warning("cron template lookup failed", exc_info=True)
+        job = None
+    if not job:
+        return bad(handler, "Task not found", status=404)
+    if row_owner_email(job) != email and not is_admin:
+        return bad(handler, "Only the owner can turn this task into a template", status=403)
+    schedule = job.get("schedule")
+    if isinstance(schedule, dict):
+        schedule = schedule.get("expr") or schedule.get("display") or ""
+    try:
+        row = saved_prompts.create(email, job.get("prompt") or "", job.get("name") or "",
+                                   kind="task_template", schedule=str(schedule or job.get("schedule_display") or ""),
+                                   is_admin=is_admin)
+    except (PermissionError, KeyError, ValueError) as exc:
+        return _saved_prompts_error(handler, exc)
+    return j(handler, {"ok": True, "template": row})
+
+
+def _audit_owned_object(handler, actor, event, object_id, owner) -> None:
+    """Audit line for decisions on someone else's object. Never blocks."""
+    try:
+        from api.governance.audit import append_audit_event
+
+        append_audit_event(event, subject_email=actor, path=str(getattr(handler, "path", "") or ""),
+                           method="POST", reason="ok",
+                           extra={"object_id": str(object_id or ""), "owner": str(owner or "")})
+    except Exception:
+        logger.warning("audit append failed for %s", event, exc_info=True)
+
+
+_COLLEAGUE_CHAT_OPEN_AUDIT_TTL = 120.0
+_COLLEAGUE_CHAT_OPEN_AUDITED: dict = {}
+_COLLEAGUE_CHAT_OPEN_LOCK = threading.Lock()
+
+
+def _admin_colleague_session_owner(session, handler):
+    """The colleague's email when an admin opens a chat that is not theirs.
+
+    None for non-admins (they only ever reach their own or shared chats), for
+    the admin's own chats, chats the admin was named in, chats shared with the
+    admin through a project, unowned system rows, and identity-less or
+    auth-disabled requests.
+    """
+    if handler is None:
+        return None
+    try:
+        from api.ownership import admin_default_own_email
+        from api.group_chat import is_member
+        from api.project_collaboration import session_access_checker
+
+        me = admin_default_own_email(handler)
+        if not me:
+            return None
+        owner = str(getattr(session, "owner_email", None) or "").strip().lower()
+        if not owner or owner == me:
+            return None
+        if is_member(owner, getattr(session, "participants", None), me):
+            return None
+        if session_access_checker(me)(session) is True:
+            return None
+        return owner
+    except Exception:
+        logger.debug("colleague-chat owner check failed", exc_info=True)
+        return None
+
+
+def _audit_colleague_chat_open(handler, session, colleague) -> None:
+    """Write 'admin.colleague_chat_open' once per open, not per poll.
+
+    The caller only invokes this for the transcript load (messages=1 without
+    paging); a short per (admin, chat) window absorbs reload bursts.
+    """
+    try:
+        from api.ownership import request_owner_email
+        from api.governance.audit import append_audit_event
+
+        actor = str(request_owner_email(handler) or "").strip().lower()
+        sid = str(getattr(session, "session_id", "") or "")
+        now = time.monotonic()
+        key = (actor, sid)
+        with _COLLEAGUE_CHAT_OPEN_LOCK:
+            last = _COLLEAGUE_CHAT_OPEN_AUDITED.get(key)
+            if last is not None and now - last < _COLLEAGUE_CHAT_OPEN_AUDIT_TTL:
+                return
+            if len(_COLLEAGUE_CHAT_OPEN_AUDITED) > 2048:
+                _COLLEAGUE_CHAT_OPEN_AUDITED.clear()
+            _COLLEAGUE_CHAT_OPEN_AUDITED[key] = now
+        append_audit_event("admin.colleague_chat_open", subject_email=actor,
+                           path=str(getattr(handler, "path", "") or ""), method="GET", reason="ok",
+                           extra={"colleague": colleague, "session_id": sid,
+                                  "opened_at": int(time.time())})
+    except Exception:
+        logger.warning("colleague-chat-open audit append failed", exc_info=True)
+
+
+def _colleague_write_refusal(handler, session, body) -> bool:
+    """Refuse an admin's message into a colleague's chat unless explicitly overridden.
+
+    Returns True when a 403 was written. ``allow_colleague_write: true`` in
+    the body lets it through and is audited as 'admin.colleague_chat_write'.
+    """
+    colleague = _admin_colleague_session_owner(session, handler)
+    if not colleague:
+        return False
+    sid = str(getattr(session, "session_id", "") or "")
+    if isinstance(body, dict) and body.get("allow_colleague_write") is True:
+        try:
+            from api.ownership import request_owner_email
+            from api.governance.audit import append_audit_event
+
+            append_audit_event("admin.colleague_chat_write",
+                               subject_email=str(request_owner_email(handler) or "").strip().lower(),
+                               path=str(getattr(handler, "path", "") or ""), method="POST", reason="override",
+                               extra={"colleague": colleague, "session_id": sid})
+        except Exception:
+            logger.warning("colleague-chat-write audit append failed", exc_info=True)
+        return False
+    j(handler, {
+        "error": "This is a colleague's conversation. It is read-only for you.",
+        "code": "colleague_chat_read_only",
+        "error_key": "colleague_chat_read_only",
+    }, status=403)
+    return True
+
+
+def _admin_session_list_scopes(handler, parsed):
+    """Resolve an admin's /api/sessions scope: own by default, colleagues on request.
+
+    Returns ``(owner_scope, colleague_scopes)``. Admins MAY see everyone's
+    chats, but the sidebar lists only their own (plus chats they were named in
+    and unowned system rows). ``?colleague=a@x,b@y`` adds those colleagues'
+    chats, tagged ``colleague_view``; ``?all_people=1`` is the escape for
+    internal tooling and returns the unscoped list. Both are audited.
+    Identity-less and auth-disabled requests keep the full list.
+    """
+    from api.ownership import (
+        ADMIN_OWN_SCOPE_PREFIX,
+        COLLEAGUE_SCOPE_PREFIX,
+        admin_default_own_email,
+    )
+
+    me = admin_default_own_email(handler)
+    if not me:
+        return "all", []
+    if _query_flag(parsed, "all_people"):
+        _audit_colleague_view(handler, me, "*", "chats")
+        return "all", []
+    raw = ",".join(parse_qs(parsed.query or "").get("colleague") or [])
+    colleagues = []
+    for part in raw.split(","):
+        who = part.strip().lower()
+        if who and "@" in who and who != me and who not in colleagues:
+            colleagues.append(who)
+    for who in colleagues:
+        _audit_colleague_view(handler, me, who, "chats")
+    return ADMIN_OWN_SCOPE_PREFIX + me, [COLLEAGUE_SCOPE_PREFIX + who for who in colleagues]
+
+
+def _colleague_session_rows(scopes, *, key_builder, payload_builder, diag=None) -> list:
+    """Sidebar rows for each colleague scope, tagged so the client keeps them apart."""
+    from api.ownership import COLLEAGUE_SCOPE_PREFIX
+
+    rows = []
+    for scope in scopes:
+        payload = _get_cached_session_list_payload(
+            key=key_builder(scope),
+            builder=lambda scope=scope: payload_builder(scope),
+            diag=diag,
+        )
+        colleague = scope[len(COLLEAGUE_SCOPE_PREFIX):]
+        for row in _session_list_payload_to_response(payload).get("sessions") or []:
+            if isinstance(row, dict) and row:
+                row["colleague_view"] = True
+                row["colleague_email"] = colleague
+                rows.append(row)
+    return rows
+
+
+def _audit_colleague_view(handler, actor, colleague, what) -> None:
+    """Every admin look at a colleague's items is written to the audit log."""
+    try:
+        from api.governance.audit import append_audit_event
+
+        append_audit_event("admin.colleague_view", subject_email=actor,
+                           path=str(getattr(handler, "path", "") or ""), method="GET", reason="ok",
+                           extra={"colleague": colleague, "what": what})
+    except Exception:
+        logger.warning("colleague-view audit append failed", exc_info=True)
+
+
 # In-process cache for the app-shell template. The `/`, `/index.html`, and
 # `/session/<id>` routes are the hottest navigations and each re-read the
 # ~190 KB static/index.html from disk and re-ran the two process-constant
@@ -13167,6 +13555,9 @@ def handle_get(handler, parsed) -> bool:
             _session_profile = getattr(s, 'profile', None) or None
             if not _session_visible_to_request(s, handler):
                 return bad(handler, "Session not found", 404)
+            _colleague_owner = _admin_colleague_session_owner(s, handler)
+            if _colleague_owner and load_messages and msg_before is None:
+                _audit_colleague_chat_open(handler, s, _colleague_owner)
             original_stream_id = getattr(s, "active_stream_id", None)
             _clear_stale_stream_state(s)
             cli_meta = _lookup_cli_session_metadata(sid) if _session_requires_cli_metadata_lookup(s) else {}
@@ -13392,6 +13783,10 @@ def handle_get(handler, parsed) -> bool:
                 "threshold_tokens": _threshold_tokens,
                 "last_prompt_tokens": getattr(s, "last_prompt_tokens", 0) or 0,
             }
+            if _colleague_owner:
+                # An admin reading a colleague's chat: the client shows the
+                # read-only banner and disables the composer.
+                raw["colleague_owner_email"] = _colleague_owner
             if original_stream_id:
                 try:
                     journal = find_run_summary(original_stream_id)
@@ -13715,12 +14110,15 @@ def handle_get(handler, parsed) -> bool:
 
             owner_scope = request_owner_scope(handler)
             watch_surface = parse_qs(parsed.query).get("surface") == ["watch"]
+            colleague_scopes = []
             if (watch_surface or _query_flag(parsed, "personal")) and owner_scope == "all":
                 from api.ownership import request_owner_email as personal_owner
                 owner = personal_owner(handler)
                 if watch_surface and not owner:
                     return j(handler, {"sessions": []}, extra_headers={"Cache-Control": "private, no-store"})
                 owner_scope = owner or owner_scope
+            elif owner_scope == "all":
+                owner_scope, colleague_scopes = _admin_session_list_scopes(handler, parsed)
             # /api/sessions is the default sidebar contract, so keep the route-owned
             # visible-row filter in the shared cache builder for both cache hits and misses.
             key = _session_list_cache_key(
@@ -13789,6 +14187,47 @@ def handle_get(handler, parsed) -> bool:
             from api.private_projects import annotate
             response = _session_list_payload_to_response(_safe_project_payload)
             annotate(_cached_project_actor(handler), response.get("sessions", []))
+            if colleague_scopes:
+                diag.stage("colleague_rows")
+                response["sessions"] = list(response.get("sessions") or []) + _colleague_session_rows(
+                    colleague_scopes,
+                    key_builder=lambda scope: _session_list_cache_key(
+                        active_profile=active_profile,
+                        all_profiles=all_profiles,
+                        show_cli_sessions=show_cli_sessions,
+                        show_claude_code_sessions=show_claude_code_sessions,
+                        show_previous_messaging_sessions=show_previous_messaging_sessions,
+                        show_cron_sessions=show_cron_sessions,
+                        include_archived=include_archived,
+                        exclude_hidden=exclude_hidden,
+                        visible_only=True,
+                        show_webhook_sessions=show_webhook_sessions,
+                        source_filter=agent_session_source_filter,
+                        sidebar_source=sidebar_source,
+                        archived_limit=archived_limit,
+                        archived_offset=archived_offset,
+                        owner_scope=scope,
+                    ),
+                    payload_builder=lambda scope: _build_session_list_cache_payload(
+                        active_profile=active_profile,
+                        all_profiles=all_profiles,
+                        show_cli_sessions=show_cli_sessions,
+                        show_claude_code_sessions=show_claude_code_sessions,
+                        show_previous_messaging_sessions=show_previous_messaging_sessions,
+                        show_cron_sessions=show_cron_sessions,
+                        include_archived=include_archived,
+                        exclude_hidden=exclude_hidden,
+                        visible_only=True,
+                        show_webhook_sessions=show_webhook_sessions,
+                        source_filter=agent_session_source_filter,
+                        sidebar_source=sidebar_source,
+                        archived_limit=archived_limit,
+                        archived_offset=archived_offset,
+                        owner_scope=scope,
+                        diag=diag,
+                    ),
+                    diag=diag,
+                )
             return j(handler, response, pretty=False)
         finally:
             diag.finish()
@@ -13832,6 +14271,10 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/me/channels":
         from api.gateway_channels import handle_me as _channels_me
         return _channels_me(handler, "GET", parsed.path, None)
+
+    if parsed.path == "/api/connections/status":
+        from api.connection_status import handle as _connection_status
+        return _connection_status(handler, parsed.query)
 
     if parsed.path == "/api/projects/files":
         return _handle_project_collaboration(handler, parsed)
@@ -13885,7 +14328,7 @@ def handle_get(handler, parsed) -> bool:
         })
 
     if parsed.path == "/api/prompts":
-        return j(handler, {"prompts": _load_saved_prompts()})
+        return _handle_saved_prompts_get(handler, parsed)
 
     if parsed.path == "/api/session/export":
         return _handle_session_export(handler, parsed)
@@ -14249,7 +14692,17 @@ def handle_get(handler, parsed) -> bool:
         # 2026: filter the Tasks panel by bot); non cron:admin callers only
         # get the rows inside their scope, whichever bot owns them.
         all_profiles = _all_profiles_enabled(parsed)
-        if not _cron_admin_allowed(handler):
+        if _cron_admin_allowed(handler):
+            # Admins see their own tasks by default; colleagues only through
+            # the colleague view (?colleague=a@x,b@y or *), which is audited.
+            from api.cron_scope import scope_cron_rows_for_admin
+            from api.governance.enforce import _request_identity
+            colleagues = [c for c in ",".join(parse_qs(parsed.query or "").get("colleague") or []).split(",") if c.strip()]
+            for colleague in colleagues:
+                _audit_colleague_view(handler, _cron_request_email(handler), colleague.strip().lower(), "tasks")
+            active_jobs, other_jobs = scope_cron_rows_for_admin(
+                _request_identity(handler), active_jobs, other_jobs, colleagues)
+        else:
             # Governance scope filter (26 Aug 2026 report): non cron:admin
             # callers only see rows from profiles inside their scope. Logic
             # lives in api/cron_scope.py to keep this shared route minimal.
@@ -14363,12 +14816,13 @@ def handle_get(handler, parsed) -> bool:
 
         qs = parse_qs(parsed.query)
         category = qs.get("category", [None])[0]
-        data = _skills_list_from_dir(
-            _active_skills_dir(),
-            category=category,
-            ownership_scope=request_owner_scope(handler),
-        )
-        return j(handler, {"skills": filter_skills(handler, data.get("skills", []))})
+        viewer = _skill_viewer(handler, parsed)
+        for colleague in viewer.colleagues:
+            _audit_colleague_view(handler, viewer.email, colleague, "skills")
+        data = _skills_list_from_dir(_active_skills_dir(), category=category, viewer=viewer)
+        # is_admin lets the Skills screen offer the admin-only content mode switch.
+        return j(handler, {"skills": filter_skills(handler, data.get("skills", [])),
+                           "is_admin": bool(viewer.is_admin)})
 
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
@@ -14426,8 +14880,10 @@ def handle_get(handler, parsed) -> bool:
             if not skill_dir:
                 return bad(handler, "Skill not found", 404)
             if not _skill_dir_visible_to_request(handler, skill_dir):
-                # Another user's pending skill: identical 404 to a missing one.
+                # Another user's private skill: identical 404 to a missing one.
                 return bad(handler, "Skill not found", 404)
+            if not _skill_dir_readable_by_request(handler, skill_dir):
+                return j(handler, {"error": "use_only", "message": "You can use this skill, its instructions are not shown."}, status=403)
             target = (skill_dir / file_path).resolve()
             try:
                 target.relative_to(skill_dir.resolve())
@@ -14443,8 +14899,14 @@ def handle_get(handler, parsed) -> bool:
         if data.get("skill_dir") and not _skill_dir_visible_to_request(
             handler, data.get("skill_dir")
         ):
-            # Another user's pending skill: identical 404 to a missing one.
+            # Another user's private skill: identical 404 to a missing one.
             return bad(handler, "Skill not found", 404)
+        if data.get("skill_dir") and not _skill_dir_readable_by_request(handler, data.get("skill_dir")):
+            # Use without reading: name and description only, never the body.
+            return j(handler, {"error": "use_only", "name": data.get("name") or name,
+                               "description": data.get("description") or "",
+                               "message": "You can use this skill, its instructions are not shown."},
+                     status=403)
         if not isinstance(data.get("linked_files"), dict):
             data["linked_files"] = {}
         return j(handler, data)
@@ -15100,19 +15562,11 @@ def handle_post(handler, parsed) -> bool:
         return True
 
     if parsed.path == "/api/prompts":
-        text = str(body.get("text") or "").strip()
-        label = str(body.get("label") or "").strip()
-        if not text:
-            return bad(handler, "text is required")
-        if len(text) > 8000:
-            return bad(handler, "text too long (max 8000 chars)")
-        prompts = _load_saved_prompts()
-        if len(prompts) >= 200:
-            return bad(handler, "saved prompts limit reached (max 200)")
-        new_prompt = {"id": uuid.uuid4().hex[:12], "label": label or text[:60], "text": text, "created_at": time.time()}
-        prompts.append(new_prompt)
-        _save_saved_prompts(prompts)
-        return j(handler, {"ok": True, "prompt": new_prompt})
+        return _handle_saved_prompts_post(handler, body)
+    if parsed.path == "/api/prompts/decide":
+        return _handle_saved_prompts_decide(handler, body)
+    if parsed.path == "/api/crons/template":
+        return _handle_cron_template(handler, body)
 
     if parsed.path == "/api/session/new":
         if body.get('project_id'):
@@ -16307,6 +16761,14 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/chat/start":
         return _handle_chat_start(handler, body, diag=diag)
 
+    if parsed.path in ("/api/chat", "/api/chat/steer") and isinstance(body, dict) and body.get("session_id"):
+        try:
+            _write_target = get_session(str(body.get("session_id")), metadata_only=True)
+        except (KeyError, ValueError, OSError):
+            _write_target = None
+        if _write_target is not None and _colleague_write_refusal(handler, _write_target, body):
+            return True
+
     if parsed.path == "/api/chat":
         return _handle_chat_sync(handler, body)
 
@@ -16720,6 +17182,8 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, _sanitize_error(e), 500)
 
     # ── Skills (POST) ──
+    if parsed.path in ("/api/skills/share", "/api/skills/withdraw", "/api/skills/content-mode"):
+        return _handle_skill_sharing(handler, parsed, body)
     if parsed.path == "/api/skills/save":
         return _handle_skill_save(handler, body)
 
@@ -18044,12 +18508,7 @@ def handle_delete(handler, parsed) -> bool:
         name = parsed.path[len("/api/mcp/servers/"):]
         return _handle_mcp_server_delete(handler, name)
     if parsed.path == "/api/prompts":
-        pid = str(body.get("id") or "").strip()
-        if not pid:
-            return bad(handler, "id is required")
-        prompts = [p for p in _load_saved_prompts() if p.get("id") != pid]
-        _save_saved_prompts(prompts)
-        return j(handler, {"ok": True})
+        return _handle_saved_prompts_delete(handler, body)
 
     if parsed.path.startswith("/api/integrations/connections/"):
         from urllib.parse import unquote
@@ -18382,6 +18841,21 @@ def _handle_sessions_search(handler, parsed):
             if str(s.get("owner_email") or "").strip().lower()
             and str(s.get("owner_email") or "").strip().lower() == owner_scope
         ]
+    else:
+        # Admins search what their sidebar shows: own chats, chats they were
+        # named in and unowned system rows, never colleagues' titles, unless
+        # internal tooling asks for ?all_people=1 (audited).
+        from api.ownership import admin_default_own_email
+        from api.group_chat import is_member
+        _admin_me = admin_default_own_email(handler)
+        if _admin_me and _query_flag(parsed, "all_people"):
+            _audit_colleague_view(handler, _admin_me, "*", "chat_search")
+        elif _admin_me:
+            sessions = [
+                s for s in sessions
+                if not str(s.get("owner_email") or "").strip()
+                or is_member(s.get("owner_email"), s.get("participants"), _admin_me)
+            ]
     if not all_profiles:
         sessions = [
             s for s in sessions
@@ -23345,6 +23819,8 @@ def _handle_chat_start(handler, body, diag=None):
                 pass
         except PermissionError:
             return bad(handler, "Read-only imported sessions cannot be continued from WebUI", 403)
+        if _colleague_write_refusal(handler, s, body):
+            return True
         diag.stage("validate_profile") if diag else None
         requested_profile = str(body.get("profile") or "").strip()
         active_profile = _get_active_profile_name()
@@ -27635,11 +28111,11 @@ def _handle_skill_save(handler, body):
         return bad(handler, "Invalid skill path")
 
     from api import skill_ownership
-    from api.ownership import request_owner_scope
 
     registry_key = skill_ownership.skill_key(skill_name, category or None)
-    owner_scope = request_owner_scope(handler)
-    if owner_scope != "all":
+    viewer = _skill_viewer(handler)
+    owner_scope = viewer.email
+    if not viewer.is_admin:
         # Non-admin: may create new skills and edit their own; editing an
         # existing global skill or another user's skill is rejected.
         if not owner_scope:
@@ -27661,12 +28137,50 @@ def _handle_skill_save(handler, body):
     if skill_file.is_symlink():
         return bad(handler, "Cannot save to a symlinked skill file")
     skill_file.write_text(body["content"], encoding="utf-8")
-    if owner_scope != "all":
-        # Register (idempotent) so the new skill is pending and owned by the
-        # requester; re-saving an owned skill keeps its owner and status.
-        skill_ownership.register_skill(registry_key, owner_scope)
+    entry = None
+    if owner_scope or not viewer.is_admin:
+        # Every new skill is private to its creator, admins included (an
+        # admin's personal skill used to be global). Re-saving keeps the
+        # owner and the sharing state.
+        entry = skill_ownership.register_skill(registry_key, owner_scope or "local")
     _SKILLS_STATS_CACHE.clear()
-    return j(handler, {"ok": True, "name": skill_name, "path": str(skill_file)})
+    return j(handler, {"ok": True, "name": skill_name, "category": category or None,
+                       "visibility": (entry or {}).get("visibility"),
+                       "where": "Studio > Skills"})
+
+
+def _handle_skill_sharing(handler, parsed, body):
+    """Owner shares (request) or withdraws; admins publish their own skill at
+    once and set an org skill's content mode (``visible`` / ``use_only``)."""
+    from api import skill_ownership
+
+    name = str(body.get("name") or "").strip()
+    category = str(body.get("category") or "").strip() or None
+    if not name or "/" in name or ".." in name or (category and ("/" in category or ".." in category)):
+        return bad(handler, "Invalid skill name")
+    key = skill_ownership.skill_key(name, category)
+    viewer = _skill_viewer(handler)
+    entry = skill_ownership.get(key)
+    if entry is None or not skill_ownership.may_list(entry, viewer.email, viewer.is_admin):
+        return bad(handler, "Skill not found", 404)
+    try:
+        if parsed.path == "/api/skills/share":
+            out = skill_ownership.request_share(key, viewer.email, is_admin=viewer.is_admin)
+        elif parsed.path == "/api/skills/withdraw":
+            out = skill_ownership.withdraw(key, viewer.email)
+        else:
+            if not viewer.is_admin:
+                return bad(handler, "Only an admin can change who may read a shared skill", 403)
+            out = skill_ownership.set_content(key, str(body.get("content") or ""))
+            _audit_owned_object(handler, viewer.email, "skill.content_mode", key, entry.get("owner_email"))
+    except PermissionError as exc:
+        return bad(handler, str(exc), 403)
+    except KeyError:
+        return bad(handler, "Skill not found", 404)
+    except ValueError as exc:
+        return bad(handler, str(exc))
+    _SKILLS_STATS_CACHE.clear()
+    return j(handler, {"ok": True, "key": key, "visibility": out["visibility"], "content_mode": out["content"]})
 
 
 def _handle_skill_delete(handler, body):
@@ -27689,9 +28203,10 @@ def _handle_skill_delete(handler, body):
     from api.ownership import request_owner_scope
 
     registry_key, ownership_entry = _skill_ownership_lookup(skill_dir)
-    owner_scope = request_owner_scope(handler)
+    viewer = _skill_viewer(handler)
+    owner_scope = "all" if viewer.is_admin else viewer.email
     if owner_scope != "all":
-        # Non-admin: may delete only skills they added (registry owner match).
+        # Non-admin: may delete only skills they added (owner match).
         if (
             ownership_entry is None
             or not owner_scope

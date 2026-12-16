@@ -133,6 +133,33 @@ def request_owner_scope(handler) -> str:
     return str(identity.get("email") or "").strip().lower()
 
 
+# Session-list scope tokens (cache-key components, never row owners).
+# "admin-own:<email>" is an admin's default sidebar: own chats, chats they were
+# named in, and unowned system rows. "colleague:<email>" is one colleague's
+# own chats in the audited colleague view.
+ADMIN_OWN_SCOPE_PREFIX = "admin-own:"
+COLLEAGUE_SCOPE_PREFIX = "colleague:"
+
+
+def admin_default_own_email(handler) -> str | None:
+    """Return the admin's email when their default session list is own-only.
+
+    Admins MAY see every colleague's chats (``admin_sees_all``), but their
+    default sidebar lists only their own; colleagues come in through the
+    explicit, audited colleague view. Returns None for non-admins (their
+    scope is already their own email), for identity-less requests and for the
+    auth-disabled single-user mode, which keep the full list.
+    """
+    if not user_isolation_enabled():
+        return None
+    identity = _request_identity(handler)
+    if not identity or str(identity.get("method") or "") == "auth_disabled":
+        return None
+    if not (identity_is_admin(identity) and admin_sees_all()):
+        return None
+    return str(identity.get("email") or "").strip().lower() or None
+
+
 def request_is_admin(handler) -> bool:
     """Return whether the request identity resolves to an admin.
 

@@ -268,6 +268,7 @@
           </button>
         </div>
       </div>
+      <button type="button" class="new-chat-large" id="btnNewChatLarge" onclick="$('btnNewChat') && $('btnNewChat').click()" aria-label="New chat" data-i18n-aria-label="new_chat_button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span data-i18n="new_chat_button">New chat</span></button>
       <div class="session-search sidebar-search"><div class="session-search-field"><svg class="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input id="sessionSearch" type="search" placeholder="Filter conversations..." data-i18n-placeholder="filter_conversations" oninput="filterSessions()" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" data-tour="chat-search"><button type="button" id="sessionSearchClear" class="session-search-clear has-tooltip has-tooltip--bottom-right" aria-label="Clear conversation filter" data-tooltip="Clear conversation filter" onclick="clearSessionSearch()" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>
       <div class="session-kind-filter" id="sessionKindFilter" role="tablist" aria-label="Show" data-i18n-aria-label="session_kind_label" hidden></div>
       <div class="session-list" id="sessionList" data-tour="chat-list"></div>
@@ -494,6 +495,10 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             <span data-i18n="settings_tab_access">Access requests</span>
             <span class="access-pending-badge" id="accessPendingBadge" hidden aria-live="polite"></span>
+          </button>
+          <button type="button" class="side-menu-item" data-settings-section="connections" onclick="switchSettingsSection('connections',{fromSidebarItem:true})">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span data-i18n="settings_tab_connections">My connections</span>
           </button>
           <button type="button" class="side-menu-item" data-settings-section="providers" onclick="switchSettingsSection('providers',{fromSidebarItem:true})">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
@@ -946,6 +951,8 @@
         <div class="skills-library-inner">
           <header class="skills-library-head"><h1 id="skillsLibraryHeading" data-i18n="skills_library_heading">Skills library</h1>
             <div id="librarySkillCreateSlot"></div></header>
+          <p class="skills-library-explainer" data-i18n="skills_library_explainer">A skill is a fixed way of working that ADI uses when you ask for it. A scheduled task runs by itself at a set time.</p>
+          <p class="skills-library-explainer skills-library-explainer-sub" data-i18n="skill_enabled_hint">On: ADI may use this skill in your conversations.</p>
           <div class="skills-library-tools">
             <label><span data-i18n="skills_library_search">Search</span><input type="search" id="librarySkillQuery" data-i18n-placeholder="skills_library_search_hint" oninput="filterSkills(this)" autocomplete="off"></label>
             <label><span data-i18n="skills_library_category">Category</span><select id="librarySkillCategory" onchange="filterSkills()"></select></label>
@@ -1926,6 +1933,19 @@
             </div>
             <div id="accessRequestsList" class="access-requests-list"><div style="padding:12px;color:var(--muted);font-size:12px" data-i18n="loading">Loading...</div></div>
           </div>
+          <div class="settings-pane" id="settingsPaneConnections">
+            <div class="settings-section-head">
+              <div>
+                <div class="settings-section-title" data-i18n="settings_tab_connections">My connections</div>
+                <div class="settings-section-meta" data-i18n="connections_meta">See which connections you have and whether they work right now. Only your own connections are checked.</div>
+              </div>
+              <div>
+                <button type="button" class="btn-tiny" id="btnConnectionStatusRefresh" onclick="loadConnectionStatus(true)" data-i18n="connections_recheck">Check again</button>
+              </div>
+            </div>
+            <p id="connectionStatusSummary" class="conn-status-summary" role="status" aria-live="polite"></p>
+            <div id="connectionStatusList" class="conn-status"></div>
+          </div>
           <div class="settings-pane" id="settingsPaneSystem">
             <div class="settings-section-head">
               <div>
@@ -2233,6 +2253,8 @@
 <script src="static/terminal.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/sidebar-organization.js?v=__WEBUI_VERSION__-emoji-edb7af4" defer></script>
 <script src="static/sessions.js?v=__WEBUI_VERSION__-emoji-edb7af4" defer></script>
+<link rel="stylesheet" href="static/admin-view.css?v=__WEBUI_VERSION__">
+<script src="static/admin-view.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/commands.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/subagent-progress.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/connector-icons.js?v=__WEBUI_VERSION__" defer></script>
@@ -2251,6 +2273,7 @@
 <link rel="stylesheet" href="static/synthwave-skin.css?v=__WEBUI_VERSION__">
 <script src="static/cron-agenda.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/panels.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/connection-status.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/cron_scripts.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/nav_groups.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/premium.js?v=__WEBUI_VERSION__" defer></script>

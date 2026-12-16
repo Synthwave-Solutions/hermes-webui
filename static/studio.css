@@ -286,6 +286,22 @@ main.main.showing-studio>#mainChat{display:none!important}
 .saved-prompt-cat{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
 .saved-prompt-manage{margin:6px 4px 2px;border:0;background:none;color:var(--accent-text,var(--accent));font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-align:left;padding:6px 4px}
 .saved-prompt-manage:hover{text-decoration:underline}
+.saved-prompts-popup{max-height:420px}
+.saved-prompts-tabs{display:flex;gap:2px;padding:2px;margin:0 0 4px;border-radius:8px;background:var(--surface-subtle,rgba(127,127,127,.08))}
+.saved-prompts-tabs button{flex:1;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;padding:6px 8px;border-radius:6px;cursor:pointer}
+.saved-prompts-tabs button[aria-selected=true]{background:var(--surface);color:var(--strong,var(--text));box-shadow:var(--sp-shadow-xs)}
+.saved-prompts-tabs button:focus-visible,.saved-prompt-action:focus-visible,.saved-prompt-row:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.saved-prompts-note{font-size:11.5px;color:var(--muted);padding:0 8px 4px;line-height:1.4}
+.saved-prompt-chip{flex-shrink:0;font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.saved-prompt-status[data-visibility=share_requested]{color:var(--accent);border-color:var(--accent)}
+.saved-prompt-status[data-visibility=org]{color:var(--success,#35ad78);border-color:currentColor}
+.saved-prompt-action{flex-shrink:0;background:none;border:none;cursor:pointer;color:var(--muted);padding:3px;border-radius:4px;display:flex;align-items:center;justify-content:center}
+.saved-prompt-action:hover{color:var(--text);background:var(--hover-bg)}
+.saved-prompt-action.saved-prompt-delete:hover{color:var(--danger,#f56565);background:rgba(245,101,101,.12)}
+.pr-chip-status[data-visibility=share_requested]{color:var(--accent)}
+.pr-chip-status[data-visibility=org]{color:var(--success,#35ad78)}
+.pr-review{border-color:var(--accent)}
+.pr-note{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
 /* Intakes */
 .in-wrap{display:flex;flex-direction:column;gap:20px;max-width:980px}
 .in-head h3{margin:0 0 6px;font-size:18px}

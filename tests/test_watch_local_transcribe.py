@@ -30,8 +30,10 @@ def test_warm_and_standalone_transcripts(monkeypatch, allow_outbound_network):
         monkeypatch.setattr(stt, "load_model", Model)
         watch = root / "webui-watch-nl-01.wav"
         ordinary = root / "webui-stt-02.wav"
+        english = root / "webui-stt-en-03.wav"
         watch.write_bytes(b"first")
         ordinary.write_bytes(b"second")
+        english.write_bytes(b"third")
         stt.main(watch, root)
         assert (root / "transcript.txt").read_text() == "nl first"
         with socketserver.UnixStreamServer(str(address), stt.RecordingHandler) as server:
@@ -40,9 +42,17 @@ def test_warm_and_standalone_transcripts(monkeypatch, allow_outbound_network):
             worker.start()
             try:
                 monkeypatch.setattr(stt, "load_model", lambda: pytest.fail("Reloaded the warm model"))
-                for audio, expected in [(watch, "nl first"), (ordinary, "auto second")]:
+                for audio, expected in [(watch, "nl first"), (ordinary, "auto second"), (english, "en third")]:
                     stt.main(audio, root)
                     assert (root / "transcript.txt").read_text() == expected
             finally:
                 server.shutdown()
                 worker.join()
+
+
+def test_language_from_name():
+    assert stt.language_from_name("webui-watch-nl-abc.wav") == "nl"
+    assert stt.language_from_name("webui-stt-nl-abc.wav") == "nl"
+    assert stt.language_from_name("webui-stt-en-abc.wav") == "en"
+    assert stt.language_from_name("webui-stt-abc.wav") is None
+    assert stt.language_from_name("webui-stt-NL-abc.wav") is None

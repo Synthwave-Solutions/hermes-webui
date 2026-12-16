@@ -176,6 +176,8 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/me/avatar",           "sessions:read", "sessions:read", match="exact"),
     # Own bot and own platform ids (Connections, "Your bot"): always the caller.
     RouteRule("/api/me/channels",         "sessions:read", "sessions:read"),
+    # Own connection status: runs the install's probes for the caller only.
+    RouteRule("/api/connections/status",  "chat:use", match="exact"),
     RouteRule("/api/background",          "sessions:read", "sessions:write"),
     RouteRule("/api/bg-task-complete-ack", "sessions:write", "sessions:write", match="exact"),
     RouteRule("/api/process-complete-ack", "sessions:write", "sessions:write", match="exact"),
@@ -241,7 +243,11 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/provider",            "analytics:read"),
     RouteRule("/api/personalities",       "config:read", match="exact"),
     RouteRule("/api/personality",         "config:write", "config:write"),
-    RouteRule("/api/prompts",             "config:read", "config:write", match="exact"),
+    # Saved prompts are owner-scoped (api/saved_prompts.py): saving your own
+    # prompt is chat use. Publishing to the organisation is decided in the
+    # handler (owner request, admin approval), never by this route rule.
+    RouteRule("/api/prompts",             "chat:use", "chat:use", match="exact"),
+    RouteRule("/api/prompts/decide",      "governance:write", "governance:write", match="exact"),
     # Personal context belongs to the authenticated person, independent of the
     # selected bot. Shared company memory retains its handler-level admin gate.
     RouteRule("/api/memory/write",        "chat:use", "chat:use", match="exact"),

@@ -173,8 +173,11 @@ def test_me_shape_admin(policy_file, as_user):
         "access_level", "access_mode", "approval_mode", "can_chat", "effective_access",
         # hq or client: the client hides operator switches (YOLO) from a customer's people.
         "installation_kind",
+        # Same rule as api.ownership.identity_is_admin (colleague view, presentation mode).
+        "is_admin",
     }
     assert me["installation_kind"] in ("hq", "client")
+    assert me["is_admin"] is True
 
 
 def test_me_shape_viewer_and_bootstrap(policy_file, as_user):
@@ -183,6 +186,7 @@ def test_me_shape_viewer_and_bootstrap(policy_file, as_user):
     _, handler = _call("/api/governance/me")
     me = handler.body
     assert me["is_bootstrap_admin"] is False
+    assert me["is_admin"] is False
     assert "governance:write" not in me["permissions"]
 
     as_user(BOOTSTRAP)

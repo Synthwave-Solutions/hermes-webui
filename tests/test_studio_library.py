@@ -169,7 +169,9 @@ def test_shared_prompts_follow_team_department_and_organisation(env):
     t = lib.save_prompt(tom, {"label": "Aanmaning", "text": "Schrijf een vriendelijke aanmaning", "category": "Debiteuren",
                               "scope": "team", "team": "finance/debiteuren"})
     d = lib.save_prompt(tom, {"text": "Vat de maandcijfers samen", "scope": "department", "department": "finance"})
-    o = lib.save_prompt(eve, {"label": "Mail korter", "text": "Maak deze mail korter", "scope": "org"})
+    with pytest.raises(PermissionError):
+        lib.save_prompt(eve, {"label": "Mail korter", "text": "Maak deze mail korter", "scope": "org"})
+    o = lib.save_prompt(boss, {"label": "Mail korter", "text": "Maak deze mail korter", "scope": "org"})
     seen = lambda v: {p["id"] for p in lib.prompts_for(v)["prompts"]}
     assert seen(tom) == {t["id"], d["id"], o["id"]}
     assert seen(eve) == {o["id"]}, "another team and department see only the organisation prompt"

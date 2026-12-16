@@ -20,6 +20,16 @@ from .catalog import _ANON_ROUTES, _SELF_ROUTES, route_permission
 from .models import GovernanceSubject
 from .resolver import resolve_effective_access
 
+# Routes whose handlers only ever touch the caller's own data. Allowed for
+# anyone with chat:use, whatever their role's route allowlist says.
+OWN_DATA_ROUTES = frozenset({
+    "/api/memory", "/api/memory/write",
+    "/api/memdash/banks", "/api/memdash/v1/view", "/api/memdash/v1/action",
+    "/api/memdash/access-log", "/api/memdash/access-log/seen", "/api/memdash/notice",
+    "/api/prompts",
+    "/api/connections/status",
+})
+
 
 @dataclass(frozen=True)
 class Decision:
@@ -178,6 +188,12 @@ def evaluate_request(identity: dict | None, method: str, path: str) -> Decision:
 
     if (access.access_mode or access.access_level) and route_path in {"/api/auth/me", "/api/governance/me", "/api/governance/effective-access", "/api/governance/approvals/mine"}:
         return Decision(True, "self_route", "", policy.mode)
+
+    if route_path in OWN_DATA_ROUTES and access.has_permission("chat:use"):
+        # A user's own memory and saved prompts. Every handler scopes these to
+        # the caller (personal store, owner_email), so a role route allowlist
+        # that forgot them only blocked people from deleting their own memory.
+        return Decision(True, "own_data_route", "chat:use", policy.mode)
 
     if not access.is_route_allowed(route_path):
         return Decision(False, "route_not_allowed", "", policy.mode)

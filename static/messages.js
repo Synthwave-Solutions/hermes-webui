@@ -809,35 +809,304 @@ function insertSavedPromptIntoComposer(text){
 }
 
 let _savedPromptsCache=null;
+// Private by default, shared on purpose: /api/prompts returns your own prompts
+// (any status) plus the organisation's, with share_mode, is_admin and, for
+// admins, legacy_prompts (old rows without an owner).
+let _savedPromptsMeta={share_mode:'approval',is_admin:false,legacy:[]};
+let _savedPromptsTab='mine';
+
+function _savedPromptsT(key,fallback,...args){
+  return typeof spT==='function'?spT(key,fallback,...args):String(fallback==null?'':fallback);
+}
 
 async function _loadSavedPrompts(){
   try{
     const data=await api('/api/prompts');
     _savedPromptsCache=Array.isArray(data&&data.prompts)?data.prompts:[];
+    _savedPromptsMeta={
+      share_mode:data&&data.share_mode==='direct'?'direct':'approval',
+      is_admin:!!(data&&data.is_admin),
+      legacy:Array.isArray(data&&data.legacy_prompts)?data.legacy_prompts:[],
+    };
   }catch(_e){_savedPromptsCache=[];}
   return _savedPromptsCache;
 }
 
-// Shared prompts of the person's team, department and organisation (Studio).
-// Personal prompts above stay as they were; a failed or forbidden read leaves
-// the popup exactly as before.
-async function _appendSharedPromptRows(popup, btn, personalEmpty){
+// Shared by the composer popup, the Studio Prompts tab, the per-message
+// "Save as prompt" button and the task template flow.
+const SPSavedPrompts={
+  invalidate(){_savedPromptsCache=null;},
+  meta(){return _savedPromptsMeta;},
+  statusLabel(visibility){
+    if(visibility==='org')return _savedPromptsT('share_status_org','Organisation');
+    if(visibility==='share_requested')return _savedPromptsT('share_status_requested','Share requested');
+    return _savedPromptsT('share_status_private','Private');
+  },
+  async save(text,label){
+    const body={text:String(text||'').trim()};
+    if(label)body.label=String(label).slice(0,60);
+    const res=await api('/api/prompts',{method:'POST',body:JSON.stringify(body)});
+    _savedPromptsCache=null;
+    if(typeof showToast==='function') showToast(_savedPromptsT('prompt_saved_mine','Saved in My prompts'),2000);
+    return res&&res.prompt;
+  },
+  // Owner asks to share. Admins and share_mode "direct" publish at once.
+  async share(p,meta){
+    meta=meta||_savedPromptsMeta;
+    const direct=meta.share_mode==='direct'||meta.is_admin;
+    const ok=typeof showConfirmDialog==='function'?await showConfirmDialog({
+      title:_savedPromptsT('prompt_share_title','Share this prompt?'),
+      message:direct?_savedPromptsT('prompt_share_direct','Everyone in the organisation sees it right away.'):_savedPromptsT('prompt_share_approval','An admin approves this first.'),
+      confirmLabel:_savedPromptsT('share_with_org','Share with organisation'),
+    }):true;
+    if(!ok)return null;
+    try{
+      const res=await api('/api/prompts',{method:'POST',body:JSON.stringify({op:'share',id:p.id})});
+      _savedPromptsCache=null;
+      const row=res&&res.prompt;
+      if(typeof showToast==='function') showToast(row&&row.visibility==='org'?_savedPromptsT('share_done','Shared with the organisation.'):_savedPromptsT('prompt_share_requested','Share request sent.'),2500);
+      return row;
+    }catch(e){if(typeof showToast==='function') showToast(e&&e.message||'Error',4000,'error');return null;}
+  },
+  async withdraw(p){
+    try{
+      const res=await api('/api/prompts',{method:'POST',body:JSON.stringify({op:'withdraw',id:p.id})});
+      _savedPromptsCache=null;
+      if(typeof showToast==='function') showToast(_savedPromptsT('prompt_withdrawn','Sharing withdrawn.'),2500);
+      return res&&res.prompt;
+    }catch(e){if(typeof showToast==='function') showToast(e&&e.message||'Error',4000,'error');return null;}
+  },
+  async remove(p){
+    const ok=typeof showConfirmDialog==='function'?await showConfirmDialog({
+      title:_savedPromptsT('saved_prompts_delete','Delete prompt'),
+      message:_savedPromptsT('prompt_delete_confirm','Delete this prompt?'),
+      confirmLabel:_savedPromptsT('delete_title','Delete'),danger:true,focusCancel:true,
+    }):true;
+    if(!ok)return false;
+    try{
+      await api('/api/prompts',{method:'DELETE',body:JSON.stringify({id:p.id})});
+      _savedPromptsCache=null;
+      if(typeof showToast==='function') showToast(_savedPromptsT('prompt_deleted','Prompt deleted'),1600);
+      return true;
+    }catch(e){if(typeof showToast==='function') showToast(e&&e.message||'Error',4000,'error');return false;}
+  },
+  async pending(){
+    try{const data=await api('/api/prompts?pending=1',{timeoutToast:false});return Array.isArray(data&&data.prompts)?data.prompts:[];}
+    catch(_e){return [];}
+  },
+  async decide(id,decision){
+    try{
+      await api('/api/prompts/decide',{method:'POST',body:JSON.stringify({id,decision})});
+      _savedPromptsCache=null;
+      return true;
+    }catch(e){if(typeof showToast==='function') showToast(e&&e.message||'Error',4000,'error');return false;}
+  },
+  // A task template becomes the viewer's own task: the task form prefilled
+  // when it is available, else the prompt in the composer with a note.
+  async makeOwnTask(p){
+    if(typeof openCronCreateFromTemplate==='function'&&openCronCreateFromTemplate(p))return;
+    if(typeof switchPanel==='function'&&typeof _currentPanel!=='undefined'&&_currentPanel!=='chat') await switchPanel('chat');
+    const note=p.schedule?_savedPromptsT('task_template_ask','Ask ADI: set this up for {0}',p.schedule):'';
+    insertSavedPromptIntoComposer(note?`${p.text}\n\n${note}`:p.text);
+  },
+};
+if(typeof window!=='undefined') window.SPSavedPrompts=SPSavedPrompts;
+
+function _savedPromptsClose(popup,btn){
+  popup.style.display='none';
+  if(btn)btn.setAttribute('aria-expanded','false');
+}
+
+function _savedPromptIconBtn(icon,label,onclick,extraClass){
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='saved-prompt-action'+(extraClass?' '+extraClass:'');
+  b.title=label;
+  b.setAttribute('aria-label',label);
+  b.innerHTML=typeof li==='function'?li(icon,12):'';
+  b.onclick=async(e)=>{e.stopPropagation();await onclick();};
+  return b;
+}
+
+function _savedPromptGroupHead(popup,label,note){
+  const head=document.createElement('div');
+  head.className='saved-prompts-group';
+  head.textContent=label;
+  if(note)head.title=note;
+  popup.appendChild(head);
+  if(note){
+    const n=document.createElement('div');
+    n.className='saved-prompts-note';
+    n.textContent=note;
+    popup.appendChild(n);
+  }
+}
+
+// One saved prompt row: insert on click, chips and the actions this viewer may take.
+function _savedPromptRow(popup,btn,p,opts={}){
+  const row=document.createElement('div');
+  row.className='saved-prompt-row'+(opts.shared?' shared':'');
+  row.setAttribute('role','menuitem');
+  row.tabIndex=0;
+  const label=document.createElement('span');
+  label.className='saved-prompt-label';
+  label.textContent=p.label||p.text;
+  label.title=p.text;
+  row.appendChild(label);
+  const insert=()=>{
+    if(p.kind==='task_template'){SPSavedPrompts.makeOwnTask(p);}
+    else insertSavedPromptIntoComposer(p.text);
+    _savedPromptsClose(popup,btn);
+  };
+  row.onclick=insert;
+  row.onkeydown=(e)=>{if(e.key==='Enter'&&e.target===row){e.preventDefault();insert();}};
+  if(p.kind==='task_template'){
+    const chip=document.createElement('span');
+    chip.className='saved-prompt-chip';
+    chip.textContent=_savedPromptsT('task_template','Task template');
+    if(p.schedule)chip.title=_savedPromptsT('task_template_schedule','Schedule: {0}',p.schedule);
+    row.appendChild(chip);
+  }
+  if(opts.status){
+    const chip=document.createElement('span');
+    chip.className='saved-prompt-chip saved-prompt-status';
+    chip.dataset.visibility=p.visibility||'private';
+    chip.textContent=SPSavedPrompts.statusLabel(p.visibility);
+    row.appendChild(chip);
+  }
+  for(const action of opts.actions||[]) row.appendChild(action);
+  popup.appendChild(row);
+  return row;
+}
+
+async function _renderSavedPromptsPopup(popup,btn){
+  const prompts=_savedPromptsCache||[];
+  const meta=_savedPromptsMeta;
+  const refresh=async()=>{await _loadSavedPrompts();if(popup.style.display!=='none')await _renderSavedPromptsPopup(popup,btn);};
+  popup.innerHTML='';
+  const tabs=document.createElement('div');
+  tabs.className='saved-prompts-tabs';
+  tabs.setAttribute('role','tablist');
+  tabs.setAttribute('aria-label',_savedPromptsT('prompts_tabs_label','Which prompts'));
+  for(const [key,labelKey,fallback] of [['mine','prompts_tab_mine','My prompts'],['org','prompts_tab_org','Organisation']]){
+    const tab=document.createElement('button');
+    tab.type='button';
+    tab.setAttribute('role','tab');
+    tab.dataset.promptsTab=key;
+    tab.setAttribute('aria-selected',String(_savedPromptsTab===key));
+    tab.textContent=_savedPromptsT(labelKey,fallback);
+    tab.onclick=(e)=>{e.stopPropagation();_savedPromptsTab=key;_renderSavedPromptsPopup(popup,btn);};
+    tabs.appendChild(tab);
+  }
+  popup.appendChild(tabs);
+  if(_savedPromptsTab==='mine'){
+    const mine=prompts.filter(p=>p.mine);
+    if(!mine.length){
+      const empty=document.createElement('div');
+      empty.className='saved-prompts-empty';
+      empty.textContent=_savedPromptsT('prompts_mine_empty','No prompts of your own yet.');
+      popup.appendChild(empty);
+    }
+    for(const p of mine){
+      const actions=[];
+      if(p.visibility==='private') actions.push(_savedPromptIconBtn('globe',_savedPromptsT('share_with_org','Share with organisation'),async()=>{if(await SPSavedPrompts.share(p,meta))await refresh();}));
+      else actions.push(_savedPromptIconBtn('undo',_savedPromptsT('share_withdraw','Withdraw sharing'),async()=>{if(await SPSavedPrompts.withdraw(p))await refresh();}));
+      if(p.editable) actions.push(_savedPromptIconBtn('pencil',_savedPromptsT('edit','Edit'),async()=>{_savedPromptsClose(popup,btn);if(window.SPPrompts&&window.SPPrompts.editMine)await window.SPPrompts.editMine(p.id);}));
+      if(p.editable) actions.push(_savedPromptIconBtn('trash-2',_savedPromptsT('saved_prompts_delete','Delete prompt'),async()=>{if(await SPSavedPrompts.remove(p))await refresh();},'saved-prompt-delete'));
+      _savedPromptRow(popup,btn,p,{status:true,actions});
+    }
+  }else{
+    let any=false;
+    if(meta.is_admin){
+      const pending=await SPSavedPrompts.pending();
+      if(pending.length){
+        any=true;
+        _savedPromptGroupHead(popup,_savedPromptsT('prompts_review','To review'),_savedPromptsT('prompts_reject_note',''));
+        for(const p of pending){
+          const decide=d=>async()=>{if(await SPSavedPrompts.decide(p.id,d))await refresh();};
+          const row=_savedPromptRow(popup,btn,p,{shared:true,actions:[
+            _savedPromptIconBtn('check',_savedPromptsT('prompts_approve','Approve'),decide('approve')),
+            _savedPromptIconBtn('x',_savedPromptsT('prompts_reject','Reject'),decide('reject'),'saved-prompt-delete'),
+          ]});
+          if(p.owner_email)row.querySelector('.saved-prompt-label').title=_savedPromptsT('prompts_by','By {0}',p.owner_email)+': '+p.text;
+        }
+      }
+    }
+    const org=prompts.filter(p=>p.visibility==='org');
+    if(org.length){
+      any=true;
+      _savedPromptGroupHead(popup,_savedPromptsT('share_status_org','Organisation'));
+      for(const p of org){
+        const actions=[];
+        if(p.editable) actions.push(_savedPromptIconBtn('pencil',_savedPromptsT('edit','Edit'),async()=>{_savedPromptsClose(popup,btn);if(window.SPPrompts&&window.SPPrompts.editMine)await window.SPPrompts.editMine(p.id);}));
+        if(p.editable) actions.push(_savedPromptIconBtn('trash-2',_savedPromptsT('saved_prompts_delete','Delete prompt'),async()=>{if(await SPSavedPrompts.remove(p))await refresh();},'saved-prompt-delete'));
+        _savedPromptRow(popup,btn,p,{shared:true,actions});
+      }
+    }
+    if(await _appendSharedPromptRows(popup,btn))any=true;
+    if(meta.is_admin&&meta.legacy.length){
+      any=true;
+      const note=_savedPromptsT('prompts_legacy_note','Old prompt without an owner, admins only');
+      _savedPromptGroupHead(popup,_savedPromptsT('prompts_legacy','Old prompts'),note);
+      for(const p of meta.legacy.slice(0,12)) _savedPromptRow(popup,btn,p,{shared:true});
+    }
+    if(!any){
+      const empty=document.createElement('div');
+      empty.className='saved-prompts-empty';
+      empty.textContent=_savedPromptsT('prompts_org_empty','No organisation prompts yet.');
+      popup.appendChild(empty);
+    }
+  }
+  const manage=document.createElement('button');
+  manage.type='button';
+  manage.className='saved-prompt-manage';
+  manage.textContent=_savedPromptsT('prompts_all_in_studio','All prompts in Studio');
+  manage.onclick=async()=>{
+    _savedPromptsClose(popup,btn);
+    if(window.SPPrompts&&window.SPPrompts.open)await window.SPPrompts.open(_savedPromptsTab);
+  };
+  popup.appendChild(manage);
+  const addRow=document.createElement('div');
+  addRow.className='saved-prompt-add-row';
+  const saveBtn=document.createElement('button');
+  saveBtn.type='button';
+  saveBtn.className='saved-prompt-save-btn';
+  saveBtn.textContent=_savedPromptsT('saved_prompts_save_current','Save current input');
+  saveBtn.onclick=async()=>{
+    const msgEl=(typeof $==='function'&&$('msg'))||document.getElementById('msg');
+    const text=(msgEl&&msgEl.value||'').trim();
+    if(!text){
+      if(typeof showToast==='function') showToast(_savedPromptsT('saved_prompts_empty_input','Type a prompt first'),2000,'error');
+      return;
+    }
+    try{await api('/api/prompts',{method:'POST',body:JSON.stringify({text})});}catch(_e){
+      if(typeof showToast==='function') showToast(_e&&_e.message||'Failed to save prompt',2000,'error');
+      return;
+    }
+    _savedPromptsCache=null;
+    _savedPromptsClose(popup,btn);
+    if(typeof showToast==='function') showToast(_savedPromptsT('prompt_saved_mine','Saved in My prompts'),1600);
+  };
+  addRow.appendChild(saveBtn);
+  popup.appendChild(addRow);
+}
+
+// Team, department and organisation prompts from the Studio library. A failed
+// or forbidden read adds nothing. Returns whether rows were added.
+async function _appendSharedPromptRows(popup, btn){
   let data=null;
-  try{data=await api('/api/studio/prompts',{timeoutToast:false});}catch(_e){return;}
+  try{data=await api('/api/studio/prompts',{timeoutToast:false});}catch(_e){return false;}
   const rows=(data&&Array.isArray(data.prompts))?data.prompts:[];
-  if(!rows.length)return;
-  if(personalEmpty){const empty=popup.querySelector('.saved-prompts-empty');if(empty)empty.remove();}
-  const en=(document.documentElement.lang||'nl').toLowerCase().startsWith('en');
+  if(!rows.length)return false;
   const teamName=k=>((data.teams||[]).find(t=>t.key===k)||{}).name||k;
   const deptName=k=>((data.departments||[]).find(d=>d.key===k)||{}).name||k;
-  const where=p=>p.scope==='team'?(en?'Team ':'Team ')+teamName(p.team):p.scope==='department'?(en?'Department ':'Afdeling ')+deptName(p.department):(en?'Organisation':'Organisatie');
+  const where=p=>p.scope==='team'?_savedPromptsT('prompts_team','Team {0}',teamName(p.team))
+    :p.scope==='department'?_savedPromptsT('prompts_department','Department {0}',deptName(p.department))
+    :_savedPromptsT('share_status_org','Organisation');
   const groups=new Map();
   for(const p of rows){const k=where(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);}
   for(const [label,list] of groups){
-    const head=document.createElement('div');
-    head.className='saved-prompts-group';
-    head.textContent=label;
-    popup.appendChild(head);
+    _savedPromptGroupHead(popup,label);
     for(const p of list.slice(0,12)){
       const row=document.createElement('div');
       row.className='saved-prompt-row shared';
@@ -849,24 +1118,14 @@ async function _appendSharedPromptRows(popup, btn, personalEmpty){
       row.onclick=()=>{
         insertSavedPromptIntoComposer(p.text);
         api('/api/studio/prompts',{method:'POST',body:JSON.stringify({op:'use',id:p.id}),timeoutToast:false}).catch(()=>{});
-        popup.style.display='none';
-        if(btn)btn.setAttribute('aria-expanded','false');
+        _savedPromptsClose(popup,btn);
       };
       row.appendChild(lab);
       if(p.category){const cat=document.createElement('span');cat.className='saved-prompt-cat';cat.textContent=p.category;row.appendChild(cat);}
       popup.appendChild(row);
     }
   }
-  const manage=document.createElement('button');
-  manage.type='button';
-  manage.className='saved-prompt-manage';
-  manage.textContent=en?'All prompts in Studio':'Alle prompts in Studio';
-  manage.onclick=async()=>{
-    popup.style.display='none';
-    if(btn)btn.setAttribute('aria-expanded','false');
-    if(window.SPStudio&&typeof switchPanel==='function'){await switchPanel('studio');window.SPStudio.setTab('prompts');}
-  };
-  popup.appendChild(manage);
+  return true;
 }
 
 async function toggleSavedPromptsPopup(){
@@ -874,82 +1133,23 @@ async function toggleSavedPromptsPopup(){
   const btn=(typeof $==='function'&&$('btnSavedPrompts'))||document.getElementById('btnSavedPrompts');
   if(!popup)return;
   if(popup.style.display!=='none'){
-    popup.style.display='none';
-    if(btn)btn.setAttribute('aria-expanded','false');
+    _savedPromptsClose(popup,btn);
     return;
   }
-  popup.innerHTML='<div class="saved-prompts-loading">Loading…</div>';
+  popup.innerHTML='<div class="saved-prompts-loading">'+(typeof esc==='function'?esc(_savedPromptsT('loading','Loading…')):'Loading…')+'</div>';
   popup.style.display='flex';
   if(btn)btn.setAttribute('aria-expanded','true');
-  const prompts=await _loadSavedPrompts();
-  popup.innerHTML='';
-  if(!prompts.length){
-    const empty=document.createElement('div');
-    empty.className='saved-prompts-empty';
-    empty.textContent=(typeof t==='function'&&t('saved_prompts_empty'))||'No saved prompts yet.';
-    popup.appendChild(empty);
-  }else{
-    for(const p of prompts){
-      const row=document.createElement('div');
-      row.className='saved-prompt-row';
-      row.setAttribute('role','menuitem');
-      const label=document.createElement('span');
-      label.className='saved-prompt-label';
-      label.textContent=p.label||p.text;
-      label.title=p.text;
-      row.onclick=()=>{
-        insertSavedPromptIntoComposer(p.text);
-        popup.style.display='none';
-        if(btn)btn.setAttribute('aria-expanded','false');
-      };
-      const del=document.createElement('button');
-      del.className='saved-prompt-delete';
-      del.type='button';
-      del.title=(typeof t==='function'&&t('saved_prompts_delete'))||'Delete';
-      del.innerHTML='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
-      del.onclick=async(e)=>{
-        e.stopPropagation();
-        try{await api('/api/prompts',{method:'DELETE',body:JSON.stringify({id:p.id})});}catch(_e){}
-        _savedPromptsCache=null;
-        await toggleSavedPromptsPopup();
-        await toggleSavedPromptsPopup();
-      };
-      row.appendChild(label);
-      row.appendChild(del);
-      popup.appendChild(row);
-    }
-  }
-  await _appendSharedPromptRows(popup, btn, !prompts.length);
-  const addRow=document.createElement('div');
-  addRow.className='saved-prompt-add-row';
-  const saveBtn=document.createElement('button');
-  saveBtn.type='button';
-  saveBtn.className='saved-prompt-save-btn';
-  saveBtn.textContent=(typeof t==='function'&&t('saved_prompts_save_current'))||'Save current input';
-  saveBtn.onclick=async()=>{
-    const msgEl=(typeof $==='function'&&$('msg'))||document.getElementById('msg');
-    const text=(msgEl&&msgEl.value||'').trim();
-    if(!text){
-      if(typeof showToast==='function') showToast((typeof t==='function'&&t('saved_prompts_empty_input'))||'Type a prompt first',2000,'error');
-      return;
-    }
-    try{await api('/api/prompts',{method:'POST',body:JSON.stringify({text})});}catch(_e){
-      if(typeof showToast==='function') showToast(_e&&_e.message||'Failed to save prompt',2000,'error');
-      return;
-    }
-    _savedPromptsCache=null;
-    popup.style.display='none';
-    if(btn)btn.setAttribute('aria-expanded','false');
-    if(typeof showToast==='function') showToast((typeof t==='function'&&t('saved_prompts_saved'))||'Prompt saved',1600);
-  };
-  addRow.appendChild(saveBtn);
-  popup.appendChild(addRow);
+  await _loadSavedPrompts();
+  await _renderSavedPromptsPopup(popup,btn);
 }
 
 document.addEventListener('click',(e)=>{
   const popup=(typeof $==='function'&&$('savedPromptsPopup'))||document.getElementById('savedPromptsPopup');
   const btn=(typeof $==='function'&&$('btnSavedPrompts'))||document.getElementById('btnSavedPrompts');
   if(!popup||popup.style.display==='none')return;
+  // A confirm dialog opened from the popup (share, delete) keeps it open.
+  const dialog=document.getElementById('appDialogOverlay');
+  if(dialog&&dialog.contains(e.target))return;
   if(!popup.contains(e.target)&&e.target!==btn&&!(btn&&btn.contains(e.target))){
     popup.style.display='none';
     if(btn)btn.setAttribute('aria-expanded','false');

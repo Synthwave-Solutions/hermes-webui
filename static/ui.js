@@ -9688,6 +9688,20 @@ function copyMsg(btn){
     setTimeout(()=>{btn.innerHTML=orig;btn.style.color='';},1500);
   }).catch(()=>showToast(t('copy_failed')));
 }
+// "Save as prompt" on a sent message: a private prompt in My prompts.
+async function saveMessageAsPrompt(btn){
+  const row=btn&&btn.closest?btn.closest('[data-raw-text]'):null;
+  const text=String(row?row.dataset.rawText:'').trim();
+  if(!text)return;
+  const label=text.replace(/\s+/g,' ').trim().slice(0,60);
+  btn.disabled=true;
+  try{
+    await api('/api/prompts',{method:'POST',body:JSON.stringify({text,label})});
+    if(window.SPSavedPrompts) window.SPSavedPrompts.invalidate();
+    showToast(t('prompt_saved_mine'));
+  }catch(e){showToast(t('error_prefix')+e.message,4000);}
+  finally{btn.disabled=false;}
+}
 function _copyThinkingText(btn){
   const card=btn&&btn.closest?btn.closest('.thinking-card'):null;
   if(!card)return;
@@ -17683,6 +17697,7 @@ function renderMessages(options){
       : false;
     const forkBtn  = (readOnlySession&&!branchableReadOnlySession) ? '' : `<button class="msg-action-btn" title="${t('fork_from_here')}" data-help-action="fork-message" onclick="forkFromMessage(${rawIdx+1})">${li('git-branch',13)}</button>`;
     const ttsBtn   = !isUser ? `<button class="msg-action-btn msg-tts-btn" title="${t('tts_listen')||'Listen'}" onclick="speakMessage(this)">${li('volume-2',13)}</button>` : '';
+    const savePromptBtn = isUser ? `<button class="msg-action-btn msg-save-prompt-btn" title="${esc(t('msg_save_as_prompt'))}" aria-label="${esc(t('msg_save_as_prompt'))}" onclick="saveMessageAsPrompt(this)">${li('save',13)}</button>` : '';
     const tsVal=m._ts||m.timestamp;
     // _formatInServerTz handles fractional-hour offsets (India +0530 etc.)
     // correctly via offset arithmetic; bare toLocaleString is the browser-tz fallback.
@@ -17699,7 +17714,7 @@ function renderMessages(options){
     const questionJumpBtn = (_qJumpTarget!==undefined&&_qJumpTarget!==null)
       ? _questionJumpButtonHtml(_qJumpTarget, assistantRawIdxByQuestionRawIdx.get(_qJumpTarget)??rawIdx)
       : '';
-    const footHtml = `<div class="msg-foot">${timeHtml}<span class="msg-actions">${editBtn}${ttsBtn}${forkBtn}${copyBtn}${retryBtn}</span>${questionJumpBtn}</div>`;
+    const footHtml = `<div class="msg-foot">${timeHtml}<span class="msg-actions">${editBtn}${ttsBtn}${forkBtn}${savePromptBtn}${copyBtn}${retryBtn}</span>${questionJumpBtn}</div>`;
 
     if(_isContextCompactionMessage(m)){
       continue;

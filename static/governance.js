@@ -1504,7 +1504,8 @@ async function _govWsToggleMember(idx, add) {
 // ── Approvals tab ─────────────────────────────────────────────────────────
 // Pending user-requested capabilities (api/approvals registry): skills, third
 // party integrations, MCP servers and CLI commands. Approve grants the item;
-// rejecting a skill also deletes it from disk. Server-gated by governance:write.
+// a skill entry is a share request: reject returns it to private, never deletes
+// it. Server-gated by governance:write.
 //
 // Rows carry their kind, so the decide POST sends {kind, key, decision} with
 // the row's own kind instead of the hardcoded 'skill' this tab started with.
@@ -1965,7 +1966,7 @@ async function _govLoadApprovals() {
     (rows || '<tr><td colspan="5" class="gov-muted">' + _govT('governance_no_pending', 'No pending approvals.') + '</td></tr>') +
     '</tbody></table>' +
     '<div class="gov-muted">' + _govT('governance_approvals_note',
-      'Approve grants the request. Rejecting a skill also deletes it from disk.') + '</div>';
+      'Approve grants the request. For a skill share request, approving shares it with the organisation; rejecting returns it to its owner as private and never deletes it.') + '</div>';
 }
 
 async function _govDecideApproval(kind, key, decision) {

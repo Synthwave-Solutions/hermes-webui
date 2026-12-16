@@ -303,7 +303,15 @@ def inject_policy():
 
 @pytest.fixture
 def env(monkeypatch, inject_policy):
-    """Drive handle_post at /api/crons/create and /api/crons/update."""
+    """Drive handle_post at /api/crons/create and /api/crons/update.
+
+    These tests pin the owner guard on writes (defense in depth), which only
+    matters when a non-owner can SEE a job. Since Dec 2026 owned jobs are
+    private by default, so the fixture runs with the legacy profile
+    visibility; test_owned_job_on_a_granted_profile_is_invisible_by_default
+    pins the new default.
+    """
+    monkeypatch.setenv("HERMES_WEBUI_CRON_PROFILE_VISIBILITY", "profile")
     import api.governance.enforce as enforce
     import api.profiles as profiles
     import api.routes as routes
@@ -630,6 +638,17 @@ def test_foreign_job_in_a_visible_store_is_forbidden(env):
         handler = env.update(OTHER, payload)
         assert handler.status == 403, payload
         assert handler.body["reason"] == "cron_owner"
+    assert env.store.updates == []
+
+
+def test_owned_job_on_a_granted_profile_is_invisible_by_default(env, monkeypatch):
+    """Private by default: a profile grant does not reveal a colleague's job,
+    so the write is refused at the scope check, before the owner check."""
+    monkeypatch.delenv("HERMES_WEBUI_CRON_PROFILE_VISIBILITY")
+    env.active = "alpha"
+    handler = env.update(OTHER, _emoji_payload("own"))
+    assert handler.status == 403
+    assert handler.body["reason"] == "cron_scope"
     assert env.store.updates == []
 
 

@@ -83,6 +83,13 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "STATE_DIR", tmp_path / "webui")
     loader.set_policy_loader(None)
     (tmp_path / "dashboard-governance.yaml").write_text(yaml.safe_dump(POLICY), encoding="utf-8")
+    # Skill ownership lives in .access.json inside the skill directory, so the
+    # requested skills must exist in the active skills dir.
+    import api.routes as routes
+    monkeypatch.setattr(routes, "_active_skills_dir", lambda: tmp_path / "skills")
+    for key in ("ops/deploy",):
+        (tmp_path / "skills" / key).mkdir(parents=True)
+        (tmp_path / "skills" / key / "SKILL.md").write_text("---\nname: deploy\n---\nbody\n", encoding="utf-8")
     yield tmp_path
     loader.set_policy_loader(None)
 

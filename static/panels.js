@@ -1677,17 +1677,47 @@ function _cronMetaBarHtml(job){
   const shared = Array.isArray(job.shared_with) ? job.shared_with : [];
   const chips = shared.map(e => `<span class="cron-share-chip" title="${esc(e)}">${esc(String(e).split('@')[0])}</span>`).join('');
   const shareLink = !canEdit ? '' : `<button type="button" class="cron-link-btn" onclick="openCronShareDialog('${esc(job.id)}')">${esc(shared.length ? (t('cron_share_edit') || 'Change sharing') : (t('cron_share_button_long') || 'Share with colleagues'))}</button>`;
+  // Sharing the results (above) never gives colleagues a task; a template does.
+  const templateLink = !canEdit || _isCronScriptJob(job) ? '' : `<button type="button" class="cron-link-btn" onclick="shareCronAsTemplate('${esc(job.id)}')">${esc(t('cron_template_button'))}</button>`;
   const owner = job.origin && job.origin.user_id ? String(job.origin.user_id).split('@')[0] : '';
   const category = String(job.category || '').trim();
   const categoryLink = !canEdit ? '' : `<button type="button" class="cron-link-btn" onclick="openCronCategoryPopover('${esc(job.id)}')">${esc(category ? (t('cron_category_change') || 'Change') : (t('cron_category_set') || 'Set category'))}</button>`;
   return `<div class="cron-meta-bar">
       <span class="cron-meta-item"><span class="cron-meta-label">${esc(t('cron_category_label') || 'Category')}</span>${category ? `<span class="cron-share-chip cron-category-chip">${esc(category)}</span>` : `<span class="cron-meta-muted">${esc(t('cron_category_none') || 'No category')}</span>`}${categoryLink}</span>
-      <span class="cron-meta-item"><span class="cron-meta-label">${esc(t('cron_shared_with_label') || 'Shared with')}</span>${chips || `<span class="cron-meta-muted">${esc(t('cron_share_nobody') || 'nobody yet')}</span>`}${shareLink}</span>
+      <span class="cron-meta-item"><span class="cron-meta-label">${esc(t('cron_shared_with_label') || 'Shared with')}</span>${chips || `<span class="cron-meta-muted">${esc(t('cron_share_nobody') || 'nobody yet')}</span>`}${shareLink}${templateLink}</span>
       ${_cronNotifyMetaHtml(job)}
       ${owner ? `<span class="cron-meta-item"><span class="cron-meta-label">${esc(t('cron_owner_label') || 'Owner')}</span><span class="cron-share-chip">${esc(owner)}</span></span>` : ''}
     </div>`;
 }
 function shareCurrentCron(){ if (_currentCronDetail && _cronCanEdit(_currentCronDetail)) openCronShareDialog(_currentCronDetail.id); }
+
+// Your own task as a private task template (name, instruction, schedule) in
+// My prompts. Sharing it follows the saved prompt flow; colleagues make their
+// own task from it and never get yours.
+async function shareCronAsTemplate(jobId){
+  const job = (_cronList || []).find(j => String(j.id) === String(jobId)) || _currentCronDetail;
+  if (!job || !_cronCanEdit(job)) return;
+  let template = null;
+  try {
+    const res = await api('/api/crons/template', { method: 'POST', body: JSON.stringify({ job_id: job.id }) });
+    template = res && res.template;
+  } catch (e) { showToast(t('error_prefix') + e.message, 4000); return; }
+  if (!template) return;
+  if (window.SPSavedPrompts) window.SPSavedPrompts.invalidate();
+  showToast(t('cron_template_saved'), 5000);
+  const ok = await showConfirmDialog({
+    title: t('cron_template_share_title'),
+    message: t('cron_template_share_message'),
+    confirmLabel: t('cron_template_share_confirm'),
+    cancelLabel: t('cron_template_keep_private'),
+  });
+  if (!ok) return;
+  try {
+    const res = await api('/api/prompts', { method: 'POST', body: JSON.stringify({ op: 'share', id: template.id }) });
+    if (window.SPSavedPrompts) window.SPSavedPrompts.invalidate();
+    showToast(res && res.prompt && res.prompt.visibility === 'org' ? t('share_done') : t('prompt_share_requested'), 3000);
+  } catch (e) { showToast(t('error_prefix') + e.message, 4000); }
+}
 
 let _cronEmojiOverlay = null;
 function _closeCronEmojiPopover(){ if (_cronEmojiOverlay) { _cronEmojiOverlay.remove(); _cronEmojiOverlay = null; } document.removeEventListener('keydown', _cronEmojiEscape, true); }
@@ -2662,18 +2692,27 @@ let _cronProfilesCache=null;
 let _cronDeliveryOptionsCache=null;
 let _cronSkillPickerCleanup=null;
 
-function openCronCreate(botProfile=''){
+function openCronCreate(botProfile='', prefill=null){
   botProfile=typeof botProfile==='string'?botProfile:'';
+  prefill=prefill&&typeof prefill==='object'?prefill:null;
   if (typeof switchPanel === 'function' && _currentPanel !== 'tasks') switchPanel('tasks');
   _cronPreFormDetail = _currentCronDetail ? { ..._currentCronDetail } : null;
   _editingCronId = null;
   _cronMode = 'create';
   _cronIsDuplicate = false;
   _cronSelectedSkills = [];
-  _renderCronForm({ name:'', schedule:'0 9 * * *', prompt:'', deliver:'local', profile:botProfile, toast_notifications:true, notify:_cronDefaultNotify(''), model:'', provider:'', isEdit:false });
+  _renderCronForm({ name:(prefill&&prefill.name)||'', schedule:(prefill&&prefill.schedule)||'0 9 * * *', prompt:(prefill&&prefill.prompt)||'', deliver:'local', profile:botProfile, toast_notifications:true, notify:_cronDefaultNotify(''), model:'', provider:'', isEdit:false });
   _cronSkillsCache = null;
   api('/api/skills').then(d=>{_cronSkillsCache=d.skills||[]; _bindCronSkillPicker();}).catch(()=>{});
   loadCronProfiles().then(()=>_refreshCronProfileSelect(botProfile)).catch(()=>{});
+}
+
+// "Make my own task" on a task template: the create form, prefilled. Returns
+// false when this viewer may not create tasks (the caller falls back).
+function openCronCreateFromTemplate(template){
+  if (!template || !_cronCanCreate()) return false;
+  openCronCreate('', { name: template.label || '', schedule: template.schedule || '', prompt: template.text || '' });
+  return true;
 }
 
 function openCronEdit(job){
@@ -6143,6 +6182,37 @@ async function clearConversation() {
 
 // ── Skills panel ──
 let skillListGeneration = 0;
+let _skillsViewerIsAdmin = false;
+
+// Private by default, shared on purpose. /api/skills rows carry visibility
+// (private | share_requested | org | admin), content_mode (visible |
+// use_only), mine and can_read. Bundled skills are org without an owner and
+// get no badge.
+function _skillRowByName(name) {
+  return (_skillsData || []).find(s => s && s.name === name) || null;
+}
+function _skillStatusMeta(skill) {
+  const v = skill && skill.visibility;
+  if (v === 'private') return { key: v, label: t('share_status_private'), hint: t('skill_vis_private_hint') };
+  if (v === 'share_requested') return { key: v, label: t('share_status_requested'), hint: t('skill_vis_requested_hint') };
+  if (v === 'org' && skill.added_by) return { key: v, label: t('share_status_org'), hint: t('skill_vis_org_hint') };
+  if (v === 'admin') return { key: v, label: t('share_status_admin'), hint: t('skill_vis_admin_hint') };
+  return null;
+}
+function _skillStatusBadgeHtml(skill) {
+  const meta = _skillStatusMeta(skill);
+  return meta ? `<span class="skill-badge skill-badge-vis" data-visibility="${esc(meta.key)}" title="${esc(meta.hint)}">${esc(meta.label)}</span>` : '';
+}
+function _skillUsableNow(skill) {
+  return !!(skill && skill.mine && skill.visibility !== 'org');
+}
+function _skillEnabledTitle(disabled) {
+  return t(disabled ? 'skill_disabled' : 'skill_enabled') + ' · ' + t('skill_enabled_hint');
+}
+// Someone else's registered skill: only its owner or an admin may change it.
+function _skillMayChange(skill) {
+  return !skill || !skill.added_by || !!skill.mine || _skillsViewerIsAdmin;
+}
 async function loadSkills() {
   const generation = ++skillListGeneration;
   if (_skillsData) { renderSkills(_skillsData); return; }
@@ -6151,6 +6221,7 @@ async function loadSkills() {
     const data = await api('/api/skills');
     if (generation !== skillListGeneration) return;
     _skillsData = data.skills || [];
+    _skillsViewerIsAdmin = !!data.is_admin;
     // Prune collapsed state to only keep categories present in fresh data,
     // avoiding stale keys when categories are renamed or removed server-side.
     const liveCats = new Set(_skillsData.map(s => s.category || '(general)'));
@@ -6225,7 +6296,7 @@ function renderSkills(skills) {
       toggle.setAttribute('aria-label',skill.name + ' · ' + t(isDisabled ? 'skill_disabled' : 'skill_enabled'));
       toggle.setAttribute('aria-pressed',String(!isDisabled));
       toggle.className = 'skill-toggle' + (isDisabled ? '' : ' enabled');
-      toggle.title = isDisabled ? t('skill_disabled') : t('skill_enabled');
+      toggle.title = _skillEnabledTitle(isDisabled);
       toggle.addEventListener('click', (ev) => {
         ev.stopPropagation();
         toggleSkill(skill.name, !isDisabled);
@@ -6238,20 +6309,23 @@ function renderSkills(skills) {
       descEl.className = 'skill-desc';
       descEl.textContent = skill.description || '';
       el.append(toggle, nameEl);
-      // User-added skills carry added_by / approval_status from /api/skills
-      // (admin view sees every row; owners see their own pending rows).
-      if (skill.added_by) {
+      // Registered skills carry added_by and visibility from /api/skills
+      // (admins also see colleagues' rows, so the owner is named there).
+      if (skill.added_by && !skill.mine) {
         const ownerBadge = document.createElement('span');
         ownerBadge.className = 'skill-badge skill-badge-owner';
         ownerBadge.textContent = t('skills_library_owner',skill.added_by);
         ownerBadge.title = ownerBadge.textContent;
         el.appendChild(ownerBadge);
       }
-      if (skill.approval_status === 'pending') {
-        const pendingBadge = document.createElement('span');
-        pendingBadge.className = 'skill-badge skill-badge-pending';
-        pendingBadge.textContent = t('skills_library_pending');
-        el.appendChild(pendingBadge);
+      const statusMeta = _skillStatusMeta(skill);
+      if (statusMeta) {
+        const statusBadge = document.createElement('span');
+        statusBadge.className = 'skill-badge skill-badge-vis';
+        statusBadge.dataset.visibility = statusMeta.key;
+        statusBadge.textContent = statusMeta.label;
+        statusBadge.title = statusMeta.hint;
+        el.appendChild(statusBadge);
       }
       el.appendChild(descEl);
       el.onclick = () => openSkill(skill.name, el);
@@ -6298,9 +6372,9 @@ function renderLibrarySkills(skills, filtered) {
   }
   const items = [...filtered].sort((a,b)=>a.name.localeCompare(b.name)).slice(0,libraryLimit);
   grid.innerHTML = items.map(skill => `<button type="button" class="library-skill" data-library-skill="${esc(skill.name)}">
-    <span class="library-skill-meta"><span>${esc(skill.category || t('skills_library_general'))}</span><span class="library-skill-state" data-enabled="${!skill.disabled}">${esc(t(skill.disabled ? 'skill_disabled' : 'skill_enabled'))}</span></span>
+    <span class="library-skill-meta"><span>${esc(skill.category || t('skills_library_general'))}</span><span class="library-skill-state" data-enabled="${!skill.disabled}" title="${esc(_skillEnabledTitle(skill.disabled))}">${esc(t(skill.disabled ? 'skill_disabled' : 'skill_enabled'))}</span></span>
     <strong>${esc(skill.name)}</strong>${skill.description ? '<span class="library-skill-desc">'+esc(skill.description)+'</span>' : ''}
-    ${skill.approval_status === 'pending' ? '<span class="skill-badge skill-badge-pending">'+esc(t('skills_library_pending'))+'</span>' : ''}</button>`).join('');
+    ${_skillStatusBadgeHtml(skill)}${_skillUsableNow(skill) ? '<span class="library-skill-usable">'+esc(t('skill_usable_now'))+'</span>' : ''}</button>`).join('');
   grid.onclick = event => {
     const button = event.target.closest('[data-library-skill]');
     if (button) openSkill(button.dataset.librarySkill);
@@ -6373,7 +6447,7 @@ function _renderSkillDetail(name, content, linkedFiles) {
   const delBtn = $('btnDeleteSkillDetail');
   if (title) title.textContent = name;
   const { frontmatter, body: markdownBody } = _stripYamlFrontmatter(content);
-  let html = '';
+  let html = _skillShareBarHtml(_skillRowByName(name));
   if (frontmatter) {
     html += `<details class="skill-frontmatter"><summary>${esc(t('skill_metadata'))}</summary><pre><code>${esc(frontmatter)}</code></pre></details>`;
   }
@@ -6396,10 +6470,127 @@ function _renderSkillDetail(name, content, linkedFiles) {
   body.querySelectorAll('.skill-linked-file').forEach(a => {
     a.addEventListener('click', e => { e.preventDefault(); openSkillFile(a.dataset.skillName, a.dataset.skillFile); });
   });
+  _bindSkillShareBar(body, name);
   body.style.display = '';
   if (empty) empty.style.display = 'none';
   _skillMode = 'read';
   _setSkillHeaderButtons('read');
+}
+
+// Status, "you can already use it" and the share actions above a skill.
+function _skillShareBarHtml(skill) {
+  if (!skill) return '';
+  const meta = _skillStatusMeta(skill);
+  const actions = [];
+  if (skill.mine && skill.visibility === 'private') {
+    actions.push(`<button type="button" class="sm-btn" data-skill-share>${esc(t('share_with_org'))}</button>`);
+  }
+  if (skill.mine && (skill.visibility === 'share_requested' || skill.visibility === 'org')) {
+    actions.push(`<button type="button" class="sm-btn" data-skill-withdraw>${esc(t('share_withdraw'))}</button>`);
+  }
+  let contentMode = '';
+  if (_skillsViewerIsAdmin && skill.visibility === 'org' && skill.added_by) {
+    const mode = skill.content_mode === 'use_only' ? 'use_only' : 'visible';
+    contentMode = `<div class="skill-content-mode" role="group" aria-label="${esc(t('skill_content_label'))}"><span class="skill-content-mode-label">${esc(t('skill_content_label'))}</span>`
+      + ['visible', 'use_only'].map(m => `<button type="button" class="sm-btn" data-skill-content="${m}" aria-pressed="${mode === m}">${esc(t(m === 'visible' ? 'skill_content_visible' : 'skill_content_use_only'))}</button>`).join('')
+      + '</div>';
+  }
+  if (!meta && !actions.length && !contentMode) return '';
+  return `<div class="skill-share-bar">
+    <div class="skill-share-status">${meta ? `<span class="skill-badge skill-badge-vis" data-visibility="${esc(meta.key)}">${esc(meta.label)}</span><span class="skill-share-hint">${esc(meta.hint)}</span>` : ''}</div>
+    ${_skillUsableNow(skill) ? `<p class="skill-share-usable">${esc(t('skill_usable_now'))}</p>` : ''}
+    ${actions.length ? `<div class="skill-share-actions">${actions.join('')}</div>` : ''}
+    ${contentMode}
+  </div>`;
+}
+
+function _bindSkillShareBar(root, name) {
+  const bar = root && root.querySelector('.skill-share-bar');
+  if (!bar) return;
+  bar.addEventListener('click', ev => {
+    const button = ev.target.closest('button');
+    if (!button) return;
+    if (button.hasAttribute('data-skill-share')) shareSkill(name);
+    else if (button.hasAttribute('data-skill-withdraw')) withdrawSkillShare(name);
+    else if (button.dataset.skillContent) setSkillContentMode(name, button.dataset.skillContent);
+  });
+}
+
+function _skillShareBody(skill, extra) {
+  return JSON.stringify(Object.assign({ name: skill.name, category: skill.category || undefined }, extra || {}));
+}
+
+async function _reloadSkillsAfterSharing(name) {
+  _skillsData = null;
+  _cronSkillsCache = null;
+  if (typeof window !== 'undefined' && typeof window.invalidateSlashSkillCaches === 'function') window.invalidateSlashSkillCaches();
+  await loadSkills();
+  const cur = _currentSkillDetail;
+  if (cur && cur.name === name && _skillMode === 'read') _renderSkillDetail(cur.name, cur.content || '', cur.linked_files || {});
+}
+
+async function shareSkill(name) {
+  const skill = _skillRowByName(name);
+  if (!skill) return;
+  const ok = await showConfirmDialog({
+    title: t('skill_share_title'),
+    message: _skillsViewerIsAdmin ? t('skill_share_admin') : t('skill_share_approval'),
+    confirmLabel: t('share_with_org'),
+  });
+  if (!ok) return;
+  try {
+    const res = await api('/api/skills/share', { method: 'POST', body: _skillShareBody(skill) });
+    showToast(res && res.visibility === 'org' ? t('share_done') : t('skill_share_requested'));
+    await _reloadSkillsAfterSharing(name);
+  } catch (e) { showToast(t('error_prefix') + e.message, 4000); }
+}
+
+async function withdrawSkillShare(name) {
+  const skill = _skillRowByName(name);
+  if (!skill) return;
+  try {
+    await api('/api/skills/withdraw', { method: 'POST', body: _skillShareBody(skill) });
+    showToast(t('skill_withdrawn'));
+    await _reloadSkillsAfterSharing(name);
+  } catch (e) { showToast(t('error_prefix') + e.message, 4000); }
+}
+
+async function setSkillContentMode(name, mode) {
+  const skill = _skillRowByName(name);
+  if (!skill || (mode !== 'visible' && mode !== 'use_only') || skill.content_mode === mode) return;
+  try {
+    await api('/api/skills/content-mode', { method: 'POST', body: _skillShareBody(skill, { content: mode }) });
+    showToast(t('skill_content_saved'));
+    await _reloadSkillsAfterSharing(name);
+  } catch (e) { showToast(t('error_prefix') + e.message, 4000); }
+}
+
+// A use_only skill: name and description, never the instructions or an editor.
+function _skillUseOnlyPayload(err) {
+  if (!err || err.status !== 403) return null;
+  try {
+    const body = JSON.parse(err.body || '{}');
+    return body && body.error === 'use_only' ? body : null;
+  } catch (_) { return null; }
+}
+
+function _renderSkillUseOnly(name, payload) {
+  const title = $('skillDetailTitle');
+  const body = $('skillDetailBody');
+  const empty = $('skillDetailEmpty');
+  if (title) title.textContent = (payload && payload.name) || name;
+  if (body) {
+    const skill = _skillRowByName(name);
+    const description = (payload && payload.description) || (skill && skill.description) || '';
+    body.innerHTML = `<div class="main-view-content skill-detail-content skill-use-only">${_skillShareBarHtml(skill)}
+      ${description ? `<p class="skill-use-only-desc">${esc(description)}</p>` : ''}
+      <p class="skill-use-only-note">${esc(t('skill_use_only_body'))}</p></div>`;
+    body.style.display = '';
+  }
+  if (empty) empty.style.display = 'none';
+  _currentSkillDetail = null;
+  _skillMode = 'empty';
+  _setSkillHeaderButtons('error');
 }
 
 function _renderSkillError(name, message) {
@@ -6436,7 +6627,7 @@ function _setSkillHeaderButtons(mode) {
   const hide = b => b && (b.style.display = 'none');
   if ($('skillLibraryBack')) $('skillLibraryBack').hidden = mode !== 'read' && mode !== 'error';
   if (mode === 'error') { if (header) header.style.display = 'flex'; hide(editBtn); hide(delBtn); hide(cancelBtn); hide(saveBtn); }
-  else if (mode === 'read') { if (header) header.style.display = 'flex'; const writable = _canUseFeature('skills:write'); (writable ? show : hide)(editBtn); (writable ? show : hide)(delBtn); hide(cancelBtn); hide(saveBtn); }
+  else if (mode === 'read') { if (header) header.style.display = 'flex'; const writable = _canUseFeature('skills:write') && _skillMayChange(_currentSkillDetail && _skillRowByName(_currentSkillDetail.name)); (writable ? show : hide)(editBtn); (writable ? show : hide)(delBtn); hide(cancelBtn); hide(saveBtn); }
   else if (mode === 'create' || mode === 'edit') { if (header) header.style.display = 'flex'; hide(editBtn); hide(delBtn); show(cancelBtn); show(saveBtn); }
   else { if (header) header.style.display = 'none';  hide(editBtn); hide(delBtn); hide(cancelBtn); hide(saveBtn); }
 }
@@ -6451,6 +6642,7 @@ async function openSkill(name, el) {
   try {
     const data = await api(`/api/skills/content?name=${encodeURIComponent(name)}`);
     if (generation !== skillReadGeneration || _currentPanel !== 'skills') return;
+    if (data && data.error === 'use_only') { _renderSkillUseOnly(name, data); return; }
     if (data && (data.success === false || data.error)) {
       const message = data.error || t('skill_load_failed');
       _renderSkillError(name, message);
@@ -6460,7 +6652,12 @@ async function openSkill(name, el) {
     _currentSkillDetail = { name, content: data.content || '', linked_files: data.linked_files || {} };
     _renderSkillDetail(name, data.content || '', data.linked_files || {});
     _closeMobileSidebarAfterPanelSelection();
-  } catch(e) { if (generation === skillReadGeneration && _currentPanel === 'skills') _renderSkillError(name,e.message); }
+  } catch(e) {
+    if (generation !== skillReadGeneration || _currentPanel !== 'skills') return;
+    const useOnly = _skillUseOnlyPayload(e);
+    if (useOnly) _renderSkillUseOnly(name, useOnly);
+    else _renderSkillError(name,e.message);
+  }
 }
 
 async function openSkillFile(skillName, filePath) {
@@ -6602,8 +6799,9 @@ async function saveSkillForm() {
   if (!name) { errEl.textContent = t('skill_name_required'); errEl.style.display = ''; return; }
   if (!content.trim()) { errEl.textContent = t('content_required'); errEl.style.display = ''; return; }
   try {
-    await api('/api/skills/save', {method:'POST', body: JSON.stringify({name, category: category||undefined, content})});
-    showToast(_editingSkillName ? t('skill_updated') : t('skill_created'));
+    const saved = await api('/api/skills/save', {method:'POST', body: JSON.stringify({name, category: category||undefined, content})});
+    // New skills are private to their creator; say where it went and who sees it.
+    showToast(!_editingSkillName || (saved && saved.visibility === 'private') ? t('skill_saved_private') : t('skill_updated'));
     _skillsData = null;
     _cronSkillsCache = null;
     if(typeof window!=='undefined'&&typeof window.invalidateSlashSkillCaches==='function') window.invalidateSlashSkillCaches();
@@ -10482,7 +10680,7 @@ function switchSettingsSection(name,opts){
     _settingsSection = name;
     return;
   }
-  let section=(name==='appearance'||name==='access'||name==='preferences'||name==='providers'||name==='plugins'||name==='extensions'||name==='system'||name==='help')?name:'conversation';
+  let section=(name==='appearance'||name==='access'||name==='connections'||name==='preferences'||name==='providers'||name==='plugins'||name==='extensions'||name==='system'||name==='help')?name:'conversation';
   // Deep-linking to the Plugins pane when the tab is hidden (no plugins
   // installed, #3457) falls back to Conversation. Resolve this BEFORE toggling
   // panes/sidebar/dropdown below so every downstream selection uses the
@@ -10494,13 +10692,13 @@ function switchSettingsSection(name,opts){
   }
   _settingsSection=section;
   _currentSettingsSection=section;
-  const map={conversation:'Conversation',appearance:'Appearance',access:'Access',preferences:'Preferences',providers:'Providers',plugins:'Plugins',extensions:'Extensions',system:'System',help:'Help'};
+  const map={conversation:'Conversation',appearance:'Appearance',access:'Access',connections:'Connections',preferences:'Preferences',providers:'Providers',plugins:'Plugins',extensions:'Extensions',system:'System',help:'Help'};
   // Sidebar menu items
   document.querySelectorAll('#settingsMenu .side-menu-item').forEach(it=>{
     it.classList.toggle('active', it.dataset.settingsSection===section);
   });
   // Panes in main
-  ['conversation','appearance','access','preferences','providers','plugins','extensions','system','help'].forEach(key=>{
+  ['conversation','appearance','access','connections','preferences','providers','plugins','extensions','system','help'].forEach(key=>{
     const pane=$('settingsPane'+map[key]);
     if(pane) pane.classList.toggle('active', key===section);
   });
@@ -10515,6 +10713,7 @@ function switchSettingsSection(name,opts){
     if(section==='plugins') loadPluginsPanel();
     if(section==='extensions') loadExtensionsPanel();
     if(section==='access'&&typeof loadMyAccessRequests==='function') loadMyAccessRequests();
+    if(section==='connections'&&typeof loadConnectionStatus==='function') loadConnectionStatus(false);
     if(section==='preferences'&&typeof loadInteractionPreferences==='function') loadInteractionPreferences();
     if(section==='system'&&typeof loadCapacityAlerts==='function') loadCapacityAlerts();
     if(section==='appearance'&&typeof loadProfilePhotoSetting==='function') loadProfilePhotoSetting();

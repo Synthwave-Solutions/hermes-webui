@@ -246,3 +246,48 @@ def test_watch_file_uses_cloud_result_including_silence_or_local_fallback(monkey
         handle_transcribe(handler)
         assert handler.status == 200
         assert handler.payload()["transcript"] == expected
+
+
+def test_dictation_language_reaches_the_local_recognizer(monkeypatch):
+    from pathlib import Path
+    names = []
+    fake_mod = types.ModuleType("tools.transcription_tools")
+    def transcribe(path):
+        names.append(Path(path).name)
+        return {"success": True, "transcript": "test"}
+    fake_mod.transcribe_audio = transcribe
+    _install_fake_transcription_tools(monkeypatch, fake_mod)
+    for fields in ({"language": "nl"}, {"language": "en"}, {"language": "../x"}, {"surface": "watch", "language": "en"}):
+        data, content_type = _multipart_body(fields=fields, files={"file": ("voice-input.webm", b"audio", "audio/webm")})
+        handler = _FakeHandler(data, content_type)
+        handle_transcribe(handler)
+        assert handler.status == 200
+    assert names[0].startswith("webui-stt-nl-")
+    assert names[1].startswith("webui-stt-en-")
+    assert names[2].startswith("webui-stt-") and not names[2].startswith("webui-stt-x")
+    assert names[3].startswith("webui-watch-nl-")
+
+
+def test_dictation_language_passed_to_engine_that_accepts_it(monkeypatch):
+    seen = []
+    fake_mod = types.ModuleType("tools.transcription_tools")
+    def transcribe(path, language=None):
+        seen.append(language)
+        return {"success": True, "transcript": "test"}
+    fake_mod.transcribe_audio = transcribe
+    _install_fake_transcription_tools(monkeypatch, fake_mod)
+    data, content_type = _multipart_body(fields={"language": "de"}, files={"file": ("voice-input.webm", b"audio", "audio/webm")})
+    handler = _FakeHandler(data, content_type)
+    handle_transcribe(handler)
+    assert handler.status == 200
+    assert seen == ["de"]
+
+
+def test_desktop_dictation_sends_ui_language():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "static" / "boot.js").read_text(encoding="utf-8")
+    start = src.index("async function _transcribeBlob(")
+    body = src[start:start + 800]
+    assert "form.append('language',_dictationLanguage());" in body
+    helper = src[src.index("function _dictationLanguage()"):start]
+    assert "_localeCode" in helper and "'nl'" in helper
