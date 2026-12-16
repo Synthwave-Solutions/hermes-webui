@@ -1,4 +1,5 @@
 """Resource-level checks shared by direct frontend file API sinks."""
+import os
 from pathlib import Path
 
 from . import loader
@@ -17,6 +18,32 @@ def file_allowed(identity, path):
 
 def filter_file_entries(identity, root, entries):
     return [entry for entry in entries if file_allowed(identity, Path(root) / entry["path"])]
+
+
+def _legacy_roots_enforced():
+    """Opt-in parity with the engine for users without access mode/level.
+
+    The engine already confines such (legacy, role-only) users to their
+    configured file roots; the WebUI file API historically left them to the
+    workspace ACLs only. ``HERMES_WEBUI_GOVERNANCE_FILE_ROOTS=enforce`` applies
+    the same non-empty roots here, so a ``/workspace/partners/{user}`` root
+    (docs/governance-user-roots.md) also closes the file browser.
+    """
+    return os.environ.get("HERMES_WEBUI_GOVERNANCE_FILE_ROOTS", "").strip().lower() == "enforce"
+
+
+def _within_roots(target, roots):
+    """The engine's ``_path_within_roots``: "*" or no roots is unrestricted."""
+    if not roots or "*" in roots:
+        return True
+    for root in roots:
+        try:
+            base = str(Path(root).expanduser().resolve())
+        except (OSError, ValueError):
+            continue
+        if target == base or target.startswith(base.rstrip(os.sep) + os.sep):
+            return True
+    return False
 
 
 def ensure_file_access(identity, path, *, write=False):
@@ -49,3 +76,5 @@ def ensure_file_access(identity, path, *, write=False):
     if access.access_mode or access.access_level:
         if not access.allows(dimension, target, path=True):
             raise PermissionError("File is outside the user's governed scope")
+    elif _legacy_roots_enforced() and not _within_roots(target, getattr(access.grants, dimension)):
+        raise PermissionError("File is outside the user's governed scope")
