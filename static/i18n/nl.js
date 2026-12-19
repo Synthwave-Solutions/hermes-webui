@@ -862,6 +862,7 @@ window.__registerHermesLocale('nl', {
   bg_failed: 'Achtergrondtaak mislukt: ',
   undo_exchange: 'Deze uitwisseling ongedaan maken',
   cmd_status: 'Gespreksinfo tonen',
+  cmd_openui: 'Bekijk een voorbeeld of maak een interactief dashboard',
   cmd_voice: 'Microfooninvoer aan of uit zetten',
   stream_stopped: 'Gestopt',
   no_active_task: 'Geen actieve taak om te stoppen.',

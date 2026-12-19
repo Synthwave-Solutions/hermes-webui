@@ -1,3 +1,6 @@
 # Generated CSV preserves whitespace inside quoted, observed DOM labels.
 # Keep canonical evidence intact; source whitespace checks still apply elsewhere.
 docs/qa/e2e/evidence/control-coverage.csv -whitespace
+
+# Preserve the upstream OpenUI distribution byte for byte.
+static/vendor/openui/*/openui-bundle.min.js -whitespace

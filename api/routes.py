@@ -12494,7 +12494,8 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith(("/static/interactive-ui/tiles/", "/session/static/interactive-ui/tiles/")):
         from api import map_tiles
         return map_tiles.serve(handler, parsed)
-    if parsed.path in ("/static/interactive-ui/kit.html", "/session/static/interactive-ui/kit.html"):
+    if parsed.path in ("/static/interactive-ui/kit.html", "/session/static/interactive-ui/kit.html",
+                       "/static/interactive-ui/openui.html", "/session/static/interactive-ui/openui.html"):
         from api import interactive_ui
         if not interactive_ui.serve(handler, parsed):
             j(handler, {"error": "not found"}, status=404)

@@ -5,6 +5,7 @@
 const COMMANDS=[
   // noEcho:true = action-only commands that don't produce a chat response.
   // Commands without noEcho get a user message echoed to the chat (#840).
+  {name:'openui',    desc:t('cmd_openui'), fn:cmdOpenUI, arg:'[prompt]', noEcho:true},
   {name:'help',      desc:t('cmd_help'),             fn:cmdHelp},
   {name:'tour',      desc:t('cmd_tour_desc'),        fn:cmdTour,      arg:'[admin]', subArgs:['admin'], noEcho:true},
   {name:'explain',   desc:t('cmd_explain_desc'),     fn:cmdExplain,   arg:'[page]',  noEcho:true},
@@ -560,6 +561,18 @@ function _compressionAnchorMessageKey(m){
 }
 
 // ── Command handlers ────────────────────────────────────────────────────────
+
+function cmdOpenUI(args){
+  if(args) return false; // Send the complete request through normal chat.
+  const nl=String((typeof _currentLang!=='undefined'&&_currentLang)||document.documentElement.lang).startsWith('nl');
+  const labels=nl?['Voorbeeld · Taken','Overzicht','Details','Ma','Di','Wo','Dag','Afgerond','Wat valt op?']:
+    ['Example · Tasks','Overview','Details','Mon','Tue','Wed','Day','Completed','What stands out?'];
+  const [title,overview,details,mon,tue,wed,day,done,ask]=labels.map(s=>JSON.stringify(s));
+  const days=`[${mon},${tue},${wed}]`;
+  const source=`root = Card([CardHeader(${title}), Tabs([TabItem("a", ${overview}, [BarChart(${days}, [Series(${done}, [3,7,5])])]), TabItem("b", ${details}, [Table([Col(${day}, ${days}), Col(${done}, [3,7,5], "number")])])]), Buttons([Button(${ask}, @ToAssistant(${ask}))])])`;
+  S.messages.push({role:'assistant',content:'```openui\n'+source+'\n```'});
+  renderMessages();
+}
 
 function cmdHelp(){
   const lines=COMMANDS.filter(_commandShown).map(c=>{

@@ -37,6 +37,7 @@
 const _iui=(function(){
   const FRAME_URL='static/interactive-ui/frame.html';
   const KIT_URL='static/interactive-ui/kit.html';
+  const OPENUI_URL='static/interactive-ui/openui.html';
   const KIT_STREAM_H={table:300,chart:380,map:460,kpi:150,timeline:340};
   const KIT_ICON={table:'table',chart:'chart',map:'pin',kpi:'gauge',timeline:'gantt'};
   // Kinds registered from static/interactive-ui/kinds/*.js bring their own height, icon and names.
@@ -45,7 +46,7 @@ const _iui=(function(){
   function kitIcon(kind){const x=kitExtra(kind);return KIT_ICON[kind]||(x&&typeof x.icon==="string"&&ICON[x.icon]?x.icon:"spark");}
   const KIT_DATA_MAX=200*1024;
   function kits(){return typeof SWKit!=='undefined'&&SWKit&&typeof SWKit.build==='function'?SWKit:null;}
-  function kitKindOf(lang){const K=kits();return K?K.kitKind(lang):'';}
+  function kitKindOf(lang){if(lang==='openui') return lang;const K=kits();return K?K.kitKind(lang):'';}
   // The data fence named by a code element's classes ('' when there is none).
   function kitFenceOf(cls){return String(cls||'').split(/\s+/).map(t=>t.replace(/^language-/,'')).find(t=>t&&kitKindOf(t))||'';}
   const FENCE_LANGS=new Set(['interactive-ui','interactive','iui']);
@@ -126,6 +127,7 @@ const _iui=(function(){
   }
   function tx(key,...args){const v=(TEXT[lang()]||TEXT.en)[key];return typeof v==='function'?v(...args):(v||key);}
   function kitWord(field,kind){
+    if(kind==='openui') return field==='kitName'?'OpenUI':lang()==='nl'?'kaart':'card';
     const m=(TEXT[lang()]||TEXT.en)[field];
     if(m&&m[kind]) return m[kind];
     const K=kits(), table=K&&(field==='kitNoun'?K.NOUN:field==='kitName'?K.NAME:null);
@@ -393,7 +395,7 @@ const _iui=(function(){
         if(ctrl.final&&ctrl.stateKey) saveState(ctrl.stateKey,data.values);
         break;
       case 'prompt':
-        if(!ctrl.kit) offerPrompt(ctrl,String(data.text||''));
+        if(!ctrl.kit||ctrl.kit==='openui') offerPrompt(ctrl,String(data.text||''));
         break;
       case 'copy':
         copyFromWidget(String(data.text||''));
@@ -746,7 +748,9 @@ const _iui=(function(){
       if(!sourceBox.hidden){code.textContent=ctrl.source;try{if(typeof Prism!=='undefined'&&Prism.highlightElement)Prism.highlightElement(code);}catch(_){}}
     }),'iui-menu-dev');
     const copyItem=menuItem('copy',kit?tx('copyData'):tx('copyCode'),pick(()=>copyText(ctrl.source)),'iui-menu-dev');
-    if(kit){
+    if(kit==='openui'){
+      menu.append(restartItem,sep,group,codeItem,copyItem);
+    }else if(kit){
       // Data blocks: exports first, no sandbox note (nothing of the model runs).
       const csvItem=menuItem('sheet',tx('downloadCsv'),pick(()=>downloadCsv(ctrl)));
       const tsvItem=menuItem('copy',tx('copyTable'),pick(()=>copyText(kitExport(ctrl,'tsv'))));
@@ -775,6 +779,14 @@ const _iui=(function(){
     const base={kit:kind,css:'',html:'',scripts:[],warnings:[],errors:[],spec:null,tooBig:false,title:'',height:kitStreamH(kind)};
     if(!K) return Object.assign(base,{errors:['kit unavailable']});
     if(!ctrl.final) return Object.assign(base,{title:K.streamingTitle(ctrl.source)});
+    if(kind==='openui'){
+      const source=ctrl.source.trim();
+      if(source.length>32000) return Object.assign(base,{tooBig:true});
+      if(!/^\s*root\s*=\s*Card\s*\(/m.test(source)||/@(?!ToAssistant\b)\w+\s*\(/.test(source)){
+        return Object.assign(base,{errors:[tx('kitFail',kitWord('kitNoun',kind))]});
+      }
+      return Object.assign(base,{spec:{source}});
+    }
     const r=K.build(kind,ctrl.source,{lang:lang(),fence:ctrl.fence});
     // A block that cannot be drawn keeps the name the user saw while it streamed.
     return Object.assign(base,{title:r.title||K.streamingTitle(ctrl.source),height:r.estHeight,spec:r.spec,errors:r.errors,warnings:r.warnings});
@@ -820,7 +832,7 @@ const _iui=(function(){
     else iframe.setAttribute('sandbox','allow-scripts allow-forms allow-popups');
     iframe.setAttribute('referrerpolicy','no-referrer');
     iframe.setAttribute('title',ctrl.parsed&&ctrl.parsed.title||tx('title'));
-    iframe.src=(ctrl.kit?KIT_URL:FRAME_URL)+'?v='+encodeURIComponent(String((typeof WEBUI_VERSION!=='undefined'&&WEBUI_VERSION)||'1'));
+    iframe.src=(ctrl.kit==='openui'?OPENUI_URL:ctrl.kit?KIT_URL:FRAME_URL)+'?v='+encodeURIComponent(String((typeof WEBUI_VERSION!=='undefined'&&WEBUI_VERSION)||'1'));
     iframe.addEventListener('load',()=>{ctrl.frameLoaded=true;revealIfReady(ctrl);});
     ctrl.iframe=iframe;
     ctrl.mountedAt=Date.now();
@@ -1811,7 +1823,7 @@ const _iui=(function(){
     const text=code.textContent||'';
     if(!text.trim()) return '';
     // A ```chart with code in it stays a code block; only JSON (or CSV) is data.
-    if(fence!=='csv'&&!/^\s*\{/.test(text)){pre.__iuiNotKit=true;return '';}
+    if(fence!=='csv'&&fence!=='openui'&&!/^\s*\{/.test(text)){pre.__iuiNotKit=true;return '';}
     return kitKindOf(fence);
   }
   // A questions form only appears once the reply is complete; until then a
@@ -1912,7 +1924,7 @@ function interactiveUiFenceAccepts(lang,code){
   // A questions form is JSON only (an object, or a list of questions).
   if(_iui.FORM_LANGS.has(l)) return /^\s*[\[{]/.test(c);
   // Data blocks: JSON only (a ```chart with Chart.js code stays code); CSV always.
-  if(_iui.kitKindOf(l)) return l==='csv'||/^\s*\{/.test(c);
+  if(_iui.kitKindOf(l)) return l==='openui'||l==='csv'||/^\s*\{/.test(c);
   return false;
 }
 function renderInteractiveUiBlocks(container){_iui.renderBlocks(container);}

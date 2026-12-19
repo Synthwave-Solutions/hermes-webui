@@ -894,6 +894,7 @@ window.__registerHermesLocale('en', {
   bg_failed:'Background task failed: ',
   undo_exchange:'Undo last exchange',
   cmd_status:'Show session info',
+  cmd_openui: 'Preview OpenUI or create an interactive dashboard',
   cmd_voice:'Toggle microphone input',
   stream_stopped:'Response stopped.',
   no_active_task:'No active task to stop.',

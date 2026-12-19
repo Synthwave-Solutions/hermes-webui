@@ -41,6 +41,7 @@ import base64
 import hashlib
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 FRAME_PATH = "/static/interactive-ui/frame.html"
@@ -446,6 +447,28 @@ def _sha256(text: str) -> str:
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
 
 
+@lru_cache(maxsize=1)
+def _openui_frame():
+    """Load the pinned MIT @openuidev/browser-bundle only on first use."""
+    vendor = "vendor/openui/0.2.4/"
+    scripts = [_kit_asset(vendor + "openui-bundle.min.js"), _kit_asset("interactive-ui/openui.js")]
+    csp = ("sandbox allow-scripts; default-src 'none'; script-src "
+           + " ".join(map(_sha256, scripts))
+           + "; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; "
+             "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+    html = (
+        '<!doctype html><html lang="nl"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>OpenUI</title><style>' + _kit_asset(vendor + "openui-styles.css")
+        + 'html{background:var(--openui-background)}body{margin:0;font:14px system-ui;color:var(--openui-text-neutral-primary)}'
+          '#kit-root{padding:8px;overflow-wrap:anywhere;box-sizing:border-box}</style>'
+          '</head><body><div id="kit-root"></div>'
+        + "".join("<script>" + js + "</script>" for js in scripts)
+        + "</body></html>"
+    ).encode("utf-8")
+    return html, csp, '"' + hashlib.sha256(html + csp.encode()).hexdigest()[:32] + '"'
+
+
 def _build_kit_frame():
     styles = [BASE_CSS] + [_kit_asset(rel) for rel in KIT_STYLE_FILES]
     scripts = [_kit_asset(rel) for rel in KIT_SCRIPT_FILES]
@@ -549,6 +572,9 @@ def serve(handler, parsed) -> bool:
     etag = ""
     if path == FRAME_PATH:
         body, header_list = FRAME_BYTES, headers()
+    elif path == "/static/interactive-ui/openui.html":
+        body, csp, etag = _openui_frame()
+        header_list = headers(csp, "private, no-cache") + [("ETag", etag)]
     elif path == KIT_FRAME_PATH:
         # About 450 KB that only changes with a release or the tile setting:
         # the browser keeps it and asks again with If-None-Match (304).
@@ -653,6 +679,11 @@ def prompt_block(config_data=None) -> str:
 
 
 VISUAL_GUIDE = """
+
+- For /openui or a request for a multi-view interactive dashboard use a fenced openui block with OpenUI Lang. Use real data or ask for missing details. Write root = Card([...]) with positional arguments, double quotes, each assignment on its own line. No HTML, URLs, external actions or scripts. Buttons can propose a short follow-up question for confirmation. Use the user's language. Example structure (replace all sample data):
+```openui
+root = Card([CardHeader("Delivery"), Tabs([TabItem("a", "Overview", [BarChart(["Mon","Tue"], [Series("Tasks",[4,7])])]), TabItem("b", "Details", [Table([Col("Day",["Mon","Tue"]), Col("Tasks",[4,7],"number")])])]), Buttons([Button("Next steps", @ToAssistant("What should I prioritise?"))])])
+```
 
 For interactive boards in chat, return a fenced genui JSON object with title and blocks.
 Example: {"title":"Sprint","blocks":[{"type":"kpis","items":[{"label":"Open","value":2}]},{"type":"checklist","items":["Review","Publish"]}]}

@@ -375,7 +375,8 @@ def test_vendored_libraries_match_their_recorded_hashes():
 
 def test_routes_serve_the_kit_frame_and_the_map_endpoint():
     routes = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
-    kit = 'if parsed.path in ("/static/interactive-ui/kit.html", "/session/static/interactive-ui/kit.html"):'
+    kit = 'if parsed.path in ("/static/interactive-ui/kit.html", "/session/static/interactive-ui/kit.html",'
+    assert '"/static/interactive-ui/openui.html", "/session/static/interactive-ui/openui.html"):' in routes
     assert routes.count(kit) == 1
     assert routes.index(kit) < routes.index('if parsed.path.startswith("/session/static/"):')
     post = 'if parsed.path == "/api/map/resolve":'
@@ -414,3 +415,18 @@ def test_data_prompt_names_the_rules_within_its_budget():
     # The interactive-ui line now points data to these blocks.
     assert "a chart of real data" not in interactive_ui.PROMPT
     assert "calculator, what-if model or simulation" in interactive_ui.PROMPT
+
+
+@pytest.mark.parametrize("prefix", ["", "/session"])
+def test_openui_is_isolated_and_opt_in_by_fence(prefix):
+    ok, response = _get(prefix + "/static/interactive-ui/openui.html")
+    assert ok and response.status == 200
+    csp = _directives(response.header("Content-Security-Policy"))
+    assert csp["sandbox"] == "allow-scripts"
+    assert csp["connect-src"] == csp["default-src"] == "'none'"
+    scripts = re.findall(r"<script>(.*?)</script>", response.body.decode(), re.S)
+    assert len(scripts) == 2
+    assert csp["script-src"].split() == [interactive_ui._sha256(js) for js in scripts]
+    assert b"__OpenUI" not in interactive_ui.KIT_FRAME_BYTES
+    assert "```openui" in interactive_ui.prompt_block({})
+    assert "```openui" not in interactive_ui.prompt_block({"webui_interactive_ui": False})
