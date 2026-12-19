@@ -144,6 +144,7 @@ class LoopbackBridge:
         self.studio_id = None
         self.draft_mode = None
         self.scout_work = False
+        self.direct_tools = False
         self.actor, self.session_id = actor, session_id
         names = ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site",
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
@@ -202,7 +203,7 @@ class LoopbackBridge:
 
     def check(self):
         if (actor_for(self.identity_handler) != self.actor
-                or not (live_access(self.identity_handler, studio=bool(self.studio_id or self.draft_mode or self.scout_work)) if self.live
+                or not (live_access(self.identity_handler, studio=bool(self.studio_id or self.draft_mode or self.scout_work or self.direct_tools)) if self.live
                         else voice_access(self.identity_handler, transcriber=self.transcriber))):
             raise PermissionError("Voice access expired or was revoked")
         if self.studio_id:
@@ -211,11 +212,12 @@ class LoopbackBridge:
         return self.request("GET", "/api/session?" + urlencode({
             "session_id": self.session_id, "messages": "0"}))["session"]
 
-    def dispatch(self, request, mode):
+    def work_session(self, title, *, direct=False):
         parent = self.check()
         if parent.get("read_only") or parent.get("is_cli_session"):
             raise PermissionError("This conversation cannot dispatch work")
-        title = "Voice: " + request[:70]
+        if direct and (parent.get("project_shared") or parent.get("participants") or parent.get("bot_participants")):
+            raise PermissionError("Direct tools require a private session")
         if parent.get("project_shared"):
             created = self.request("POST", "/api/projects/chat", {
                 "project_id": parent.get("project_id"), "bot_participants": parent.get("bot_participants") or [],
@@ -223,14 +225,19 @@ class LoopbackBridge:
         else:
             body = {key: parent[key] for key in (
                 "workspace", "model", "model_provider", "profile", "project_id", "bot_participants",
-                "enabled_toolsets", "chat_mode") if parent.get(key) is not None}
-            if self.scout_work:
+                "enabled_toolsets", "chat_mode", "permission_mode") if parent.get(key) is not None}
+            if self.scout_work and not direct:
                 body["chat_mode"] = "super"
             created = self.request("POST", "/api/session/new", body)
         sid = created["session"]["session_id"]
         self.check()  # Revocation during session creation must prevent execution.
         from api.chat_connectors import inherit_disabled
         inherit_disabled({"email": self.actor}, self.session_id, sid)
+        return sid, parent
+
+    def dispatch(self, request, mode):
+        title = "Voice: " + request[:70]
+        sid, parent = self.work_session(title)
         prompt = request
         if mode == "subagents":
             prompt = ("The user requested delegated parallel work. Ask the coordinating bot to assign named specialists to "
@@ -317,6 +324,11 @@ class VoiceController:
         self.transcript, self.tasks, self.seen = [], {}, set()
         self.draft_mode = getattr(bridge, "draft_mode", None)
         self.scout_work = getattr(bridge, "scout_work", False)
+        self.direct_tools = getattr(bridge, "direct_tools", False)
+        self.tool_lock = threading.Lock()
+        self.tool_session = None
+        self.direct_calls = set()
+        self.remaining_output = ""
         self.last_work_turn = None
         self.proposal = None
         self.lock, self.send_lock = threading.RLock(), threading.Lock()
@@ -580,11 +592,72 @@ class VoiceController:
         self.pending_response = True
         self.respond_when_idle()
 
+    def _direct_tool(self, function, args):
+        from api.live_tools import ToolTurn, parse
+        name, params = parse(function, args)
+        with self.tool_lock:
+            self.check()
+            with self.lock:
+                spoken = next((t for t in reversed(self.transcript)
+                               if t["role"] == "user" and t["text"].strip()), None)
+                if not spoken:
+                    raise PermissionError("No spoken request")
+                if name == "read_more":
+                    if not self.tool_session:
+                        raise PermissionError("No previous result")
+                key = (spoken["id"], len(spoken["text"]), name, json.dumps(params, sort_keys=True))
+                if name != "read_more" and key in self.direct_calls:
+                    return {"error": "Duplicate call. Do not repeat this action."}
+                self.direct_calls.add(key)
+            if not self.tool_session:
+                self.tool_session, _ = self.bridge.work_session("SynthPulse Live", direct=True)
+            sid = self.tool_session
+            if name == "read_more":
+                self.bridge.request("GET", "/api/session?" + urlencode({"session_id": sid, "messages": 0}))
+                return self._next_output()
+            self.remaining_output = ""
+            task_id = "direct-" + sid
+            title = "Live · " + name
+            with self.lock:
+                self.tasks[task_id] = {"task_id": task_id, "session_id": sid, "mode": "direct",
+                                       "status": "starting", "title": title, "result": "", "error": ""}
+            try:
+                turn = ToolTurn(self.actor, sid, name, params, self.check)
+                with turn.ticket() as key:
+                    self.bridge.request("POST", "/api/chat/start", {
+                        "session_id": sid, "message": title, "live_ticket": key})
+                while not self.closed.wait(0.5):
+                    self.check()
+                    state = self.bridge.task_status(sid)
+                    self.check()
+                    if state["status"] == "done" and turn.output is None:
+                        state.update(status="error", result="", error="No matching tool result")
+                    with self.lock:
+                        self.tasks[task_id].update(state)
+                    if state["status"] in {"done", "error"}:
+                        self.persist()
+                        if state["status"] == "done":
+                            self.remaining_output = turn.output
+                            return {"tool": name, **self._next_output()}
+                        return {"tool": name, "error": state["error"]}
+                raise PermissionError("Call ended")
+            except Exception:
+                with self.lock:
+                    self.tasks[task_id].update(status="error", error="Check the work chat before retrying.")
+                raise
+
+    def _next_output(self):
+        part, self.remaining_output = self.remaining_output[:11500], self.remaining_output[11500:]
+        return {"output": part, "more_available_via_read_more": bool(self.remaining_output)}
+
     def _live_tool_call(self, item):
         try:
             self.check()
             args = json.loads(item.get("arguments") or "{}")
-            if self.scout_work:
+            from api.live_tools import NAMES
+            if self.direct_tools and item.get("name") in NAMES:
+                result = self._direct_tool(item["name"], args)
+            elif self.scout_work:
                 if not isinstance(args, dict):
                     raise ValueError("Invalid Scout request")
                 if item.get("name") == "dispatch_work":
@@ -613,7 +686,7 @@ class VoiceController:
                 result = self._studio_tool(item["name"], args)
         except Exception:
             result = {"error": ("Work could not be confirmed. Ask the speaker for clarification before retrying."
-                                if self.scout_work else "Studio update failed. Check the canvas before continuing.")}
+                                if self.scout_work or self.direct_tools else "Studio update failed. Check the canvas before continuing.")}
         try:
             self.check()
             self.send({"type": "response.item.create", "event_id": uuid.uuid4().hex,
@@ -625,7 +698,7 @@ class VoiceController:
 
     def _live_event(self, event):
         kind = event.get("type")
-        if kind == "response.event" and (self.scout_work or self.draft_mode or getattr(self.bridge, "studio_id", None)):
+        if kind == "response.event" and (self.direct_tools or self.scout_work or self.draft_mode or getattr(self.bridge, "studio_id", None)):
             nested = event.get("event") or {}
             item = nested.get("item") or {}
             call_id = item.get("call_id")
@@ -698,7 +771,7 @@ class VoiceController:
                         self.persist()
                         self.transcript_dirty = False
                     active = [(key, dict(task)) for key, task in self.tasks.items()
-                              if task.get("session_id") and task["status"] in {"running", "waiting_approval", "waiting_input"}]
+                              if task.get("mode") != "direct" and task.get("session_id") and task["status"] in {"running", "waiting_approval", "waiting_input"}]
                 for key, task in active:
                     try:
                         current = self.bridge.task_status(task["session_id"])

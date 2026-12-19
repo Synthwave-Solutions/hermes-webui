@@ -151,7 +151,7 @@
     }
     let workKey;
     function showWork(tasks){
-      if(!valid()||mode!=='scout')return;
+      if(!valid())return;
       const key=JSON.stringify(tasks);
       if(key===workKey)return;
       workKey=key;
@@ -161,9 +161,9 @@
       for(const task of tasks){
         const row=document.createElement('section'), heading=document.createElement('b');
         const status=['starting','running','done','waiting_approval','waiting_input','error'].includes(task.status)?task.status:'unknown';
-        heading.textContent='Super Agent · '+t('voice_workspace_task_'+status);
+        heading.textContent=(task.mode==='direct'?task.title:'Super Agent')+' · '+t('voice_workspace_task_'+status);
         const description=document.createElement('p');
-        description.textContent=String(task.error||task.result||task.title||'').slice(0,350);
+        description.textContent=String(task.error||(task.mode==='direct'?'':task.result||task.title)||'').slice(0,350);
         row.append(heading,description);
         if(task.session_id && /^[a-zA-Z0-9_-]+$/.test(task.session_id)){
           const link=document.createElement('a');

@@ -22557,6 +22557,10 @@ def _start_chat_stream_for_session(
         and external_runtime_owned
         and not bool(getattr(s, 'participants', None) or getattr(s, 'bot_participants', None) or getattr(s, 'project_id', None))
     )
+    from api.live_tools import current_turn
+    live_tool = current_turn.get()
+    if live_tool and (backend_is_gateway or live_tool.sid != s.session_id or execution_profile):
+        return {"error": "Live needs a private local tool session", "_status": 403}
     stale_response = _agent_runtime_barrier_response(external_runtime_owned=backend_is_gateway)
     if stale_response is not None:
         return {**stale_response, "_status": 409}
@@ -22680,6 +22684,8 @@ def _start_chat_stream_for_session(
     diag.stage("worker_thread_start") if diag else None
     worker_target = _run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming
     worker_kwargs = {"model_provider": model_provider, "goal_related": goal_related}
+    if live_tool:
+        worker_kwargs["live_tool"] = live_tool
     if source == "watch":
         worker_kwargs["watch_mode"] = True
     if sender_identity and not backend_is_gateway:
@@ -23463,10 +23469,18 @@ def _handle_chat_start(handler, body, diag=None):
         }
         if not gateway_chat_enabled and moa_config is not None:
             start_run_kwargs["moa_config"] = moa_config
-        response = _start_run(
-            s,
-            **start_run_kwargs,
-        )
+        if "live_ticket" in body:
+            from api.live_tools import claim
+            from api.runtime_adapter import runtime_adapter_runner_enabled
+            if runtime_adapter_runner_enabled() or moa_config or s.participants or s.bot_participants:
+                return bad(handler, "Direct tools unavailable in this session", 403)
+            try:
+                with claim(body["live_ticket"], s.session_id, start_run_kwargs["sender_email"]):
+                    response = _start_run(s, **start_run_kwargs)
+            except PermissionError:
+                return bad(handler, "Live turn not available", 403)
+        else:
+            response = _start_run(s, **start_run_kwargs)
         # Map adapter-selection NotImplementedError (501) onto the legacy
         # bad-request response shape that this route exposed historically
         # before the helper extraction.

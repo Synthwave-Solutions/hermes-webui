@@ -7123,6 +7123,7 @@ def _run_agent_streaming(
     continuation_ref=None,
     execution_profile=None,
     watch_mode=False,
+    live_tool=None,
 ):
     """Run agent in background thread, writing SSE events to STREAMS[stream_id].
 
@@ -8141,7 +8142,7 @@ def _run_agent_streaming(
 
         try:
             _token_sent = False  # tracks whether any streamed tokens were sent
-            _self_healed = False  # (#1401) prevents infinite self-heal retries
+            _self_healed = live_tool is not None  # Never retry a tool as a conversational turn.
             # Per-message reasoning: dict maps assistant-message index → accumulated text
             # (#3587) replaces the flat _reasoning_text string so each intermediate
             # assistant turn (before tool calls) keeps its own reasoning segment.
@@ -8657,7 +8658,9 @@ def _run_agent_streaming(
                 raise ImportError(_aiagent_import_error_detail())
 
             from api.profiles import _is_root_profile
-            _coordinator = _bot_delegation_token is not None and _is_root_profile(
+            # A signed Live tool turn already has a caller. The chat coordinator
+            # only routes conversational turns. Profile and chat scope still apply.
+            _coordinator = live_tool is None and _bot_delegation_token is not None and _is_root_profile(
                 execution_profile or getattr(s, 'profile', None) or 'default')
             if _coordinator:
                 _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
@@ -9405,7 +9408,10 @@ def _run_agent_streaming(
                 _run_conversation_kwargs["moa_config"] = moa_config
             _preparation_phase('conversation_ready')
             with _run_timing_stage('agent_run'):
-                result = agent.run_conversation(**_run_conversation_kwargs)
+                if live_tool is not None:
+                    result = live_tool.run(agent, _turn_principal, session_id, _run_conversation_kwargs, cancel_event)
+                else:
+                    result = agent.run_conversation(**_run_conversation_kwargs)
             # #4729: the run is done — flush any reasoning tail still in the coalescing
             # buffer (the agent never calls reasoning_callback(None), and a turn can end on
             # reasoning with no trailing token/tool boundary to trigger a flush) so the last

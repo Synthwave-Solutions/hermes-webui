@@ -461,3 +461,34 @@ def test_scout_monitor_reports_results_using_live_events(controller, monkeypatch
     update, = controller.socket.events
     assert update["type"] == "session.thinking.append"
     assert "Actual task result" in update["content"]
+
+
+def test_direct_tool_live_status_replay_and_output(controller, monkeypatch):
+    from api import live_tools
+    controller.direct_tools = True
+    bridge = controller.bridge
+    starts = []
+    bridge.work_session = lambda title, direct: ("child", {}) if direct else pytest.fail()
+    def request(method, path, body=None):
+        if method == "POST":
+            assert path == "/api/chat/start"
+            with live_tools.claim(body["live_ticket"], body["session_id"], bridge.actor):
+                turn = live_tools.current_turn.get()
+                starts.append(turn.name)
+                turn.output = "a"*11500+"tail"
+        return {"session": {}}
+    bridge.request = request
+    monkeypatch.setattr(controller.closed, "wait", lambda *_: False)
+    def send(item):
+        controller._live_event({"type":"response.event","event":{"type":"response.output_item.done","item":item}})
+        return json.loads(controller.socket.events[-2]["item"]["output"])
+    args = {"start_day":"today","days":1,"query":""}
+    assert "error" in send(tool("silent","read_calendar",**args))
+    controller._live_event({"type":"session.input_transcript.delta","delta":"Read my calendar"})
+    call = tool("calendar","read_calendar",**args)
+    assert send(call)["more_available_via_read_more"]
+    send(call)
+    assert "error" in send(dict(call,call_id="other"))
+    assert starts == ["read_calendar"]
+    assert send({"call_id":"read","name":"read_more","arguments":"{}","type":"function_call"})["output"] == "tail"
+    assert not bridge.dispatched

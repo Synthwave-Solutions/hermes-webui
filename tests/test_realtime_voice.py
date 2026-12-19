@@ -220,3 +220,22 @@ def test_scout_work_requires_backend_permission(monkeypatch, module, allowed):
     if allowed:
         assert "selected report" in config["instructions"]
         assert ("input" in config) == module
+
+
+@pytest.mark.parametrize("surface", [{},{"surface":"module","mode":"scout"},{"surface":"module","mode":"bot"},{"surface":"watch"}])
+def test_live_sends_direct_tools_on_authorized_sessions(monkeypatch, surface):
+    from api import routes, realtime_voice_runtime as runtime, live_tools
+    from api.governance import enforce
+    monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email":"owner@example.test"})
+    monkeypatch.setattr(routes, "get_session", lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr(routes, "_session_visible_to_request", lambda *a: True)
+    monkeypatch.setattr(runtime, "live_access", lambda h, studio=False: True)
+    calls = []
+    monkeypatch.setattr(voice, "create_call", lambda *a, **kw: calls.append(kw) or ("v=0", "rtc_fixture"))
+    handler = Handler({"session_id":"voicefixture1","model":voice.LIVE_MODEL,"sdp":"v=0",**surface})
+    voice.handle(handler)
+    assert handler.status == 200
+    config = calls[0]["module_config"]
+    assert "cannot take actions" not in config["instructions"]
+    assert "read_calendar" in config["instructions"]
+    assert live_tools.NAMES <= {t["name"] for t in config["delegation"]["responses"]["tools"]}

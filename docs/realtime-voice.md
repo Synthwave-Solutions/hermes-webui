@@ -16,9 +16,33 @@ No video track is captured on startup. Leaving the conversation ends sharing.
 
 The capability response includes `live_model` and `classic`. The client sends
 `model: "gpt-live-1.2"` for video calls. Omission retains classic behavior.
-Switching models starts a new call. Outside Scout and Studio, choose
-**New call with tasks · 2.1** for engine work. Gateway-only installations keep the existing Realtime path. A gateway requirement never
-falls back to the direct Live endpoint.
+Switching models starts a new call. Gateway-only installations keep the existing
+Realtime path. A gateway requirement never falls back to the direct Live endpoint.
+
+## Tools during Live calls
+
+On the direct route with access to the Responses backend, a spoken request
+can use tools in a private local chat. The voice session calls functions via
+that backend. There is no separate conversational Super Agent turn for a
+direct tool invocation. Scout can still delegate longer tasks in the background.
+
+- `find_tools` searches the current tool catalog, including deferred MCP tools.
+- `run_tool` uses the engine's tool round. The model can load skills with
+  `skills_list` and `skill_view` and use permitted CLIs through `terminal`.
+- `read_calendar` queries the authenticated user's primary Google Calendar
+  via the governed terminal and `gws-hermes`. Dates use Europe/Amsterdam.
+  It retrieves up to 80 events over 1–31 days. Use narrower ranges for busy
+  calendars. The CLI must be installed and authorized for the account.
+- `read_more` continues the latest redacted output in the same call. Output
+  is bounded to 240,000 characters, returned in chunks of up to 11,500.
+
+The authenticated chat route consumes a single-use reference bound to the
+actor and work session. The model cannot select the user or work session.
+The chat worker applies profile, toolset, connector and approval checks.
+The private work chat records the tool turn and its result. Tool results
+are shared with the voice provider. Review pending approvals in the work
+chat. Shared group sessions and external runners do not support this path.
+Start a new call to obtain an updated tool catalog after a server update.
 
 ## Live in Studio and Watch
 
@@ -57,13 +81,12 @@ describe or demonstrate a workflow and ask for a proposal. **Maak concept**
 requests one explicitly. Review it and use **Overnemen in editor** before
 saving normally. Proposed data stays in memory on the call until applied.
 The normal transcript journal remains enabled. These modes use the separately
-billed Responses backend under the same model checks as Quickscan. Their
-only tool is `propose_draft`. They cannot publish, change privileges or run
-jobs. Process maps reference existing published organisation playbooks.
+billed Responses backend under the same model checks as Quickscan. The
+`propose_draft` function only stages a proposal for human review. Process maps reference existing published organisation playbooks.
 
 Playbook execution passes checklist progress to the coach. Roadmap discussion
 uses the current filtered projection. Help uses only the selected guide
-entry. These modes have no tools. The visible module context and any video
+entry as its starting context. The visible module context and any video
 shared by the user go to OpenAI. Leave the panel or end the call to stop.
 
 On Watch, **Live** starts an audio-only GPT-Live conversation when available.
@@ -80,8 +103,8 @@ Delegated model usage is billed separately. Otherwise Studio uses its existing
 Realtime interview when allowed. Typed answers remain available.
 
 The Live request includes `surface: "studio"` and the linked `studio_id`.
-The server verifies the owner, edit access and linked session. Only the three
-Studio functions below are registered in this mode. Completed function calls
+The server verifies the owner, edit access and linked session. This mode adds three
+Studio functions alongside the common tools. Completed function calls
 arrive on the server sideband and are deduplicated by call ID. The server
 returns each result via `response.item.create` followed by `response.create`.
 The regular chat and Watch do not receive these Live interview functions.
