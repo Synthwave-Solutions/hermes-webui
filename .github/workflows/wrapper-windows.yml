@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: wrappers/desktop/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: npm exec -- electron test/launch.cjs
       - name: Build unsigned per-user setup and portable executables
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
