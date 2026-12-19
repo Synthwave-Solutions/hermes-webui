@@ -1,0 +1,23 @@
+name: synthpulse-review
+services:
+  preview:
+    build: .
+    network_mode: none
+    user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+    volumes:
+      - ./run:/run/demo
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+    mem_limit: 64m
+    pids_limit: 24
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+      start_period: 2s
