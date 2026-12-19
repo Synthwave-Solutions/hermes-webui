@@ -30,3 +30,31 @@ De GitHub Actions-workflow **SynthPulse Windows wrapper** bouwt en controleert b
 - Verbind met Tailscale, open je eigen server en controleer of de app na herstart dezelfde server gebruikt.
 - Controleer of een publiek adres en een ongeldig certificaat geweigerd worden. Test ook het verbreken en herstellen van de verbinding.
 - Controleer of de installatie via **Instellingen → Apps** te verwijderen is.
+
+## Microsoft Store
+
+De Store-build gebruikt het [AppX-doel van electron-builder](https://www.electron.build/docs/appx/) en maakt één ongetekend `.appx`-pakket per architectuur. De Store verzorgt de ondertekening tijdens de indiening. De gewone Setup- en Portable-builds blijven zelfstandig beschikbaar.
+
+Neem de eerste vier waarden exact over uit **Partner Center → Product identity** en de naamreservering. Stel ze lokaal in als omgevingsvariabelen of in GitHub onder **Actions → Variables**. Dit zijn openbare pakketgegevens.
+
+| Variabele | Waarde |
+| --- | --- |
+| `STORE_IDENTITY_NAME` | Package/Identity/Name |
+| `STORE_PUBLISHER` | Package/Identity/Publisher, inclusief `CN=` |
+| `STORE_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+| `STORE_DISPLAY_NAME` | Gereserveerde weergavenaam |
+| `STORE_VERSION` | Drie getallen in de vorm `Major.Minor.Build`. Geef dit in GitHub op via het invoerveld `store_version`. |
+
+De eerste versiecomponent moet groter dan nul zijn. Het maximum per component is 65535. De build vult het vierde deel met nul volgens de [versieregels van Microsoft](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix). De Store-versie kan zo onafhankelijk van de desktop-testversie groeien. Gebruik dezelfde versie op beide architecturen en verhoog die bij elke update.
+
+Voer na `npm ci` in `wrappers/desktop` op Windows deze opdrachten uit met de vijf variabelen ingesteld.
+
+```powershell
+node --test windows/store.test.cjs
+npm exec -- electron-builder --config windows/store.cjs --win --x64 --publish never
+npm exec -- electron-builder --config windows/store.cjs --win --arm64 --publish never
+```
+
+Of start de GitHub Actions-workflow handmatig en vul `store_version` in. Laat het veld leeg om de Store-build over te slaan. De workflow controleert de pakketidentiteit, versie en architectuur in elk gegenereerd manifest. De uitvoer is `dist/SynthPulse-<versie>-Windows-<architectuur>.appx`. Er vindt geen indiening bij Microsoft plaats.
+
+Volg voor indiening [Microsofts controlelijst](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist). Test met de Windows App Certification Kit op een schoon systeem. Licht de beperkte bevoegdheid `runFullTrust` toe voor de Electron-desktopapp, documenteer de microfoon en camera en geef de beoordelaar toegang tot een geïsoleerde testserver via Tailscale. Houd productiegegevens en klantnetwerken buiten deze test.

@@ -2,6 +2,11 @@ name: SynthPulse Windows wrapper
 
 on:
   workflow_dispatch:
+    inputs:
+      store_version:
+        description: Optional Microsoft Store release version (Major.Minor.Build)
+        type: string
+        required: false
   push:
     branches: [feat/wrapper-windows]
     paths:
@@ -34,6 +39,7 @@ jobs:
           cache-dependency-path: wrappers/desktop/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: node --test windows/store.test.cjs
       - run: npm exec -- electron test/launch.cjs
       - name: Build unsigned per-user setup and portable executables
         env:
@@ -70,6 +76,44 @@ jobs:
         with:
           name: SynthPulse-Windows-${{ matrix.arch }}-unsigned
           path: wrappers/desktop/dist/SynthPulse-*-Windows-${{ matrix.arch }}-*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Build and verify the Microsoft Store package
+        if: github.event_name == 'workflow_dispatch' && inputs.store_version != ''
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+          STORE_VERSION: ${{ inputs.store_version }}
+        run: |
+          npm exec -- electron-builder --config windows/store.cjs --win --${{ matrix.arch }} --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'AppX packaging failed' }
+          $file = "dist/SynthPulse-$env:STORE_VERSION-Windows-${{ matrix.arch }}.appx"
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $file).Path)
+          try {
+            $reader = [System.IO.StreamReader]::new($archive.GetEntry('AppxManifest.xml').Open())
+            try { [xml]$xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $id = $xml.Package.Identity
+            $properties = $xml.Package.Properties
+            if ($id.GetAttribute('Name') -cne $env:STORE_IDENTITY_NAME -or
+                $id.GetAttribute('Publisher') -cne $env:STORE_PUBLISHER -or
+                $properties.PublisherDisplayName -cne $env:STORE_PUBLISHER_DISPLAY_NAME -or
+                $properties.DisplayName -cne $env:STORE_DISPLAY_NAME -or
+                $id.GetAttribute('ProcessorArchitecture') -ne '${{ matrix.arch }}' -or
+                $id.GetAttribute('Version') -ne "$env:STORE_VERSION.0") { throw 'Unexpected AppX identity' }
+            foreach ($path in 'app/SynthPulse.exe', 'app/resources/app.asar', 'assets/StoreLogo.png') {
+              if (-not $archive.GetEntry($path)) { throw "Missing $path" }
+            }
+          } finally { $archive.Dispose() }
+          Get-FileHash -Algorithm SHA256 $file
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && inputs.store_version != ''
+        with:
+          name: SynthPulse-Windows-${{ matrix.arch }}-store
+          path: wrappers/desktop/dist/SynthPulse-*-Windows-${{ matrix.arch }}.appx
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
