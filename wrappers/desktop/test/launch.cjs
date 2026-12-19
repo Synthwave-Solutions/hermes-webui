@@ -30,6 +30,37 @@ async function testLaunch() {
   assert.equal(win.contentView.children.length, 0)
   assert.equal(fs.existsSync(path.join(profile, 'server.txt')), false)
 
+  const openDemo = async () => {
+    assert.equal(await js('document.querySelector("#demo")?.textContent'), 'Lokale demo')
+    await js('document.querySelector("#demo").click()')
+    await until(() => win.contentView.children.length === 1)
+    const page = win.contentView.children[0].webContents
+    assert.ok(!page.session.isPersistent())
+    assert.equal(await page.executeJavaScript('typeof require + "/" + typeof window.settings'), 'undefined/undefined')
+    assert.ok(await page.executeJavaScript('document.querySelector("main").textContent.includes("Noordlicht")'))
+    assert.ok(await page.executeJavaScript('document.querySelector("img").naturalWidth > 0'))
+    assert.equal(await page.executeJavaScript('document.querySelector("nav button").getAttribute("aria-current")'), 'page')
+    await page.executeJavaScript('document.querySelectorAll("nav button")[1].click()')
+    assert.equal(await page.executeJavaScript('document.querySelectorAll("nav button")[1].getAttribute("aria-current")'), 'page')
+    const ownFile = require('node:url').pathToFileURL(__filename).href
+    await assert.rejects(page.session.fetch(ownFile))
+    assert.equal(await js('document.querySelector("#leave").innerText'), 'Sluit demo')
+    for (const url of [ownFile, 'https://example.invalid/', new URL('other.js', page.getURL()).href]) {
+      assert.equal(await page.executeJavaScript('fetch(' + JSON.stringify(url) + ').then(() => true, () => false)'), false)
+    }
+    return page
+  }
+  const closeDemo = async page => {
+    await js('document.querySelector("#leave").click()')
+    await until(async () => !win.contentView.children.length && page.isDestroyed() &&
+      await js('!document.querySelector("main").hidden'))
+  }
+  await closeDemo(await openDemo())
+  assert.equal(fs.existsSync(path.join(profile, 'server.txt')), false)
+  const again = await openDemo()
+  again.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+  await until(() => !win.contentView.children.length && again.isDestroyed())
+
   // Opt in only with a test server. No login, microphone or user actions.
   const url = process.env.SYNTHPULSE_TEST_SERVER
   if (url) {
@@ -43,6 +74,12 @@ async function testLaunch() {
     await until(() => win.contentView.children.length === 0)
     assert.ok(await js('document.querySelector("input").value') === new URL(url).origin)
     assert.ok(fs.readFileSync(path.join(profile, 'server.txt'), 'utf8') === new URL(url).origin)
+    const offline = await openDemo()
+    Menu.getApplicationMenu().items[0].submenu.items[1].click()
+    await delay(250)
+    assert.equal(win.contentView.children[0].webContents, offline)
+    await closeDemo(offline)
+    assert.equal(fs.readFileSync(path.join(profile, 'server.txt'), 'utf8'), new URL(url).origin)
   }
   console.log('SynthPulse desktop checks passed')
   app.quit()

@@ -9,6 +9,10 @@
   <script defer src="settings.js"></script>
 </head>
 <body>
+  <aside hidden>
+    <strong>Lokale demo</strong>
+    <button id="leave">Sluit demo</button>
+  </aside>
   <main>
     <header><img src="icon.png" alt="" width="44" height="44"> SynthPulse</header>
     <h1>Verbind met je server</h1>
@@ -18,6 +22,7 @@
       <input id="server" type="url" required autofocus maxlength="160" spellcheck="false" autocomplete="off" placeholder="https://mijn-pi.voorbeeld.ts.net:8788">
       <button>Verbinden</button>
     </form>
+    <button id="demo">Lokale demo</button>
     <p role="status" aria-live="polite"></p>
     <footer>Wijzig de verbinding via <strong>SynthPulse → Serverinstellingen</strong>.</footer>
   </main>

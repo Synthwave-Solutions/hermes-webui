@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { parseServer, trusted, probe, openTunnel } = require('./server.cjs')
 const { configureMedia } = require('./permissions.cjs')
+const { createDemo } = require('./demo.cjs')
 
 const settingsPath = path.join(__dirname, 'settings.html')
 const backgroundColor = '#0a111e'
@@ -21,7 +22,8 @@ function showState(state) {
 
 function resize() {
   const [width, height] = win.getContentSize()
-  current?.view?.setBounds({ x: 0, y: 0, width, height })
+  const y = current?.demo ? 56 : 0
+  current?.view?.setBounds({ x: 0, y, width, height: height - y })
 }
 
 function disconnect() {
@@ -29,6 +31,7 @@ function disconnect() {
   current = null
   if (!prior) return
   clearTimeout(prior.timer)
+  prior.controller?.abort()
   prior.tunnel?.close()
   if (prior.view) {
     win.contentView.removeChildView(prior.view)
@@ -49,16 +52,36 @@ function settings(value = saved, error = '') {
   showState({ value, error })
 }
 
+async function openDemo() {
+  if (current?.demo) return
+  disconnect()
+  const attempt = { demo: true }
+  current = attempt
+  showState({ demo: true })
+  const leave = () => { if (current === attempt) settings() }
+  const failed = () => { if (current === attempt) settings(saved, 'De lokale demo kon niet worden geopend.') }
+  try {
+    const { view, url } = createDemo(isolation, leave)
+    attempt.view = view
+    view.webContents.on('render-process-gone', failed)
+    await view.webContents.loadURL(url)
+    if (current !== attempt) return
+    resize()
+    win.contentView.addChildView(view)
+    view.webContents.focus()
+  } catch { failed() }
+}
+
 async function connect(value) {
   if (current) return
   let server
   try { server = parseServer(value) } catch (e) { return showState({ error: e.message }) }
-  const attempt = {}
+  const attempt = { controller: new AbortController() }
   current = attempt
   showState({ busy: true, value: server.origin })
   const failed = () => { if (current === attempt) settings(server.origin, offline) }
   try {
-    const address = await probe(server)
+    const address = await probe(server, attempt.controller.signal)
     if (current !== attempt) return
     const tunnel = await openTunnel(server, address)
     if (current !== attempt) return tunnel.close()
@@ -104,7 +127,7 @@ async function connect(value) {
 
     async function check() {
       try {
-        if (await probe(server) !== address) return failed()
+        if (await probe(server, attempt.controller.signal) !== address) return failed()
       } catch { return failed() }
       if (current === attempt) attempt.timer = setTimeout(check, 20000)
     }
@@ -119,11 +142,17 @@ function createWindow() {
     webPreferences: { ...isolation, preload: path.join(__dirname, 'preload.cjs') }
   })
   win.on('resize', resize)
+  win.on('app-command', (_, command) => {
+    if (command === 'browser-backward' && current?.demo) settings()
+  })
   win.on('close', disconnect)
   win.on('closed', () => { win = null })
   win.webContents.on('will-navigate', event => event.preventDefault())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('did-finish-load', () => saved ? connect(saved) : settings())
+  win.webContents.on('did-finish-load', () => {
+    if (current?.demo) return showState({ demo: true })
+    if (!current) saved ? connect(saved) : settings()
+  })
   win.loadFile(settingsPath)
 }
 
@@ -131,15 +160,19 @@ app.enableSandbox()
 app.whenReady().then(() => {
   configPath = path.join(app.getPath('userData'), 'server.txt')
   try { saved = parseServer(fs.readFileSync(configPath, 'utf8')).origin } catch { saved = '' }
-  ipcMain.on('connect', (event, value) => {
-    if (win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame &&
-        event.senderFrame.url === pathToFileURL(settingsPath).href) connect(value)
+  const fromSettings = event => win && event.sender === win.webContents &&
+    event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === pathToFileURL(settingsPath).href
+  ipcMain.on('connect', (event, value) => { if (fromSettings(event)) connect(value) })
+  ipcMain.on('demo', (event, active) => {
+    if (!fromSettings(event)) return
+    if (active === true) openDemo()
+    if (active === false && current?.demo) settings()
   })
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'SynthPulse', submenu: [
       { label: 'Serverinstellingen…', accelerator: 'CmdOrCtrl+,', click: () => { if (win) settings() } },
       { label: 'Opnieuw verbinden', accelerator: 'CmdOrCtrl+R', click: () => {
-        if (win && saved) { disconnect(); connect(saved) }
+        if (win && saved && !current?.demo) { disconnect(); connect(saved) }
       } },
       { type: 'separator' }, { role: 'quit' }
     ] },
