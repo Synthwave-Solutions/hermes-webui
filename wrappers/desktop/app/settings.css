@@ -27,3 +27,13 @@ button:disabled { opacity: .7; cursor: wait }
 :focus-visible { outline: 2px solid #70c4ff; outline-offset: 3px }
 [role=status] { font-size: 14px; color: #ffb59f; margin: 12px 0; min-height: 24px }
 footer { font-size: 13px; color: #97a8c1 }
+
+#demo, #leave { color: #b7dcff; background: transparent; border: 1px solid #435570 }
+#demo:hover, #leave:hover { background: #172f49 }
+#demo { margin-top: 10px }
+aside:not([hidden]) {
+  position: fixed; inset: 0 0 auto; height: 56px; padding: 0 18px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 14px; background: #0a111e; border-bottom: 1px solid #304463;
+}
+#leave { width: auto; padding: 6px 12px }
