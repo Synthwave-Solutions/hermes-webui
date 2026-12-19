@@ -1,0 +1,46 @@
+name: SynthPulse iPhone
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'wrappers/ios/**'
+      - '.github/workflows/wrapper-ios.yml'
+      - 'static/apple-touch-icon.png'
+      - 'static/synthwave-symbol.png'
+  pull_request:
+    paths:
+      - 'wrappers/ios/**'
+      - '.github/workflows/wrapper-ios.yml'
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wrappers/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Tailscale route policy
+        run: |
+          cc -std=gnu17 -Wall -Wextra -Werror -I App Tests/route.c App/Route.c -o "$RUNNER_TEMP/route"
+          "$RUNNER_TEMP/route"
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          ./generate.sh
+      - name: Build unsigned simulator app
+        run: |
+          xcodebuild -project SynthPulse.xcodeproj -scheme SynthPulse \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+          cd DerivedData/Build/Products/Debug-iphonesimulator
+          ditto -c -k --keepParent SynthPulse.app SynthPulse-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthPulse-iOS-simulator
+          path: wrappers/ios/DerivedData/Build/Products/Debug-iphonesimulator/SynthPulse-simulator.zip
+          if-no-files-found: error
