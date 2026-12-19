@@ -5,10 +5,12 @@ on:
     branches: [feat/wrapper-android]
     paths:
       - wrappers/android/**
+      - wrappers/demo/**
       - .github/workflows/wrapper-android.yml
   pull_request:
     paths:
       - wrappers/android/**
+      - wrappers/demo/**
       - .github/workflows/wrapper-android.yml
 
 permissions:

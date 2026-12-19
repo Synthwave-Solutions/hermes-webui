@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+DEMO = Path(__file__).resolve().parents[2] / "demo" / "site"
+ASSETS = ("index.html", "demo.css", "demo.js", "icon.png")
 
 
 def check_manifest(xml):
@@ -34,6 +36,11 @@ def validate(bundle, tool):
             raise ValueError("Missing base module code")
         if any(f.startswith("META-INF/") and f.upper().endswith(".SF") for f in files):
             raise ValueError("Expected an unsigned bundle")
+        for name in ASSETS:
+            path = "base/assets/" + name
+            if (files.count(path) != 1 or not (DEMO / name).is_file()
+                    or archive.read(path) != (DEMO / name).read_bytes()):
+                raise ValueError("Missing or modified local demo asset: " + name)
     command = ["java", "-jar", str(tool)]
     path = "--bundle=" + str(bundle)
     env = {key: value for key, value in os.environ.items() if not key.startswith("SP_ANDROID_")}

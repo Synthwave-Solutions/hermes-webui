@@ -6,6 +6,7 @@ plugins {
 android {
     namespace 'solutions.synthwave.synthpulse'
     compileSdk 36
+    sourceSets.main.assets.srcDir('../demo/site')
     defaultConfig {
         applicationId 'solutions.synthwave.synthpulse'
         minSdk 29

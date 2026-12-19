@@ -41,6 +41,17 @@ class ReleaseTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     validate(source, 'unused.jar')
 
+    def test_incomplete_or_modified_demo_rejected_before_launching_tools(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / 'candidate.aab'
+            for names in [[], ["demo.js", "index.html", "demo.css", "icon.png"]]:
+                with zipfile.ZipFile(source, 'w') as archive:
+                    archive.writestr('base/dex/classes.dex', b'')
+                    for name in names:
+                        archive.writestr('base/assets/' + name, b'wrong contents')
+                with self.assertRaisesRegex(ValueError, 'demo'):
+                    validate(source, 'unused.jar')
+
     def test_missing_signing_opt_in_or_credentials_fails(self):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / 'candidate.aab'

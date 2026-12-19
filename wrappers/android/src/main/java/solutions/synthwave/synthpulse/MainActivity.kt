@@ -31,7 +31,8 @@ class MainActivity : Activity() {
     private val current get() = settings.getString("origin", "").orEmpty()
     private val tailscale get() = packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
     private val root by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
-    private var generation = 0
+    @Volatile private var generation = 0
+    private var demoActive = false
     private var route: Route? = null
     private var tunnel: Tunnel? = null
     private var web: WebView? = null
@@ -61,10 +62,16 @@ class MainActivity : Activity() {
             )
         }
         manager.registerDefaultNetworkCallback(networkEvents, ui)
-        resumeServer()
+        if (state?.getBoolean(DEMO) == true) openDemo() else resumeServer()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        state.putBoolean(DEMO, demoActive)
+        super.onSaveInstanceState(state)
     }
 
     private fun resumeServer() {
+        if (demoActive) return
         val saved = Server.parse(current)
         if (saved == null) form() else connect(saved)
     }
@@ -94,12 +101,14 @@ class MainActivity : Activity() {
     override fun onBackPressed() = back()
 
     private fun back() {
+        if (demoActive) return form()
         val page = web
         if (page != null && page.canGoBack()) page.goBack() else finish()
     }
 
     private fun reset() {
         generation++
+        demoActive = false
         reconnect = false
         ui.removeCallbacks(check)
         route = null
@@ -172,6 +181,9 @@ class MainActivity : Activity() {
             panel.addView(button("Verbinden") { submit(field.text.toString()) }.apply {
                 backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(30, 94, 210))
             })
+        }
+        panel.addView(button("Lokale demo") { openDemo() })
+        if (!busy) {
             tailscale?.let { intent -> panel.addView(button("Open Tailscale") { startActivity(intent) }) }
             if (current.isNotEmpty()) panel.addView(button("Server vergeten") {
                 settings.edit().clear().apply()
@@ -203,7 +215,9 @@ class MainActivity : Activity() {
         form("Verbinding controleren…", server.origin, busy = true)
         val token = generation
         worker.execute {
-            val result = runCatching { Route.connect(manager, server) }.getOrNull()
+            val result = runCatching {
+                Route.connect(manager, server) { token == generation }
+            }.getOrNull()
             ui.post {
                 if (token != generation || isDestroyed) return@post
                 if (result == null || !result.active()) {
@@ -241,20 +255,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openDemo() {
+        reset()
+        demoActive = true
+        toolbar("Lokale demo", "Sluit demo")
+        val page = demoView(this)
+        web = page
+        root.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        page.loadUrl(Demo.index)
+    }
+
+    private fun toolbar(title: String, action: String) {
+        val toolbar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(4), 0)
+            addView(label(title, 13f).apply {
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(button(action) { form() })
+        }
+        root.addView(toolbar)
+    }
+
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun open(server: Server) {
         settings.edit().putString("origin", server.origin).apply()
         root.removeAllViews()
-        val toolbar = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(4), 0)
-            addView(label(server.origin.removePrefix("https://"), 13f).apply {
-                isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(button("Instellingen") { form() })
-        }
-        root.addView(toolbar)
+        toolbar(server.origin.removePrefix("https://"), "Instellingen")
         val page = WebView(this)
         web = page
         page.setBackgroundColor(Color.rgb(15, 23, 42))
@@ -361,6 +389,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val DEMO = "demo"
         private const val MEDIA = 10
         private const val FILES = 11
     }

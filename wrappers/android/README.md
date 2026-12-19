@@ -26,6 +26,19 @@ op `/health`. Het adres staat in app-private voorkeuren. **Server vergeten**
 verwijdert ook de cookies en WebStorage via de Android WebView-API. Gebruik
 de Android-optie **Opslag wissen** om alle overige appgegevens te verwijderen.
 
+## Lokale demo
+
+Tik op **Lokale demo** op het startscherm, bij een verbindingsfout of via
+**Instellingen**. Voor de demo heb je geen Tailscale, server of account nodig.
+Deze afzonderlijke WebView gebruikt alleen vier meegeleverde bestanden met
+voorbeeldgegevens van Noordlicht. Wissel tussen Nederlands en Engels, test een
+Scout, maak een e-mailconcept of doorloop een Playbook. Voorlezen werkt bij
+beschikbaarheid van een lokale systeemstem. De demo kan geen berichten verzenden.
+Netwerkverkeer, toegang tot je bestanden, camera, microfoon en lokale webopslag
+zijn in deze weergave uitgeschakeld. **Sluit demo** en de terugknop brengen
+je terug naar de instellingen. De bewaarde
+server blijft ongewijzigd. Tik op **Verbinden** om die opnieuw te openen.
+
 ## Verbindingsgrenzen
 
 De app controleert op de geïnstalleerde Tailscale-app, een actieve VPN met een
@@ -53,14 +66,19 @@ gradle testDebugUnitTest assembleDebug bundleRelease
 ```
 
 De APK staat in `build/outputs/apk/debug/`. De CI-workflow **SynthPulse Android**
-maakt ook een ongetekende App Bundle voor Google Play en controleert het manifest.
+maakt ook een ongetekende App Bundle voor Google Play en controleert het manifest
+en de vier demobestanden tegen `wrappers/demo/site`. Bouw vanuit de repository
+zodat deze gedeelde map beschikbaar is.
 Het project staat los van de Wear OS-app en de webserver. Verwijderen van de app heeft geen effect op beide.
 
 Controleer op een telefoon zowel staand als liggend het verbinden, het bewaren
 van de server na herstart, aanmelden, spraak, camera, bestanden selecteren,
 rechten weigeren, externe links, het wisselen van server en VPN-verlies tijdens
-gebruik. Controleer ook een fout certificaat, een foutieve poort, een URL met
-een pad en het opnieuw verbinden na herstel van Tailscale.
+gebruik. Test de lokale demo in vliegtuigstand, zonder Tailscale en met een
+eerder bewaarde server. Controleer of rotatie, heropenen vanuit de achtergrond
+en het terugkeren van de VPN de demo actief laten. Controleer ook een fout
+certificaat, een foutieve poort, een URL met een pad en het opnieuw verbinden
+na herstel van Tailscale.
 
 ## Google Play
 
