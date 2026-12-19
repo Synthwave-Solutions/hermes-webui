@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SynthPulse · Serverinstellingen</title>
+  <link rel="stylesheet" href="settings.css">
+  <script defer src="settings.js"></script>
+</head>
+<body>
+  <main>
+    <header><img src="icon.png" alt="" width="44" height="44"> SynthPulse</header>
+    <h1>Verbind met je server</h1>
+    <p>Zet Tailscale aan op dit apparaat. Vul het privéadres van je Raspberry Pi of VPS in.</p>
+    <form>
+      <label for="server">Server-URL</label>
+      <input id="server" type="url" required autofocus maxlength="160" spellcheck="false" autocomplete="off" placeholder="https://mijn-pi.voorbeeld.ts.net:8788">
+      <button>Verbinden</button>
+    </form>
+    <p role="status" aria-live="polite"></p>
+    <footer>Wijzig de verbinding via <strong>SynthPulse → Serverinstellingen</strong>.</footer>
+  </main>
+</body>
+</html>

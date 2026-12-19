@@ -1,0 +1,29 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #eef5ff;
+  background: #0a111e;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 0, #122744, transparent 70%);
+}
+main { width: min(440px, 88vw); padding: 32px 0 }
+header { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 650 }
+img { border-radius: 12px }
+h1 { margin: 36px 0 8px; font-size: clamp(24px, 5vw, 32px); line-height: 1.18; letter-spacing: -.03em }
+p { color: #b0bfd5; margin: 0 0 28px }
+label { font-size: 14px; font-weight: 600 }
+input, button { width: 100%; padding: 12px 14px; font: inherit; border-radius: 10px }
+input { background: #0a1322; border: 1px solid #435570; margin: 6px 0 16px; font-size: 15px }
+input::placeholder { color: #899bb6 }
+button { cursor: pointer; background: #80ccff; color: #031a35; font-weight: 650; border: 0 }
+button:hover { background: #a1ddff }
+button:disabled { opacity: .7; cursor: wait }
+:focus-visible { outline: 2px solid #70c4ff; outline-offset: 3px }
+[role=status] { font-size: 14px; color: #ffb59f; margin: 12px 0; min-height: 24px }
+footer { font-size: 13px; color: #97a8c1 }
