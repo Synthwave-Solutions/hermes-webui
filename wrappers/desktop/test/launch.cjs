@@ -69,7 +69,15 @@ async function testLaunch() {
     const remote = win.contentView.children[0].webContents
     assert.ok(new URL(remote.getURL()).origin === new URL(url).origin)
     assert.equal(await remote.executeJavaScript('typeof require + "/" + typeof window.settings'), 'undefined/undefined')
-    assert.equal(await remote.executeJavaScript('fetch("/health").then(res => res.status)'), 200)
+    if (process.env.SYNTHPULSE_TEST_REVIEW === '1') {
+      // The review page deliberately blocks even same-origin fetch requests.
+      assert.ok(await remote.executeJavaScript('document.querySelector("main").textContent.includes("Noordlicht")'))
+      assert.equal(await remote.executeJavaScript('fetch("/health").then(() => true, () => false)'), false)
+      await remote.executeJavaScript('document.querySelectorAll("nav button")[3].click()')
+      assert.ok(await remote.executeJavaScript('Boolean(document.querySelector("progress"))'))
+    } else {
+      assert.equal(await remote.executeJavaScript('fetch("/health").then(res => res.status)'), 200)
+    }
     Menu.getApplicationMenu().items[0].submenu.items[0].click()
     await until(() => win.contentView.children.length === 0)
     assert.ok(await js('document.querySelector("input").value') === new URL(url).origin)
