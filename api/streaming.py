@@ -959,7 +959,9 @@ def _webui_ephemeral_system_prompt(
         parts.append(visuals_prompt)
     try:
         from api import interactive_ui
-        interactive_prompt = interactive_ui.prompt_block(config_data)
+        # Watch shares the chat backend but cannot display OpenUI frames.
+        watch = isinstance(surface_context, dict) and surface_context.get("source") == "watch"
+        interactive_prompt = interactive_ui.prompt_block(config_data, openui=not watch)
     except Exception:
         logger.debug("WebUI interactive answers prompt unavailable", exc_info=True)
         interactive_prompt = ""

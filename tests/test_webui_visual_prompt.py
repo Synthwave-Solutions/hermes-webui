@@ -115,23 +115,30 @@ def _exec_assignment(func, target_is_attribute, name, namespace):
     raise AssertionError(f"assignment to {name} not found")
 
 
-def test_the_gateway_path_equals_the_browser_path():
+@pytest.mark.parametrize("watch_mode,interactive", [(False, True), (False, False), (True, True)])
+def test_the_gateway_path_equals_the_browser_path(watch_mode, interactive, monkeypatch):
+    monkeypatch.delenv("HERMES_WEBUI_INTERACTIVE_UI", raising=False)
+    config = dict(ON, webui_interactive_ui=interactive)
     session = SimpleNamespace(profile="shared", workspace="/fixture", owner_email="ada@example.test")
     agent = SimpleNamespace()
     browser = _exec_assignment(streaming._run_agent_streaming, True, "ephemeral_system_prompt", {
         "agent": agent, "_webui_ephemeral_system_prompt": streaming._webui_ephemeral_system_prompt,
         "_personality_prompt": "", "_personal_overlay": "", "session_id": "fixture",
-        "execution_profile": None, "s": session, "_cfg": dict(ON), "_turn_principal": "ada@example.test",
+        "execution_profile": None, "s": session, "_cfg": config, "watch_mode": watch_mode, "_turn_principal": "ada@example.test",
     })
     gateway = _exec_assignment(gateway_chat._run_gateway_chat_streaming, False, "_gateway_system_prompt", {
         "_webui_ephemeral_system_prompt": streaming._webui_ephemeral_system_prompt,
-        "session_id": "fixture", "workspace": "/fixture", "cfg": dict(ON), "s": session,
+        "session_id": "fixture", "workspace": "/fixture", "cfg": config, "watch_mode": watch_mode, "s": session,
         "sender_email": "ada@example.test",
     })
     browser_prompt = browser["agent"].ephemeral_system_prompt
     gateway_prompt = gateway["_gateway_system_prompt"]
     assert browser_prompt.count(HEADER) == 1
     assert gateway_prompt == browser_prompt
+    assert browser_prompt.count("```openui") == int(interactive and not watch_mode)
+    if interactive and not watch_mode:
+        assert "even without /openui" in browser_prompt
+        assert "root = Card([" in browser_prompt
 
 
 def test_voice_never_gets_the_block(monkeypatch):

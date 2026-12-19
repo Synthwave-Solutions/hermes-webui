@@ -45,6 +45,21 @@ const demo=fs.readFileSync('static/commands.js','utf8').split('function cmdOpenU
     assert.equal(await page.locator('.iui-ask-text').textContent(),'Wat valt op?');
     await page.getByText('Annuleren',{exact:true}).click();
     assert.equal(await page.locator('.iui-ask').isVisible(),false);
+    const sample=fs.readFileSync('api/interactive_ui.py','utf8').split('```openui\n')[1].split('\n```')[0];
+    await page.evaluate(source=>{
+      const block=document.createElement('div');
+      block.className='iui-block';
+      block.dataset.iuiKind='openui';
+      block.textContent=source;
+      document.querySelector('.assistant-turn').replaceChildren(block);
+      renderInteractiveUiBlocks(document);
+    },sample);
+    await card.getByText('Delivery',{exact:true}).waitFor();
+    await card.getByText('Details',{exact:true}).click();
+    await card.getByText('Day',{exact:true}).waitFor();
+    await card.getByText('Next steps',{exact:true}).click();
+    await page.locator('.iui-ask:not([hidden])').waitFor();
+    assert.equal(await page.locator('.iui-ask-text').textContent(),'What should I prioritise?');
     assert.deepEqual(errors,[]);
     assert.equal(await page.locator('iframe').getAttribute('sandbox'),'allow-scripts');
   } finally {await browser.close();}
