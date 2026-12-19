@@ -5,6 +5,7 @@ on:
     branches: [feat/wrapper-macos]
     paths:
       - 'wrappers/desktop/**'
+      - 'wrappers/demo/**'
       - '.github/workflows/wrapper-macos.yml'
 permissions:
   contents: read
