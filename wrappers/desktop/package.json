@@ -1,0 +1,18 @@
+{
+  "name": "synthpulse-desktop",
+  "productName": "SynthPulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SynthPulse desktop client for a private Tailscale server",
+  "author": "Synthwave Solutions",
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs"
+  },
+  "engines": { "node": ">=22.12.0" },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
