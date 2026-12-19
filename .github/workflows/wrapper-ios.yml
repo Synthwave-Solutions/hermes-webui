@@ -2,6 +2,7 @@ name: SynthPulse iPhone
 on:
   workflow_dispatch:
   push:
+    branches: [feat/wrapper-ios]
     paths:
       - 'wrappers/ios/**'
       - '.github/workflows/wrapper-ios.yml'
