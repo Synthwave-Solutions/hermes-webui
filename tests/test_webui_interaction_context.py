@@ -67,7 +67,9 @@ def test_voice_provider_payload_receives_authenticated_human(actor, monkeypatch)
     assert "spoken request" in config["instructions"]
     assert "full text-chat transcript" in config["instructions"]
     assert "fixture-only-key" not in config["instructions"]
-    assert {tool["name"] for tool in config["tools"]} == {"dispatch_work", "get_work_status"}
+    from api.live_tools import NAMES
+    assert {tool["name"] for tool in config["tools"]} == NAMES | {"dispatch_work", "get_work_status"}
+    assert all("strict" not in tool for tool in config["tools"])
 
 
 @pytest.mark.parametrize("personality", [None, "Always ask in Dutch before doing anything."])

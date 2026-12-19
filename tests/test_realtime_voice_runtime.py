@@ -406,8 +406,14 @@ def test_live_case_link_must_still_be_editable_and_owned(change):
         runtime.LoopbackBridge.studio_use_case(bridge)
 
 
-def test_scout_live_work_requires_speech_and_dispatches_once(controller):
-    controller.scout_work = True
+@pytest.mark.parametrize("surface", ["scout", "chat", "bot", "studio"])
+def test_live_work_requires_speech_and_dispatches_once(controller, surface):
+    controller.scout_work = surface == "scout"
+    controller.direct_tools = not controller.scout_work
+    if surface == "bot":
+        controller.draft_mode = surface
+    if surface == "studio":
+        controller.bridge.studio_id = "case"
 
     def send(item):
         controller._live_event({"type": "response.event", "event": {
@@ -451,8 +457,10 @@ def test_scout_work_uses_super_chat_and_preserves_connector_limits(monkeypatch):
     assert "Gmail-concept" in calls[1][1]["message"] and "zonder te verzenden" in calls[1][1]["message"]
 
 
-def test_scout_monitor_reports_results_using_live_events(controller, monkeypatch):
-    controller.scout_work = True
+@pytest.mark.parametrize("scout", [True, False])
+def test_monitor_reports_results_using_live_events(controller, monkeypatch, scout):
+    controller.scout_work = scout
+    controller.bridge.live = True
     controller.tasks["task"] = {"session_id":"child1", "status":"running", "title":"Test"}
     ticks = iter([False, True])
     monkeypatch.setattr(controller.closed, "wait", lambda *_: next(ticks))
@@ -492,3 +500,21 @@ def test_direct_tool_live_status_replay_and_output(controller, monkeypatch):
     assert starts == ["read_calendar"]
     assert send({"call_id":"read","name":"read_more","arguments":"{}","type":"function_call"})["output"] == "tail"
     assert not bridge.dispatched
+
+
+def test_native_calendar_returns_result_once(controller, monkeypatch):
+    controller.direct_tools = True
+    calls = []
+    def execute(name, args):
+        calls.append((name, args))
+        return {"output": "Demo project"}
+    monkeypatch.setattr(controller, "_direct_tool", execute)
+    controller.event({"type": "conversation.item.input_audio_transcription.completed",
+                      "item_id": "spoken", "transcript": "Mijn agenda morgen"})
+    args = {"start_day": "tomorrow", "days": 1, "query": ""}
+    response = completed(tool("classic", "read_calendar", **args))
+    controller.event(response)
+    controller.event(response)
+    assert calls == [("read_calendar", args)]
+    assert not controller.bridge.dispatched
+    assert any("Demo project" in e.get("item", {}).get("output", "") for e in controller.socket.events)

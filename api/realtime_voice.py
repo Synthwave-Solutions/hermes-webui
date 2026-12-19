@@ -187,15 +187,16 @@ def _studio_prompt(actor_email, session_id, *, doc=None):
 
 def session_config(actor_email=None, session_id=None, *, watch=False, transcriber=LIVE_TRANSCRIBE):
     from api.watch_speech import VOCABULARY
+    from api.live_tools import enable
     from api.watch_voice import WATCH_INSTRUCTIONS
     from api.realtime_voice_runtime import TOOLS
     config = {
         "type": "realtime", "model": MODEL,
         "instructions": (
             "You are SynthPulse's live voice assistant. Answer conversational questions directly and naturally. "
-            "Keep the conversation open while work runs. For requested application actions, research, files, "
-            "tools or longer work, call dispatch_work with the user's concrete request and relevant context. "
-            "A work chat or werkchat refers to the new internal SynthPulse conversation. Put drafts there. "
+            "Keep the conversation open while work runs. For longer or explicitly delegated work, "
+            "call dispatch_work with the user's concrete request and relevant context. "
+            "A work chat or werkchat refers to the new internal SynthPulse conversation. Put drafts there unless the caller explicitly requests a draft in another app. "
             "Only pass on a request to send or post elsewhere if the speaker explicitly requests sending "
             "and identifies that external destination. Never choose a team channel or recipient yourself. "
             "Use chat normally, background when requested, and subagents for requested parallel delegation. "
@@ -229,6 +230,7 @@ def session_config(actor_email=None, session_id=None, *, watch=False, transcribe
             "output": {"voice": "marin"},
         },
     }
+    enable(config)
     if watch:
         config["instructions"] += ("\n\n" + WATCH_INSTRUCTIONS +
             " Bij een werkopdracht wacht je op het bevestigde eindresultaat voordat je het resultaat uitspreekt.")
@@ -421,7 +423,7 @@ def handle(handler, *, capability=False):
         bridge.studio_id = studio_id
         bridge.draft_mode = draft_mode
         bridge.scout_work = scout_work_enabled
-        bridge.direct_tools = direct
+        bridge.direct_tools = direct or not route.live
         transcriber = None if route.live else select_transcriber(handler, route)
         if not route.live and not transcriber:
             return bad(handler, "Voice is not allowed by your current policy", 403)

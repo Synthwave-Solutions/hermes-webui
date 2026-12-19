@@ -19,12 +19,14 @@ The capability response includes `live_model` and `classic`. The client sends
 Switching models starts a new call. Gateway-only installations keep the existing
 Realtime path. A gateway requirement never falls back to the direct Live endpoint.
 
-## Tools during Live calls
+## Tools during voice calls
 
-On the direct route with access to the Responses backend, a spoken request
-can use tools in a private local chat. The voice session calls functions via
-that backend. There is no separate conversational Super Agent turn for a
-direct tool invocation. Scout can still delegate longer tasks in the background.
+Classic Realtime calls (including Watch) use native functions. Live calls in
+chat, Studio, Watch and all modules use the same functions when the profile
+allows the Responses backend. Direct tools run in a private local chat.
+They coexist with module-specific draft and interview functions. Each surface
+can also delegate background work and check progress. Local playback alone
+has no tool access. Browser dictation uses the normal chat tools on submission.
 
 - `find_tools` searches the current tool catalog, including deferred MCP tools.
 - `run_tool` uses the engine's tool round. The model can load skills with
@@ -140,7 +142,7 @@ The browser transports native audio and displays captions. It does not turn each
 transcript into an ordinary chat submission, execute model function calls, or
 narrate every completed chat. Written drafts remain untouched.
 
-A trusted server sideband exposes only these model tools:
+The server also provides these work functions. Live only accepts background mode.
 
 - `dispatch_work({request, mode})`, where mode is `chat`, `background` or
   `subagents`. Each accepted request starts a separate visible ordinary chat.

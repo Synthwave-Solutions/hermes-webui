@@ -213,12 +213,30 @@ def parse(function, args):
     raise ValueError("Invalid tool request")
 
 
-def enable(config, backend):
-    """Preserve each module's own functions alongside the common tools."""
-    responses = config.setdefault("delegation", {"type": "responses", "responses": {
-        "model": backend, "parallel_tool_calls": False, "instructions": "", "tools": [],
-    }})["responses"]
-    responses["tools"].extend(FUNCTIONS)
-    instructions = "Local date and time: " + datetime.now(ZoneInfo("Europe/Amsterdam")).isoformat(timespec="minutes") + ". " + INSTRUCTIONS
-    responses["instructions"] = instructions + responses["instructions"]
+def enable(config, backend=None):
+    """Expose the same tool set via Realtime functions or the Live sideband."""
+    from api.realtime_voice_runtime import TOOLS
+
+    now = datetime.now(ZoneInfo("Europe/Amsterdam")).isoformat(timespec="minutes")
+    instructions = f"Local date and time in Europe/Amsterdam: {now}. " + INSTRUCTIONS
+    if backend is None:
+        # Native Realtime function descriptions do not have a strict field.
+        config["tools"].extend({k: v for k, v in fn.items() if k != "strict"} for fn in FUNCTIONS)
+    else:
+        responses = config.setdefault("delegation", {"type": "responses", "responses": {
+            "model": backend, "parallel_tool_calls": False, "instructions": "", "tools": [],
+        }})["responses"]
+        existing = {fn["name"] for fn in responses["tools"]}
+        if "dispatch_work" not in existing:
+            from api.live_modules import SCOUT_WORK
+            instructions += SCOUT_WORK
+            responses["tools"].extend(dict(fn, strict=False) for fn in TOOLS)
+        # Live accepts background work only. Keep the native schema unchanged.
+        for fn in responses["tools"]:
+            if fn["name"] == "dispatch_work":
+                params = fn["parameters"]
+                fn["parameters"] = {**params, "properties": {
+                    **params["properties"], "mode": {"type": "string", "enum": ["background"]}}}
+        responses["tools"].extend(FUNCTIONS)
+        responses["instructions"] = instructions + responses["instructions"]
     config["instructions"] = instructions + config["instructions"]

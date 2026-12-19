@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from api import realtime_voice as voice
+from api import realtime_voice as voice, live_modules
 
 
 class Handler:
@@ -58,7 +58,9 @@ def test_sdp_exchange_keeps_key_server_only_and_native_tools_enabled():
     assert answer == ("v=0\nanswer", "rtc_fixture")
     assert "fixture-key" not in answer
     config = json.loads(calls[0][1]["files"]["session"][1])
-    assert {tool["name"] for tool in config["tools"]} == {"dispatch_work", "get_work_status"}
+    from api.live_tools import NAMES
+    assert {tool["name"] for tool in config["tools"]} == NAMES | {"dispatch_work", "get_work_status"}
+    assert all("strict" not in tool for tool in config["tools"])
     assert config["audio"]["input"]["turn_detection"]["create_response"] is True
     assert calls[0][1]["headers"]["OpenAI-Safety-Identifier"] != "alice"
     assert calls[0][1]["timeout"] == 25
@@ -222,9 +224,14 @@ def test_scout_work_requires_backend_permission(monkeypatch, module, allowed):
         assert ("input" in config) == module
 
 
-@pytest.mark.parametrize("surface", [{},{"surface":"module","mode":"scout"},{"surface":"module","mode":"bot"},{"surface":"watch"}])
+@pytest.mark.parametrize("surface", [
+    {}, {"surface":"watch"}, {"surface":"studio","studio_id":"case"},
+    *({"surface":"module","mode":mode} for mode in live_modules.GUIDES),
+])
 def test_live_sends_direct_tools_on_authorized_sessions(monkeypatch, surface):
     from api import routes, realtime_voice_runtime as runtime, live_tools
+    monkeypatch.setattr(voice, "_studio_doc", lambda *a: {"id":"case"})
+    monkeypatch.setattr(voice, "_studio_prompt", lambda *a, **k: "Interview")
     from api.governance import enforce
     monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email":"owner@example.test"})
     monkeypatch.setattr(routes, "get_session", lambda *a, **k: SimpleNamespace())
@@ -238,4 +245,11 @@ def test_live_sends_direct_tools_on_authorized_sessions(monkeypatch, surface):
     config = calls[0]["module_config"]
     assert "cannot take actions" not in config["instructions"]
     assert "read_calendar" in config["instructions"]
-    assert live_tools.NAMES <= {t["name"] for t in config["delegation"]["responses"]["tools"]}
+    names = [t["name"] for t in config["delegation"]["responses"]["tools"]]
+    expected = live_tools.NAMES | {"dispatch_work", "get_work_status"}
+    if surface.get("mode") in live_modules.DRAFTS:
+        expected.add("propose_draft")
+    if surface.get("surface") == "studio":
+        expected |= runtime.STUDIO_TOOL_NAMES
+    assert set(names) == expected
+    assert len(names) == len(expected)
