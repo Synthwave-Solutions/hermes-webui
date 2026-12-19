@@ -1,6 +1,11 @@
 name: SynthPulse Android
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/wrapper-android]
+    paths:
+      - wrappers/android/**
+      - .github/workflows/wrapper-android.yml
   pull_request:
     paths:
       - wrappers/android/**
