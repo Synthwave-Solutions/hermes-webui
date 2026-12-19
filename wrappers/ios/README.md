@@ -84,7 +84,7 @@ Open het gegenereerde project in Xcode en voer **Product → Test** uit op
 een nieuwe iPhone-simulator zonder opgeslagen profiel. De UI-test opent
 de demo, controleert of Studio Noordlicht verschijnt, hervat de app en
 verifieert het ingevulde adres na het sluiten. Dezelfde test is optioneel
-via de handmatig gestarte GitHub-workflow met de optie `test_demo`.
+bij een push naar de iPhone-branch of handmatig met de optie `test_demo`.
 
 Controleer op een fysieke iPhone vóór distributie het volgende.
 

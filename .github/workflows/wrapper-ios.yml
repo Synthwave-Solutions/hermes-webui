@@ -60,7 +60,7 @@ jobs:
           path: wrappers/ios/DerivedData/Build/Products/Debug-iphonesimulator/SynthPulse-simulator.zip
           if-no-files-found: error
       - name: Test offline demo on iPhone
-        if: github.event_name == 'workflow_dispatch' && inputs.test_demo
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.test_demo)
         run: |
           simulator=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
