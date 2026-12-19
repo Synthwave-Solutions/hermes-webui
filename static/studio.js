@@ -31,7 +31,7 @@
     unmute_mic: "Microfoon aan",
     unavailable: "Spraak is nu niet beschikbaar. Je kunt het interview in tekst voortzetten.",
     captions: "Live gesprek",
-    share_hint: "Laat je werkwijze zien via je camera of scherm. Alleen wat je deelt gaat naar OpenAI.",
+    share_hint: "Laat je werkwijze zien via je camera of scherm.",
     audio_only: "Video is niet beschikbaar in deze verbinding. Je kunt verder praten.",
     exception_h: "Uitzonderingen en overdracht",
     pilot_h: "Pilot en acceptatie",
@@ -102,7 +102,7 @@
     unmute_mic: "Unmute microphone",
     unavailable: "Voice is currently unavailable. You can continue the interview in writing.",
     captions: "Live conversation",
-    share_hint: "Show your workflow using your camera or screen. Shared video goes to OpenAI.",
+    share_hint: "Show your workflow using your camera or screen.",
     audio_only: "Video is unavailable on this connection. You can keep talking.",
     exception_h: "Exceptions and handover",
     pilot_h: "Pilot acceptance criteria",
@@ -402,7 +402,7 @@
         <button type="button" class="sm-btn" data-st-share="screen" hidden></button>` : ''}
       <button type="button" class="sm-btn" data-st-answer>${H(w('type_answer'))}</button></div>`}
       ${St.live?.video ? `<div class="st-interview-media">
-        <div><strong>GPT-Live 1.2</strong><p role="status" data-st-share-status></p></div>
+        <div><p role="status" data-st-share-status></p></div>
         <div data-st-preview></div></div>` : ''}
       ${St.voiceError ? `<p class="st-interview-status" role="status">${H(w('unavailable'))}</p>` : ''}</section>`;
   }

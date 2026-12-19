@@ -64,7 +64,7 @@ class SynPulseVoice {
       this.voiceId=answer.voice_id;
       await pc.setRemoteDescription({type:'answer',sdp:answer.sdp});if(!active())return;
       if(live&&!this.liveReady)this.startTimer=setTimeout(()=>{
-        if(active()&&!this.liveReady){this.stop();this.d.error('GPT-Live connection timed out.');}
+        if(active()&&!this.liveReady){this.stop();this.d.error('Voice connection timed out.');}
       },20000);
       this.refreshState();this.pollStatus(epoch);
       this.expiry=setTimeout(()=>{if(active()){this.stop();this.d.error('Voice session ended after 15 minutes. Start a new call to continue.');}},15*60*1000);
@@ -285,14 +285,12 @@ if(typeof document!=='undefined') (function(){
         modelButton.disabled=state==='connecting';
         translated(modelButton,voice.live?'to_work':'to_live');
       }
-      if(voice.live){delete label.dataset.i18n;label.textContent='GPT-Live 1.2 · '+text(state);}
       for(const [kind,button] of Object.entries(sources)){
         if(!button)continue;
         const selected=voice.visual?.kind===kind;
         button.hidden=!voice.liveReady||voice.video?.currentDirection!=='sendonly'||(kind==='screen'&&!navigator.mediaDevices?.getDisplayMedia);
         button.setAttribute('aria-pressed',String(selected));
         translated(button,selected?'stop_'+kind:kind);
-        button.title=text('visual_hint');
       }
       if(voice.visual)translated(hint,'visual_hint');
       mic.disabled=hold.disabled=state==='connecting';

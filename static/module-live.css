@@ -5,7 +5,7 @@
   color:var(--text); background:var(--surface); border:1px solid var(--border);
   box-shadow:0 12px 52px #0003; font:14px/1.45 var(--font-ui,system-ui);
 }
-.sp-module-live [hidden],.sp-module-live.folded .ml-body,.sp-module-live :is(p,small):empty {display:none}
+.sp-module-live [hidden],.sp-module-live.folded .ml-body,.sp-module-live p:empty {display:none}
 .sp-module-live header,.sp-module-live .ml-tools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .sp-module-live header strong {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-module-live .ml-signal {color:var(--accent);letter-spacing:1px;font-size:13px}
@@ -25,7 +25,6 @@
 .sp-module-live .ml-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .sp-module-live :is(button,p,pre){overflow-wrap:anywhere;white-space:pre-wrap}
 .sp-module-live pre {font:inherit;max-height:30dvh;overflow:auto;padding:8px}
-.sp-module-live small {display:block;color:var(--muted);margin-top:12px}
 .sp-module-live details {margin-top:10px}
 .sp-module-live video {display:block;margin-bottom:10px;width:100%;max-height:24dvh;border-radius:12px;background:#121923}
 .sp-module-live :focus-visible {outline:2px solid var(--accent);outline-offset:1px}

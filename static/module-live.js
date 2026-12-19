@@ -69,7 +69,6 @@
         <details hidden><summary>${tr('Controleer concept','Review proposal')}</summary>
           <pre></pre><button data-ml="apply">${tr('Overnemen in editor','Apply in editor')}</button>
         </details>
-        <small>${tr('GPT-Live 1.2 · Gedeeld beeld gaat ook bij een gedempte microfoon naar OpenAI.','GPT-Live 1.2 · Shared video goes to OpenAI even when muted.')}</small>
       </div>`;
     const q=s=>box.querySelector(s), btn=name=>q('[data-ml="'+name+'"]');
     for(const button of box.querySelectorAll('button'))button.type='button';
@@ -188,7 +187,7 @@
       if(!local){info(tr('Geen lokale voorleesstem beschikbaar.','No local reading voice available.'));return;}
       c.reading=true;
       voice?.stop();
-      q('.ml-tools').hidden=true;q('small').hidden=true;
+      q('.ml-tools').hidden=true;
       info(tr('Lokaal voorlezen · gesprek niet beschikbaar','Local readout · conversation unavailable'));
       const parts=String(context).replace(/!?\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/[*#`]/g,'').match(/[\s\S]{1,190}(?:\s|$)|[\s\S]{1,190}/g)||[];
       function next(){
