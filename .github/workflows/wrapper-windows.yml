@@ -11,6 +11,7 @@ on:
     branches: [feat/wrapper-windows]
     paths:
       - 'wrappers/desktop/**'
+      - 'wrappers/demo/**'
       - '.github/workflows/wrapper-windows.yml'
 
 permissions:
