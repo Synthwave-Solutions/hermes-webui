@@ -61,3 +61,19 @@ test('Chromium CONNECT goes only to the pinned endpoint and closes on disconnect
   tunnel.close()
   await once(active, 'close')
 })
+
+test('switching to the demo cancels MagicDNS before it can start a health request', async t => {
+  const { Resolver } = require('node:dns/promises')
+  const { probe } = require('../app/server.cjs')
+  const controller = new AbortController()
+  let finish
+  t.mock.method(Resolver.prototype, 'resolve4', () => new Promise(resolve => { finish = resolve }))
+  const cancel = t.mock.method(Resolver.prototype, 'cancel', () => {})
+  const get = t.mock.method(require('node:https'), 'get', () => { throw Error('unexpected HTTPS') })
+  const pending = probe(url, controller.signal)
+  controller.abort()
+  finish(['100.64.0.1'])
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(cancel.mock.callCount(), 1)
+  assert.equal(get.mock.callCount(), 0)
+})

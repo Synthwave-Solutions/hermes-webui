@@ -7,6 +7,22 @@ and capture APIs. Its dependencies and builds are isolated from the web app.
 Removing this directory and the platform build workflow rolls back the wrapper.
 There are no changes to the server or its authentication.
 
+## Offline demo
+
+Choose **Lokale demo** in server settings, including during connection setup
+or after an error. This cancels pending probes and opens the bundled Noordlicht
+example in an offline, temporary browser session. Only the four demo files
+are served. The demo has no access to the settings bridge, filesystem, remote
+servers, camera or microphone. Read-aloud uses an available local device voice.
+Choose **Sluit demo**, press Escape or use the back shortcut to return to
+settings. Opening or closing the demo leaves the saved server unchanged.
+The reconnect shortcut stays inactive during the demo.
+
+Desktop builds must include the sibling `wrappers/demo/site` directory in
+their checkout. The build compares each bundled demo file with its source.
+The Electron launch test also opens the demo from the error screen, switches
+tabs and checks the isolated session, blocked file access and both exits.
+
 ## Connect
 
 1. Install Tailscale on the computer and on the server. Sign in, enable MagicDNS

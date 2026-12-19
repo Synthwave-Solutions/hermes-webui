@@ -25,19 +25,24 @@ const tailnet = new net.BlockList()
 tailnet.addSubnet('100.64.0.0', 10)
 tailnet.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6')
 
-async function magicDNS(hostname) {
+async function magicDNS(hostname, signal) {
+  signal?.throwIfAborted()
   const resolver = new dns.Resolver({ timeout: 2000, tries: 1 })
   resolver.setServers(['100.100.100.100'])
+  const cancel = () => resolver.cancel()
+  signal?.addEventListener('abort', cancel, { once: true })
   try {
     return await resolver.resolve4(hostname)
   } catch (error) {
     if (error.code !== 'ENODATA') throw error
-    return resolver.resolve6(hostname)
-  }
+    signal?.throwIfAborted()
+    return await resolver.resolve6(hostname)
+  } finally { signal?.removeEventListener('abort', cancel) }
 }
 
-async function resolveServer(server, lookup = magicDNS) {
-  const entries = await lookup(server.hostname)
+async function resolveServer(server, lookup = magicDNS, signal) {
+  const entries = await lookup(server.hostname, signal)
+  signal?.throwIfAborted()
   if (!entries.length || entries.some(address =>
     !tailnet.check(address, net.isIP(address) === 6 ? 'ipv6' : 'ipv4'))) {
     throw Error('Geen privéadres gevonden.')
@@ -46,13 +51,14 @@ async function resolveServer(server, lookup = magicDNS) {
 }
 
 // No redirects, no cookies. Preserve the hostname for TLS and pin the route.
-async function probe(server) {
-  const address = await resolveServer(server)
+async function probe(server, signal = new AbortController().signal) {
+  const address = await resolveServer(server, magicDNS, signal)
+  signal.throwIfAborted()
   await new Promise((resolve, reject) => {
     const req = https.get({
       hostname: address, port: server.port || 443, servername: server.hostname,
       headers: { Host: server.host }, path: '/health', agent: false,
-      signal: AbortSignal.timeout(7000)
+      signal: AbortSignal.any([signal, AbortSignal.timeout(7000)])
     }, res => {
       let data = ''
       res.setEncoding('utf8')
