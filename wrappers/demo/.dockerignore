@@ -1,0 +1,8 @@
+*
+!nginx.conf
+!site/
+site/*
+!site/icon.png
+!site/index.html
+!site/demo.js
+!site/demo.css
