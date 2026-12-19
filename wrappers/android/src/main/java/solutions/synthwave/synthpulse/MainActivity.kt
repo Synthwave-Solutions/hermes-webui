@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -54,6 +55,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.rgb(15, 23, 42))
         root.fitsSystemWindows = true
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back
+            )
+        }
         manager.registerDefaultNetworkCallback(networkEvents, ui)
         resumeServer()
     }
@@ -84,8 +90,10 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Supports Android 10 and newer")
-    override fun onBackPressed() {
+    @Deprecated("Fallback for Android 10 through 12")
+    override fun onBackPressed() = back()
+
+    private fun back() {
         val page = web
         if (page != null && page.canGoBack()) page.goBack() else finish()
     }
