@@ -169,6 +169,17 @@
     return `<div class="rm-legend" aria-label="${H(w('legend'))}">${STATUSES.map(s => `<span><i class="rm-bar s-${s}"></i>${H(w('s_' + s))}</span>`).join('')}
       <span><i class="rm-bar s-chosen auto"></i>${H(w('proposal'))}</span><span><i class="rm-now"></i>${H(w('today'))}</span></div>`;
   }
+  function liveButton(container,list,label=it=>it.title){
+    if (!container || !list.length || !window.SPLive) return;
+    const anchor=document.createElement('button');
+    anchor.type='button';anchor.className='sm-btn';anchor.dataset.rmLive='';
+    anchor.textContent=lang()==='en'?'Discuss roadmap live':'Bespreek roadmap live';
+    anchor.onclick=()=>window.SPLive.start({mode:'roadmap',title:'Roadmap',anchor,
+      context:JSON.stringify(list.map(it=>({title:label(it),status:it.status,impact:it.impact,
+        effort:it.effort,start:it.plan?.start,weeks:it.plan?.weeks,proposal:it.plan?.auto,
+        hoursSavedPerWeek:it.saves_hours_week})))});
+    container.append(anchor);
+  }
   function paint(){
     const host = R.host;
     if (!host || !host.isConnected) return;
@@ -185,6 +196,7 @@
         ${groups.map(g => `<section class="rm-group" data-rm-group-key="${H(g.key)}">${R.group === 'none' ? '' : `<div class="rm-row rm-group-head"><div class="rm-left">${g.person ? face(g.person) : ''}<strong>${H(g.name)}</strong>${g.sub ? `<span class="rm-who">${H(g.sub)}</span>` : ''}<span class="om-side-count">${g.items.length}</span></div><div class="rm-track"></div></div>`}
           ${g.items.map(it => rowHtml(it, ax)).join('')}</section>`).join('')}</div></div>${legend()}`
         : `<div class="om-empty"><p>${H(w('empty_lens'))}</p></div>`}</div>`;
+    liveButton(host.querySelector('.rm-bar-row'),list);
     window.SPVisualBoards?.list(host.querySelector('.rm-scroll'),list,true,it=>w('s_'+it.status));
   }
 
@@ -238,5 +250,5 @@
     const now = monday(today()), first = addWeeks(now, offset);
     return {now, first, n, portfolio:true, weeks: Array.from({length:n}, (_, i) => addWeeks(first, i))};
   }
-  window.SPRoadmap = {render, headHtml, barHtml, windowAxis, day, iso, short, addWeeks, weeksBetween};
+  window.SPRoadmap = {liveButton,render, headHtml, barHtml, windowAxis, day, iso, short, addWeeks, weeksBetween};
 })();

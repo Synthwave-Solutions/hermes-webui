@@ -62,6 +62,12 @@
     const back=button('← '+text('back'),showResults,'sp-guide-back');back.dataset.guideBack='';d.append(back);
     const title=node('h2','',item.title);title.id='spGuideFeatureTitle';title.tabIndex=-1;
     d.append(node('p','sp-guide-eyebrow',C.areas[f.area][locale]),title,node('span','sp-guide-badge sp-guide-'+f.status,text(f.status)));
+    if(window.SPLive)d.append(button(locale==='nl'?'Bespreek met Live Support':'Talk to Live Support',()=>{
+      close();
+      // Share the selected guide entry, never search terms or underlying form data.
+      window.SPLive.start({mode:'help',title:item.title,context:JSON.stringify({status:text(f.status),
+        purpose:item.purpose,steps:item.steps,permissions:item.permissions,limits:item.limits})});
+    }));
     const detail=node('details','sp-guide-access');detail.append(node('summary','',text('details')));
     for(const key of ['purpose','steps','when','example','permissions','limits']) {
       const section=node('section','sp-guide-section');section.append(node('h3','',text(key)));

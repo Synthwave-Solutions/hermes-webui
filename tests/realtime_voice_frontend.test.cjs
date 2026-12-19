@@ -130,3 +130,50 @@ test('a recovered Watch connection keeps the same call and releases the grace ti
   peer.connectionState='failed';peer.onconnectionstatechange();
   assert.equal(voice.pc,null);assert.equal(state.errors.length,1);
 });
+
+function videoSource(){
+  const track={readyState:'live',stop(){this.readyState='ended';}};
+  return {track,getTracks:()=>[track],getVideoTracks:()=>[track]};
+}
+async function liveFixture(capture){
+  const f=fixture({capture,preview:async()=>{},visualError:key=>f.state.errors.push(key)});
+  const peer=f.deps.peer, tracks=[];
+  f.deps.peer=()=>Object.assign(peer(),{iceGatheringState:'complete',addTransceiver(kind,opts){
+    assert.equal(kind,'video');assert.equal(opts.direction,'sendonly');
+    return {currentDirection:'sendonly',sender:{replaceTrack:async track=>tracks.push(track)}};
+  }});
+  await f.voice.start('parent',{live:true});
+  assert.equal(f.voice.state,'connecting');
+  await f.voice.share('camera');assert.deepEqual(tracks,[]);
+  f.voice.event({type:'session.started'});
+  return {...f,tracks};
+}
+test('Live sends only an explicitly shared video track and keeps the mic independent',async()=>{
+  const stream=videoSource();
+  const {voice:v,state:s,tracks}=await liveFixture(async()=>stream);
+  await v.share('camera');
+  assert.deepEqual(tracks,[stream.track]);assert.equal(v.muted,true);
+  v.mic(true);stream.track.onended();
+  assert.deepEqual(tracks,[stream.track,null]);assert.equal(v.state,'listening');
+  assert.ok(s.outbound.every(e=>e.type==='session.thinking.append'));
+  assert.equal(s.tracks[0].enabled,true);
+});
+test('switching and closing release pending and active video without stopping audio',async()=>{
+  const camera=videoSource(),screen=videoSource();let grant;
+  const {voice:v,state:s}=await liveFixture(k=>k==='camera'?camera:new Promise(r=>grant=r));
+  await v.share('camera');
+  const pending=v.share('screen');
+  assert.equal(camera.track.readyState,'ended');assert.equal(s.tracks[0].stopped,false);
+  v.stop();grant(screen);await pending;
+  assert.equal(screen.track.readyState,'ended');assert.equal(v.visual,null);
+});
+test('screen permission denial leaves audio running and disconnect releases capture',async()=>{
+  const source=videoSource();
+  const {voice:v,state:s}=await liveFixture(async kind=>{
+    if(kind==='screen')throw new Error('denied');return source;
+  });
+  await v.share('screen');assert.equal(v.visual,null);assert.equal(v.state,'muted');
+  assert.deepEqual(s.errors,['visual_error']);
+  await v.share('camera');v.dc.onclose();
+  assert.equal(source.track.readyState,'ended');assert.equal(v.state,'off');
+});

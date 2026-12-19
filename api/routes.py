@@ -12550,6 +12550,7 @@ def handle_get(handler, parsed) -> bool:
             return t(
                 handler,
                 inject_extension_tags(html),
+                voice_capture=True,
                 content_type="text/html; charset=utf-8",
             )
         except Exception as exc:
@@ -13819,7 +13820,7 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/me/findings":
         from api.personal_findings import handle
         surface = parse_qs(parsed.query).get("surface")
-        return handle(handler, watch=surface == ["watch"], org=surface == ["org"])
+        return handle(handler, watch=surface == ["watch"], org=surface == ["org"], scouts=surface == ["scouts"])
 
     if parsed.path == "/api/me/sidebar-organization":
         from api.sidebar_organization import handle

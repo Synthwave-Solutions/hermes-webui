@@ -379,3 +379,17 @@ def test_matrix_option_can_be_moved_without_moving_source_or_creating_case(env):
     assert fork["roadmap_settings"]["start"] == "2027-02-08"
     with pytest.raises(ValueError):
         studio.update(owner, dict(move, revision=changed["updated_at"]))
+
+
+def test_live_interview_is_bound_to_owner_session_and_case(env):
+    from api import realtime_voice as rv
+    from api.realtime_voice_runtime import STUDIO_TOOL_NAMES
+    doc = studio.update(_view(OWNER, env), {"title": "Orders", "voice_session": "sess_case"})
+    config = rv._live_session(OWNER, "sess_case", doc["id"])
+    assert config["model"] == "gpt-live-1.2"
+    assert "Orders" in config["instructions"]
+    assert {t["name"] for t in config["delegation"]["responses"]["tools"]} == STUDIO_TOOL_NAMES
+    assert "delegation" not in rv._live_session(OWNER, "sess_case")
+    for actor, sid, case in [(OTHER, "sess_case", doc["id"]), (OWNER, "other", doc["id"]), (OWNER, "sess_case", "wrong")]:
+        with pytest.raises(PermissionError):
+            rv._live_session(actor, sid, case)

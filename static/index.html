@@ -545,9 +545,11 @@
     <section id="realtimeVoiceBar" class="voice-mode-bar" hidden aria-label="Voice conversation" data-i18n-aria-label="voice_workspace_title" data-tour="realtime-voice-bar">
       <header class="realtime-voice-header">
         <div><span class="realtime-voice-eyebrow" data-i18n="voice_workspace_title">Voice conversation</span><span id="realtimeVoiceStatus" role="status" aria-live="polite">Voice off</span><span id="realtimeVoiceTaskCount" role="status" aria-live="polite"></span></div>
+        <button type="button" id="realtimeVoiceModel" hidden></button>
         <button type="button" id="realtimeVoiceView" aria-expanded="true" aria-controls="realtimeVoiceStage" data-i18n="voice_workspace_minimize">Minimize</button>
       </header>
       <div id="realtimeVoiceStage" class="realtime-voice-stage">
+        <video id="realtimeVoicePreview" muted playsinline hidden></video>
         <div class="realtime-voice-presence">
           <div class="realtime-voice-orb" aria-hidden="true"><span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
           <p id="realtimeVoiceHint"></p>
@@ -562,6 +564,8 @@
       <div class="realtime-voice-controls">
         <button type="button" id="realtimeVoiceHold" data-i18n="voice_workspace_hold">Hold to talk</button>
         <button type="button" id="realtimeVoiceMic" aria-pressed="false">Unmute microphone</button>
+        <button type="button" id="realtimeVoiceCamera" aria-pressed="false" hidden></button>
+        <button type="button" id="realtimeVoiceScreen" aria-pressed="false" hidden></button>
         <button type="button" id="realtimeVoiceInterrupt" data-i18n="voice_workspace_interrupt">Interrupt speech</button>
         <button type="button" id="realtimeVoiceEnd" data-i18n="voice_workspace_end">End voice</button>
       </div>
@@ -2304,6 +2308,8 @@
 <script src="static/onboarding.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/split.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/realtime_voice.js?v=__WEBUI_VERSION__" defer></script>
+<link rel="stylesheet" href="static/module-live.css?v=__WEBUI_VERSION__">
+<script src="static/module-live.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/work-steps.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/vendor/guida/0.2.0/guida.umd.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/error-reporter.js?v=__WEBUI_VERSION__" defer></script>

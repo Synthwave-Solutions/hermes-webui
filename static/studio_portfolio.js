@@ -239,6 +239,7 @@
         <span class="rm-sub">${h(person(r.assignee))}${r.impact!=null?' · '+h(t('impact'))+' '+r.impact+' / '+h(t('effort'))+' '+r.effort:''}</span></div>
         <div class="rm-track">${r.plan?gantt.barHtml(r,ax,false):`<button class="ucp-unscored" data-rm-edit="${h(r.id)}">${h(t('scoring'))}</button>`}</div></div>`).join('')}</section>`).join('')}</div></div>`}`;
 
+      gantt.liveButton?.(host.querySelector('.ucp-controls'),rows,name);
       window.SPVisualBoards?.list(host.querySelector('.rm-scroll'),rows,true,stream);
     }
     async function saveMove(row,start){

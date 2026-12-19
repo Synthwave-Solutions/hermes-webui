@@ -110,6 +110,31 @@
     const introduction='<header class="bot-builder-section-head"><h2>'+esc(title||'')+'</h2><p>'+esc(tr('bot_setup_hint_'+step,''))+'</p></header>';
     body.innerHTML='<div class="main-view-content bot-builder">'+navigation+'<section id="builderTabPanel" '+(state.edit?'role="tabpanel" aria-labelledby="builderTab'+step+'"':'')+'>'+introduction+content+'</section>'+
       '<p id="builderError" role="alert" hidden></p><div class="bot-builder-actions"><button type="button" class="sm-btn" id="builderBack" '+(step===0||state.edit?'disabled':'')+'>'+esc(tr('bot_setup_back','Back'))+'</button><button type="button" class="sm-btn primary" id="builderNext">'+esc(state.edit?tr('bot_setup_save','Save bot'):step===3?tr('bot_setup_create','Create a bot'):tr('bot_setup_next','Continue'))+'</button></div></div>';
+    if(window.SPLive && (step===0 || step===1)){
+      const button=document.createElement('button');
+      button.type='button';button.className='sm-btn';button.id='builderLive';
+      button.textContent=document.documentElement.lang.startsWith('en')?'Design your bot by voice':'Ontwerp je bot met spraak';
+      body.querySelector('.bot-builder-section-head').append(button);
+      button.onclick=()=>{
+        if(!state || state.saving)return;
+        collect();
+        const editor=state;
+        const context=()=>JSON.stringify({title:c.title,description:c.description,system_prompt:c.system_prompt});
+        const revision=context();
+        return window.SPLive.start({mode:'bot',title:input('profileDetailTitle').textContent,anchor:button,context:revision,
+          apply(draft){
+            if(!button.isConnected || state!==editor || state.saving)return false;
+            collect();
+            if(context()!==revision)return false;
+            for(const key of ['title','description','system_prompt']){
+              if(typeof draft[key]==='string' && draft[key].trim())c[key]=draft[key].trim();
+            }
+            render();
+            return true;
+          }
+        });
+      };
+    }
     if(state.edit){
       orientTabs();
       input('builderBack').hidden=true;

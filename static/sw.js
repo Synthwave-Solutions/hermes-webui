@@ -102,6 +102,8 @@ const SHELL_ASSETS = [
   './static/projects.js' + VQ,
   './static/split.js' + VQ,
   './static/realtime_voice.js' + VQ,
+  './static/module-live.js' + VQ,
+  './static/module-live.css' + VQ,
   './static/outline.js' + VQ,
   './static/vendor/smd.min.js' + VQ,
   './static/vendor/katex/0.16.22/katex.min.css' + VQ,

@@ -177,7 +177,7 @@ def _build_csp_report_only_policy(
     )
 
 
-def _security_headers(handler, *, referrer_policy="same-origin"):
+def _security_headers(handler, *, referrer_policy="same-origin", voice_capture=False):
     """Add security headers to every response."""
     extra_connect_src = _csp_extra_connect_src()
     extra_frame_src = _csp_extra_frame_src()
@@ -189,7 +189,8 @@ def _security_headers(handler, *, referrer_policy="same-origin"):
     handler.send_header(_CSP_HEADER_NAME, _build_csp_enforced_policy(extra_connect_src, extra_frame_src))
     handler.send_header(
         'Permissions-Policy',
-        'camera=(), microphone=(self), geolocation=(), clipboard-write=(self)'
+        ("camera=(self), display-capture=(self), " if voice_capture else "camera=(), ")
+        + "microphone=(self), geolocation=(), clipboard-write=(self)"
     )
 
 
@@ -283,7 +284,7 @@ def flush_pending_auth_cookies(handler) -> None:
             handler.send_header("Set-Cookie", cookie)
 
 
-def t(handler, payload, status: int=200, content_type: str='text/plain; charset=utf-8', extra_headers: dict=None) -> None:
+def t(handler, payload, status: int=200, content_type: str='text/plain; charset=utf-8', extra_headers: dict=None, *, voice_capture=False) -> None:
     """Send a plain text or HTML response."""
     body = payload if isinstance(payload, bytes) else str(payload).encode('utf-8')
     handler.send_response(status)
@@ -291,7 +292,7 @@ def t(handler, payload, status: int=200, content_type: str='text/plain; charset=
     handler.send_header('Content-Length', str(len(body)))
     handler.send_header('Cache-Control', 'no-store')
     flush_pending_auth_cookies(handler)
-    _security_headers(handler)
+    _security_headers(handler, voice_capture=voice_capture)
     if extra_headers:
         for key, value in extra_headers.items():
             handler.send_header(key, value)

@@ -11,6 +11,8 @@
 (function(){
   'use strict';
   const NL = {
+    briefing:'Dagbriefing', live:'Luister & bespreek', incomplete:'Een deel van de informatie is niet beschikbaar.',
+    scouts:'Laatste Scout-briefings', no_scouts:'Er zijn geen Scout-briefings.',
     ask_title: 'Waar kan ik je mee helpen?', ask_placeholder: 'Bijvoorbeeld: maak een offerte voor…', ask_send: 'Stel je vraag',
     ask_hint: 'Voorbeelden om mee te beginnen',
     s1: 'Vat mijn mail van vandaag samen', s2: 'Wat staat er vandaag in mijn agenda?', s3: 'Plan mijn week',
@@ -22,6 +24,8 @@
     badge_one: '1 wacht op jou', badge_many: '{n} wachten op jou'
   };
   const EN = {
+    briefing:'Daily briefing', live:'Listen & discuss', incomplete:'Some information is currently unavailable.',
+    scouts:'Latest Scout briefings', no_scouts:'There are no Scout briefings.',
     ask_title: 'What can I help you with?', ask_placeholder: 'For example: draft a quote for…', ask_send: 'Ask your question',
     ask_hint: 'Examples to start with',
     s1: 'Summarise my email today', s2: 'What is on my calendar today?', s3: 'Plan my week',
@@ -57,14 +61,19 @@
     try { if (name && typeof _cronBotTitle === 'function') return _cronBotTitle(name); } catch (_e) { /* fall through */ }
     return name || '';
   }
+  const scope = () => JSON.stringify([window.__GOV_ME__?.email, typeof S !== 'undefined' && S.activeProfile]);
   async function load(force){
     if (state.loading) return state.loading;
     if (!force && state.items && Date.now() - state.at < 20000) return state;
     state.loading = (async () => {
+      const key = scope();
       const board = typeof _botWorkQuery === 'function' ? _botWorkQuery() : '';
       const [tasks, screens, mine, queue] = await Promise.all([
         get('/api/kanban/waiting' + board), get('/api/bot-screen/status'),
         get('/api/governance/approvals/mine'), queueGet()]);
+      if (key !== scope()) return;
+      state.scope = key;
+      state.partial = !tasks || !screens || !mine;
       const items = [];
       ((screens && screens.screens) || []).filter(r => r && r.state === 'waiting' && r.rights && r.rights.control).forEach(r =>
         items.push({ title: botLabel(r.bot), sub: r.reason || w('wait_screen'), go: 'approvals', bot: botLabel(r.bot) }));
@@ -137,6 +146,32 @@
     paintWaiting(); paintBadges();
   }
 
+  async function dailyBriefing(button){
+    if (!allowed('chat') || !window.SPLive || button.disabled) return;
+    const key = scope();
+    button.disabled = true;
+    try {
+      const [, feed] = await Promise.all([load(true), get('/api/me/findings?surface=scouts')]);
+      if (!button.isConnected || key !== scope() || !allowed('chat')) return;
+      const reports = Array.isArray(feed?.findings) ? feed.findings : null;
+      const notes = [];
+      if (state.scope !== key || state.partial || !reports) notes.push(w('incomplete'));
+      if (state.scope === key) {
+        notes.push(w('wait_title'));
+        for (const item of state.items) notes.push([item.title, item.sub].filter(Boolean).join(' · '));
+        if (!state.partial && !state.items.length) notes.push(w('wait_none'));
+      }
+      if (reports) {
+        notes.push(w(reports.length ? 'scouts' : 'no_scouts'));
+        for (const row of reports) {
+          const date = new Date(row.at * 1000).toLocaleString(lang());
+          notes.push([row.bot, row.job_name, date, row.body.slice(0, 900)].filter(Boolean).join(' · '));
+        }
+      }
+      await window.SPLive.start({mode:'today', title:w('briefing'), context:notes.join('\n'), listen:true});
+    } finally { button.disabled = false; }
+  }
+
   async function ask(text){
     text = String(text || '').trim();
     if (!text || typeof switchPanel !== 'function') return;
@@ -160,6 +195,7 @@
       '<input id="spTodayInput" type="text" autocomplete="off" maxlength="4000" placeholder="' + H(w('ask_placeholder')) + '">' +
       '<button type="submit" class="sm-btn primary" aria-label="' + H(w('ask_send')) + '" title="' + H(w('ask_send')) + '">' +
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></button></form>' +
+      (window.SPLive ? '<button type="button" class="sm-btn" data-today-live>' + H(w('briefing') + ' · ' + w('live')) + '</button>' : '') +
       '<div class="sp-today-starters" role="group" aria-label="' + H(w('ask_hint')) + '">' + ['s1', 's2', 's3'].map(k =>
         '<button type="button" class="sp-today-starter" data-today-starter>' + H(w(k)) + '</button>').join('') + '</div></section>' : '';
     el.innerHTML = askHtml + '<section class="wp-card sp-today-waiting" aria-labelledby="spTodayWaitTitle">' +
@@ -176,6 +212,7 @@
     el.addEventListener('click', ev => {
       const b = ev.target.closest('button');
       if (!b) return;
+      if (b.hasAttribute('data-today-live')) { void dailyBriefing(b); return; }
       if (b.hasAttribute('data-today-starter')) {
         const input = el.querySelector('#spTodayInput');
         input.value = b.textContent; input.focus(); input.setSelectionRange(input.value.length, input.value.length);

@@ -42,7 +42,7 @@
       const row = rows[index];
       bubble.innerHTML = `<header>${view.author(row)}<button type="button" data-close aria-label="${esc(w('findings_close'))}">${li('x',17)}</button></header>
         <div class="sp-bot-message"><small>${esc(row.job_name || w(row.kind === 'scout' ? 'job_scout' : 'job_task'))}</small>${view.brief(row.body)}</div>
-        <footer><button type="button" class="om-link" data-read>${esc(w('findings_read'))}</button>
+        <footer>${view.scoutControl(row)}<button type="button" class="om-link" data-read>${esc(w('findings_read'))}</button>
         <button type="button" class="sm-btn" data-chat>${esc(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>
         ${rows.length > 1 ? `<nav><button type="button" data-step="-1" aria-label="${esc(w('bubble_prev'))}" ${index === 0 ? 'disabled' : ''}>${li('chevron-left',16)}</button><span aria-live="polite">${index + 1} / ${rows.length}</span><button type="button" data-step="1" aria-label="${esc(w('bubble_next'))}" ${index === rows.length - 1 ? 'disabled' : ''}>${li('chevron-right',16)}</button></nav>` : ''}`;
       position();
@@ -62,6 +62,7 @@
         next?.focus({preventScroll:true}); return;
       }
       const row = rows[index]; close(true);
+      if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
       if (button.hasAttribute('data-read')) view.read(row, anchor || button);
       if (button.hasAttribute('data-chat')) void view.discuss(row, anchor || button);
     });
@@ -176,6 +177,15 @@
         }
         if (strip.parentNode !== card) card.querySelector('.bot-directory-footer').before(strip);
         buttons(strip, rows, (rows.alerts[0] || rows.scouts[0]).bot);
+        const latest = rows.scouts.find(row => row.body?.trim());
+        strip.querySelector('[data-finding-live]')?.remove();
+        if (latest) {
+          strip.insertAdjacentHTML('beforeend', window.SPReportView.scoutControl(latest));
+          strip.querySelector('[data-finding-live]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            if (key === scope()) void window.SPReportView.listenFinding(latest);
+          });
+        }
       }
       for (const [bot,strip] of strips) {
         if (!shown.has(bot) || !byBot.has(bot)) {
@@ -237,8 +247,9 @@
       more.textContent = w('more', {n:Math.min(3, matches.length-selection.limit)});
       list.onclick = event => {
         const button = event.target.closest('button'), card = button?.closest('[data-finding-index]');
-        if (!card) return;
+        if (!card || key !== scope() || !window.SynthPulseWorkspace?.allowed('chat')) return;
         const row = matches[Number(card.dataset.findingIndex)];
+        if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
         if (button.hasAttribute('data-finding-read')) view.read(row, button);
         if (button.hasAttribute('data-finding-chat')) void view.discuss(row, button);
       };

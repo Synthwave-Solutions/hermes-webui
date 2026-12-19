@@ -163,8 +163,9 @@
     const opts=ids=>ids.map(id=>'<option value="'+h(id)+'">'+h(index.get(id)?.title)+'</option>').join('');
     const available=publicBooks(books).filter(b=>!map.nodes.includes(b.id)).sort((a,b)=>a.title.localeCompare(b.title));
     const selected=opts(map.nodes);
+    const demo=publicBooks(books).length ? btn('demo',t('Maak met live demo','Create from live demo')) : '';
     const mark=t('Voorwaarde (optioneel)','Condition (optional)');
-    return '<div class="pf-edit"><div class="pf-heading"><h2>'+t('Proceskaart bewerken','Edit process map')+'</h2></div>'+
+    return '<div class="pf-edit"><div class="pf-heading"><h2>'+t('Proceskaart bewerken','Edit process map')+'</h2>'+demo+'</div>'+
       '<p class="om-intro">'+t('Deze kaart is zichtbaar voor de organisatie. Kies gepubliceerde organisatieplaybooks.','This map is visible to the organisation. Choose published organisation playbooks.')+'</p>'+
       (map.unavailable?'<p role="status">'+t('Bij opslaan vervallen niet meer beschikbare stappen: ','Saving removes unavailable steps: ')+Number(map.unavailable)+'</p>':'')+
       '<label>'+t('Procesnaam','Process name')+'<input class="om-select" data-pf-field="title" maxlength="120" value="'+h(map.title)+'"></label>'+
@@ -222,6 +223,29 @@
     if(action==='view')state.list=!state.list;
     if(action==='edit'&&m?.editable)state.draft=structuredClone(m);
     if(action==='new')state.draft={id:'pm_'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),title:'',result:'',nodes:[],edges:[],outcomes:[],revision:0};
+    if(action==='demo' && d){
+      const catalog=publicBooks(books).map(({id,title})=>({id,title}));
+      return window.SPLive.start({mode:'process',anchor:b,title:d.title || mapTitle(),
+        context:JSON.stringify({result:d.result,nodes:d.nodes,edges:d.edges,playbooks:catalog}),
+        apply(proposal){
+          if(!b.isConnected || d!==state.draft || state.pending)throw Error(t('Start een nieuwe demo.','Start a new demo.'));
+          const allowed=byId(publicBooks(books));
+          const invalid=()=>Error(t('Gebruik alleen gepubliceerde organisatieplaybooks en geldige verbindingen.','Use only published organisation playbooks and valid connections.'));
+          if(!Array.isArray(proposal.nodes)||!proposal.nodes.length||!Array.isArray(proposal.edges)||
+              proposal.nodes.some(id=>!allowed.has(id)))throw invalid();
+          const nodes=[...new Set([...d.nodes,...proposal.nodes])], edges=d.edges.slice();
+          for(const edge of proposal.edges){
+            if(!edge || !nodes.includes(edge.from) || !nodes.includes(edge.to) || edge.from===edge.to)throw invalid();
+            if(!edges.some(e=>e.from===edge.from && e.to===edge.to))
+              edges.push({from:edge.from,to:edge.to,label:String(edge.label||'').slice(0,80)});
+          }
+          if(nodes.length>100 || edges.length>250)throw invalid();
+          if(!d.title.trim())d.title=String(proposal.title||'').slice(0,120);
+          if(!d.result?.trim())d.result=String(proposal.result||'').slice(0,260);
+          Object.assign(d,{nodes,edges});
+          paint();
+        }});
+    }
     if(action==='cancel')state.draft=null;
     if(action==='add-node'&&d){const add=field('[data-pf-add]');if(add&&!d.nodes.includes(add))d.nodes.push(add);}
     if(action==='remove-node'&&d){if(d.bindings)delete d.bindings[id];d.nodes=d.nodes.filter(n=>n!==id);d.edges=d.edges.filter(e=>e.from!==id&&e.to!==id);d.outcomes=(d.outcomes||[]).filter(o=>o.from!==id);}

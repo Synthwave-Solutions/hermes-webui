@@ -332,12 +332,15 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     finishTurn('Antwoord',secondNative);
     await page.goto(base+'/session/chat-0?watch=1&view=chat');
     await page.click('#reply');assert.equal(await page.inputValue('#draft'),'Nog niet verstuurd');
-    await page.route('**/api/voice/realtime/capability',route=>route.fulfill({json:{available:true}}));
+    await page.route('**/api/voice/realtime/capability',route=>route.fulfill({json:{available:true,live_model:'gpt-live-1.2',classic:true}}));
     await page.goto(base+'/watch');
     await page.waitForFunction(()=>typeof window.SynPulseVoice==='function');
     await page.evaluate(()=>{
       window.liveChats=[];
-      SynPulseVoice.prototype.start=async function(id){window.liveChats.push(id);};
+      SynPulseVoice.prototype.start=async function(id,options){
+        window.liveOptions=options;
+        window.liveChats.push(id);
+      };
     });
     for(const n of [1,2]){
       await page.click('#liveStart');await page.waitForFunction(n=>liveChats.length===n,n);
@@ -354,6 +357,15 @@ const findings = [{session_id:'chat-1', kind:'scout', bot:'Design', at:179585400
     assert.equal(new Set(await page.evaluate(()=>liveChats)).size,3);
     await page.evaluate(()=>document.dispatchEvent(new Event('sp-watch-live-end')));
     await page.locator('#home').waitFor();
+    assert.deepEqual(await page.evaluate(()=>liveOptions),{live:true,video:false});
+    await page.click('#options');await page.click('#liveWork');
+    await page.waitForFunction(()=>liveChats.length===4);
+    assert.equal(await page.evaluate(()=>liveOptions.live),false);
+    await page.click('#liveEnd');
+    await page.click('#showInbox');await page.locator('#inboxList button').first().click();
+    await page.click('#findingLive');await page.waitForFunction(()=>liveChats.length===5);
+    assert.equal(await page.evaluate(()=>liveOptions.live),true);
+    await page.click('#liveEnd');
     await page.unroute('**/api/voice/realtime/capability');
     console.log('Watch brief, paged first unread, closed-loop replies, scoped shortcuts, follow rules and scout price controls passed.');
     assert.ok(liveModuleLoads>0,'The Live module warms up before a tap');

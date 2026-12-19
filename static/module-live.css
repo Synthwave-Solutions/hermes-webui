@@ -1,0 +1,31 @@
+.sp-module-live {
+  position:fixed; z-index:10050; inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;
+  box-sizing:border-box; width:min(390px,calc(100vw - 28px)); max-height:calc(100dvh - 32px);
+  display:flex; flex-direction:column; gap:9px; padding:16px; border-radius:20px;
+  color:var(--text); background:var(--surface); border:1px solid var(--border);
+  box-shadow:0 12px 52px #0003; font:14px/1.45 var(--font-ui,system-ui);
+}
+.sp-module-live [hidden],.sp-module-live.folded .ml-body,.sp-module-live :is(p,small):empty {display:none}
+.sp-module-live header,.sp-module-live .ml-tools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.sp-module-live header strong {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-module-live .ml-signal {color:var(--accent);letter-spacing:1px;font-size:13px}
+.sp-module-live .ml-body {overflow:auto;overscroll-behavior:contain}
+.sp-module-live .ml-info {font-weight:550}
+.sp-module-live button,.sp-module-live summary {
+  border-radius:11px; background:var(--surface-subtle); color:var(--text);
+  border:1px solid var(--border); min-height:40px; padding:8px 11px; cursor:pointer;
+  font:inherit; box-sizing:border-box;
+}
+.sp-module-live button:hover {border-color:var(--accent)}
+.sp-module-live [data-ml=fold] {min-width:40px}
+.sp-module-live [data-ml=end],.sp-module-live :is([data-ml=camera],[data-ml=screen])[aria-pressed=true] {
+  background:#a52639;border-color:#a52639;color:white;
+}
+.sp-module-live :is([data-ml=apply],[data-ml=draft]) {background:var(--text);color:var(--surface);width:100%;margin-top:10px}
+.sp-module-live .ml-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sp-module-live :is(button,p,pre){overflow-wrap:anywhere;white-space:pre-wrap}
+.sp-module-live pre {font:inherit;max-height:30dvh;overflow:auto;padding:8px}
+.sp-module-live small {display:block;color:var(--muted);margin-top:12px}
+.sp-module-live details {margin-top:10px}
+.sp-module-live video {display:block;margin-bottom:10px;width:100%;max-height:24dvh;border-radius:12px;background:#121923}
+.sp-module-live :focus-visible {outline:2px solid var(--accent);outline-offset:1px}

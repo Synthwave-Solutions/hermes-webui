@@ -171,6 +171,7 @@
     const used = I.saved ? I.saved.notes_used : I.ctx.notes_used, limit = (I.saved ? I.saved.notes_limit : I.ctx.notes_limit) || 1375;
     const nearlyFull = !I.saved && used != null && limit - used < 200;
     return `<div class="pf-read in-summary">${rows.map(([k, v]) => `<div class="pf-row"><span class="om-small om-muted">${H(k)}</span><span>${H(v)}</span></div>`).join('')}</div>
+      ${d.liveIdeas?.length ? `<section class="om-card"><strong>${lang()==='nl'?'Automatiseringskansen in dit concept':'Automation ideas in this draft'}</strong><ul>${d.liveIdeas.map(idea=>`<li>${H(idea)}</li>`).join('')}</ul></section>` : ''}
       ${nearlyFull ? `<div class="om-card in-warn"><strong>${H(w('full_title'))}</strong><span>${H(w('full_body', { used, limit }))}</span><button type="button" class="sm-btn" data-in-open-notes>${H(w('open_notes'))}</button></div>` : ''}
       ${I.saved && I.saved.note_written === false ? `<div class="om-card in-warn"><strong>${H(w('not_written'))}</strong><span>${H(w('full_body', { used, limit }))}</span><button type="button" class="sm-btn" data-in-open-notes>${H(w('open_notes'))}</button></div>` : ''}
       ${I.saved && I.saved.note_written !== false ? `<div class="om-card in-saved" data-tour="studio-intake-note"><strong>${H(w('saved_me'))}</strong><p>${H(I.saved.note)}</p>
@@ -219,9 +220,57 @@
   }
 
   // ── Render and wiring ─────────────────────────────────────────────────────
+  function liveIntake(anchor){
+    if (I.busy || !window.SPLive) return;
+    collect();
+    const d = I.d, personal = I.kind === 'me', revision = JSON.stringify(d);
+    const context = personal
+      ? {title:d.role.title, focus:d.role.focus, tools:d.tools, tasks:d.tasks.map(({name,cadence,minutes})=>({name,cadence,minutes}))}
+      : {name:d.name, sector:d.sector, description:d.description, goals:d._goals, systems:d.systems};
+    return window.SPLive.start({
+      mode: personal ? 'personal' : 'organisation', anchor,
+      title: w(personal ? 'me_title' : 'org_title'), context: JSON.stringify(context),
+      apply(proposal){
+        if (I.busy || !anchor.isConnected || I.d !== d || !I.body.contains(anchor)) return false;
+        collect();
+        if (revision !== JSON.stringify(d)) return false;
+        const clean = (x,n) => typeof x === 'string' ? x.trim().slice(0,n) : '';
+        const merge = (old,values,n) => [...new Set([...(old||[]), ...values.map(v=>clean(v,n)).filter(Boolean)])];
+        // Never infer automation consent, change the person's team, or edit policy.
+        if (personal) {
+          d.role.title = clean(proposal.title,100) || d.role.title;
+          d.role.focus = merge(d.role.focus,proposal.focus,80).slice(0,6);
+          d.tools = merge(d.tools,proposal.tools,40).slice(0,30);
+          for (const task of proposal.tasks) {
+            const name = clean(task.name,120);
+            if (!name || d.tasks.length >= 20 || d.tasks.some(t=>t.name.toLowerCase()===name.toLowerCase())) continue;
+            const cadence = ['daily','weekly','monthly','adhoc'].includes(task.cadence) ? task.cadence : 'adhoc';
+            d.tasks.push({name,cadence,minutes:Math.min(2400,Math.max(0,Math.round(task.minutes)||0)),tools:[],kind:''});
+          }
+          d.liveIdeas = merge(d.liveIdeas,proposal.opportunities,240).slice(0,10);
+        } else {
+          for (const key of ['name','sector','description']) d[key] = clean(proposal[key],key==='description'?900:120) || d[key];
+          d.systems = merge(d.systems,proposal.systems,60);
+          for (const g of proposal.goals) {
+            const goal = clean(g.goal,140), kpi = clean(g.kpi,100);
+            if (!goal) continue;
+            const existing = d._goals.find(row=>row.goal.toLowerCase()===goal.toLowerCase());
+            if (existing) existing.kpi ||= kpi;
+            else if (d._goals.length < 3) d._goals.push({goal,kpi});
+          }
+        }
+        I.saved = null;
+        I.step = (personal ? ME_STEPS : ORG_STEPS).length - 1;
+        keepDraft(); paint();
+        return true;
+      }
+    });
+  }
+
   function paint(){
     const steps = I.kind === 'me' ? ME_STEPS : ORG_STEPS;
     I.body.innerHTML = `<div class="in-wrap" data-tour="studio-intake"><div class="in-head"><h3>${H(w(I.kind === 'me' ? 'me_title' : 'org_title'))}</h3><p class="om-intro">${H(w(I.kind === 'me' ? 'me_intro' : 'org_intro'))}</p>${I.kind === 'me' && window.SPIntakeChat ? `<button type="button" class="sm-btn in-as-chat" data-intake-chat-open>${H(window.SPIntakeChat.label())}</button>` : ''}</div>
+      ${window.SPLive ? `<button type="button" class="sm-btn" data-in-live ${I.busy?'disabled':''}>${lang()==='nl'?'Start spraakinterview':'Start live interview'}</button>` : ''}
       ${stepper(steps)}<section class="om-card in-step">${I.kind === 'me' ? meStep() : orgStep()}</section>${nav(steps, w(I.kind === 'me' ? 'save_me' : 'save_org'))}</div>`;
   }
   function setPath(obj, path, val){ const k = path.split('.'); let o = obj; while (k.length > 1) { const x = k.shift(); o = o[x] = o[x] || {}; } o[k[0]] = val; }
@@ -277,6 +326,7 @@
     root.addEventListener('click', async ev => {
       const b = ev.target.closest('button'); if (!b || !I.body || !I.body.contains(b)) return;
       const steps = I.kind === 'me' ? ME_STEPS : ORG_STEPS;
+      if (b.hasAttribute('data-in-live')) return liveIntake(b);
       if (b.dataset.inGo !== undefined) { collect(); I.step = Number(b.dataset.inGo); keepDraft(); paint(); return; }
       if (b.hasAttribute('data-in-next')) { collect(); I.step = Math.min(steps.length - 1, I.step + 1); keepDraft(); paint(); I.body.scrollIntoView({ block: 'start' }); return; }
       if (b.hasAttribute('data-in-back')) { collect(); I.step = Math.max(0, I.step - 1); keepDraft(); paint(); return; }

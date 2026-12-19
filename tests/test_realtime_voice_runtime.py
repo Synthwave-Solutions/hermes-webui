@@ -365,3 +365,42 @@ def test_voice_reports_the_pending_question_in_its_work_chat():
     bridge.request = lookup
     status = bridge.task_status("child")
     assert status == {"status": "waiting_input", "approval": None, "result": "Voor welk team?", "error": ""}
+
+
+def test_live_transcript_groups_fragments_without_executing_actions(controller):
+    for speaker, text in [('input', 'Laat'), ('input', ' zien'), ('output', 'Ja')]:
+        controller._live_event({'type': f'session.{speaker}_transcript.delta', 'delta': text})
+    controller._live_event({'type': 'response.done', 'response': {'output': [tool()]}})
+    assert [(row['role'], row['text']) for row in controller.transcript] == [
+        ('user', 'Laat zien'), ('assistant', 'Ja')]
+    assert not controller.tasks
+
+
+def test_studio_live_functions_only_run_once_for_linked_interview(controller):
+    nested = {"type": "response.event", "event": {"type": "response.output_item.done",
+              "item": tool("capture1", "studio_capture", step="discover", input="Facturen")}}
+    calls = []
+    controller.bridge.studio_use_case = lambda: "case1"
+    controller.bridge.studio = lambda *a, **k: calls.append(a) or {"goals": []}
+    controller._live_event(nested)
+    assert not calls
+    controller.bridge.studio_id = "case1"
+    controller._live_event(nested)
+    controller._live_event(nested)
+    assert calls == [("POST", "/api/studio/step", {"id": "case1", "step": "discover", "input": "Facturen"})]
+    assert [e["type"] for e in controller.socket.events] == ["response.item.create", "response.create"]
+    assert controller.socket.events[0]["item"]["call_id"] == "capture1"
+    nested["event"]["item"] = tool("other", "dispatch_work")
+    controller._live_event(nested)
+    assert not controller.bridge.dispatched
+    assert "error" in json.loads(controller.socket.events[-2]["item"]["output"])
+
+
+@pytest.mark.parametrize("change", [{"owner": "other"}, {"editable": False}, {"voice_session": "other"}, {"id": "other"}])
+def test_live_case_link_must_still_be_editable_and_owned(change):
+    doc = dict(id="case", owner="alice", editable=True, voice_session="sid")
+    bridge = SimpleNamespace(studio_id="case", actor="alice", session_id="sid", studio=lambda *a, **k: doc)
+    assert runtime.LoopbackBridge.studio_use_case(bridge) == "case"
+    doc.update(change)
+    with pytest.raises(PermissionError):
+        runtime.LoopbackBridge.studio_use_case(bridge)

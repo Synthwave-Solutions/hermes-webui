@@ -233,3 +233,15 @@ def test_quiet_scout_is_readable_in_org_without_creating_a_notification(registry
     report, = payload["scout_findings"]
     assert (report["kind"], report["responsible"], report["profile"], report["body"]) == ("scout", "editor", "sales", "sales")
     assert all(r["profile"] != "sales" for r in feed.handle(None, watch=True)[1]["findings"])
+
+
+def test_latest_per_scout_preserves_older_jobs_and_permissions(registry, monkeypatch):
+    monkeypatch.setattr(cron_bots, "store_homes", lambda: [])
+    registry("sales", messages=[report(day, f"Report {day}") for day in range(1, 16)])
+    registry("quiet")
+    registry("revoked")
+    registry("unowned", owner="other@example.test")
+    assert all(r["profile"] == "sales" for r in feed.handle(None)[1]["findings"])
+    rows = feed.handle(None, scouts=True)[1]["findings"]
+    assert [(r["profile"], r["body"]) for r in rows] == [("sales", "Report 15"), ("quiet", "quiet")]
+    assert all(r["kind"] == "scout" for r in rows)

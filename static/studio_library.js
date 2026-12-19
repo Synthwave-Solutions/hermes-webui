@@ -12,6 +12,7 @@
 (function(){
   'use strict';
   const NL = {
+    demo: 'Maak met live demo', coach: 'Start live coach', stale_demo: 'Open de editor opnieuw en start een nieuwe demo.', check_steps: 'Controleer de stappen. Er passen maximaal 40 stappen in dit playbook.',
     backlog_intro: 'Alle ideeën voor AI in de organisatie, op volgorde van prioriteit. Sleep om te ordenen.',
     add_idea: 'Idee toevoegen', idea_ph: 'Wat zou de Super Agent kunnen overnemen?', all_teams: 'Alle teams', all_status: 'Alle statussen',
     s_idea: 'Idee', s_chosen: 'Gekozen', s_design: 'In ontwerp', s_built: 'Gebouwd', s_live: 'Live', s_parked: 'Geparkeerd',
@@ -33,6 +34,7 @@
     prompt: 'Prompt voor de Super Agent (optioneel)', try_chat: 'Probeer in de chat', run: 'Uitvoeren', run_intro: 'Vink af wat je gedaan hebt. De tijd loopt mee; zo zien we wat dit proces nu kost.', finish: 'Afronden', note: 'Notitie (optioneel)', cancel: 'Annuleren', run_saved: 'Uitvoering vastgelegd', runs: 'keer uitgevoerd', avg: 'gem.', min: 'min', elapsed: 'Verstreken'
   };
   const EN = {
+    demo: 'Create from live demo', coach: 'Start live coach', stale_demo: 'Reopen the editor and start a new demo.', check_steps: 'Check the steps. This playbook supports up to 40 steps.',
     backlog_intro: 'Every idea for AI in the organisation, in priority order. Drag to reorder.',
     add_idea: 'Add idea', idea_ph: 'What could the Super Agent take over?', all_teams: 'All teams', all_status: 'All statuses',
     s_idea: 'Idea', s_chosen: 'Chosen', s_design: 'In design', s_built: 'Built', s_live: 'Live', s_parked: 'Parked',
@@ -188,11 +190,42 @@
     const st = pb.stats || {};
     return st.complete ? `<span class="om-small om-muted">${st.complete} ${H(w('runs'))} · ${H(w('avg'))} ${st.avg_minutes ?? '·'} ${H(w('min'))}</span>` : '';
   }
+  function livePlaybook(anchor){
+    const pb = L.pb, run = L.runMode;
+    if (!pb || (!run && (!pb.editable))) return;
+    if (!run) collectPb();
+    const info = {title:pb.title, summary:pb.summary, trigger:pb.trigger,
+      steps:pb.steps.map(({title,text,actor},i)=>({title, text, actor, done:run?.done.has(i)}))};
+    // Keep every step and its completion state when long instructions exceed the Live budget.
+    let context = JSON.stringify(info);
+    for(let n=3000; context.length>40000 && n>0; n=Math.floor(n/2)){
+      info.excerpts = true;
+      for (const step of info.steps) step.text = (step.text || '').slice(0,n);
+      context = JSON.stringify(info);
+    }
+    if (run) return window.SPLive.start({mode:'coach', title:pb.title, context, anchor});
+    return window.SPLive.start({mode:'playbook', title:pb.title || w('demo'), context, anchor,
+      apply(draft){
+        if (!anchor.isConnected || pb !== L.pb || !pb.editable || L.runMode || L.rec) throw Error(w('stale_demo'));
+        collectPb();
+        const keep = pb.steps.filter(s=>s.title || s.text || s.actor || s.prompt || s.media?.length);
+        if (!Array.isArray(draft.steps) || !draft.steps.length || keep.length + draft.steps.length > 40 ||
+            draft.steps.some(s=>!s || typeof s.title !== 'string' || typeof s.text !== 'string' || !s.title.trim())) throw Error(w('check_steps'));
+        const added = draft.steps.map(s=>({title:s.title.slice(0,140),text:s.text.slice(0,6000),
+          actor:String(s.actor || '').slice(0,40),prompt:'',media:[]}));
+        if ((!pb.title.trim() || pb.title === w('new_pb')) && draft.title) pb.title = String(draft.title).slice(0,120);
+        if (!pb.summary.trim()) pb.summary = String(draft.summary || '').slice(0,600);
+        pb.steps = keep.concat(added);
+        paintPlaybook();
+        L.body.querySelector('[data-pb-step="'+keep.length+'"]')?.scrollIntoView({block:'center'});
+      }});
+  }
   function paintRun(){
     const pb = L.pb, r = L.runMode;
     const mins = Math.max(0, Math.round((Date.now() - r.started) / 60000));
     L.body.innerHTML = `<div class="pb-toolbar"><button type="button" class="sm-btn" data-pb-run-cancel>${H(w('cancel'))}</button><strong>${H(pb.title)}</strong><span style="margin-left:auto" class="om-badge warn">${H(w('elapsed'))}: <span data-pb-clock>${mins}</span> ${H(w('min'))}</span></div>
       <p class="om-intro">${H(w('run_intro'))}</p>
+      <button type="button" class="sm-btn" data-pb-live>${H(w('coach'))}</button>
       <ol class="pb-steps">${(pb.steps || []).map((s, i) => `<li class="pb-step pb-run-step ${r.done.has(i) ? 'done' : ''}"><label class="pb-check"><input type="checkbox" data-pb-done="${i}" ${r.done.has(i) ? 'checked' : ''}><span class="st-num">${i + 1}</span><strong>${H(s.title)}</strong>${s.actor ? `<span class="om-badge">${H(s.actor)}</span>` : ''}</label>
         <div class="pb-text">${H(s.text)}</div>${promptBox(s, i)}<div class="pb-media-row">${(s.media || []).map((m, j) => mediaHtml(m, i, j, false)).join('')}</div></li>`).join('')}</ol>
       <label class="om-field wide">${H(w('note'))}<input data-pb-run-note maxlength="400"></label>
@@ -223,7 +256,9 @@
         <span class="om-badge ${pb.status === 'published' ? 'ok' : ''}">${H(w(pb.status === 'published' ? 'published' : 'draft'))}</span>
         ${statsLine(pb)}<span style="margin-left:auto"></span><button type="button" class="sm-btn" data-pb-run>▶ ${H(w('run'))}</button>${pb.removable === false ? '' : `<button type="button" class="sm-btn danger" data-pb-delete>${H(w('delete_pb'))}</button>`}
         <button type="button" class="sm-btn" data-pb-publish>${H(w(pb.status === 'published' ? 'unpublish' : 'publish'))}</button><button type="button" class="sm-btn primary" data-pb-save>${H(w('save'))}</button></div>
-      ${processNav}<div class="om-value-form pb-meta">
+      ${processNav}
+      <button type="button" class="sm-btn" data-pb-live ${L.rec ? 'disabled' : ''}>${H(w('demo'))}</button>
+      <div class="om-value-form pb-meta">
         <label class="om-field wide">${H(w('title'))}<input data-pb-f="title" value="${H(pb.title)}"></label>
         <label class="om-field wide">${H(w('summary'))}<textarea data-pb-f="summary" rows="2">${H(pb.summary || '')}</textarea></label>
         <label class="om-field wide">${H(w('trigger'))}<input data-pb-f="trigger" value="${H(pb.trigger || '')}"></label>
@@ -318,7 +353,10 @@
       if (el.hasAttribute('data-pb-team')) { L.team = el.value; paintPlaybooks(); return; }
       if (el.hasAttribute('data-pb-cat')) { L.cat = el.value; paintPlaybooks(); return; }
       if (el.hasAttribute('data-bl-status')) { const id = el.closest('[data-bl]').dataset.bl; try { await post('/api/studio/backlog', { id, status: el.value }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); return; }
-      if (el.dataset.pbDone !== undefined && L.runMode) { const i = Number(el.dataset.pbDone); if (el.checked) L.runMode.done.add(i); else L.runMode.done.delete(i); el.closest('.pb-step').classList.toggle('done', el.checked); return; }
+      if (el.dataset.pbDone !== undefined && L.runMode) { const i = Number(el.dataset.pbDone); if (el.checked) L.runMode.done.add(i); else L.runMode.done.delete(i);
+        window.SPLive?.progress?.(L.body.querySelector('[data-pb-live]'),
+          'The user marked step '+(i+1)+(el.checked?' complete.':' incomplete.'));
+        el.closest('.pb-step').classList.toggle('done', el.checked); return; }
       if (el.dataset.pbFile !== undefined && el.files && el.files[0]) { await addMedia(Number(el.dataset.pbFile), el.files[0]); }
     });
     root.addEventListener('toggle', ev => {
@@ -363,6 +401,7 @@
         return;
       }
       if (b.hasAttribute('data-bl-agent') && li) { b.disabled = true; try { await post('/api/studio/autopilot', { id: li.dataset.bl }); } catch (e) { toast(errMsg(e)); } await loadBacklog(); paintBacklog(); return; }
+      if (b.hasAttribute('data-pb-live')) { await livePlaybook(b); return; }
       if (b.hasAttribute('data-pb-new')) { try { L.pb = await post('/api/studio/playbook', { title: w('new_pb'), team: L.team || '', steps: [{ title: '', actor: '', text: '', prompt: '', media: [] }] }); paintPlaybook(); } catch (e) { toast(errMsg(e)); } return; }
       if (b.dataset.pbOpen) { await openPlaybook(b.dataset.pbOpen); return; }
       if (b.hasAttribute('data-pb-back')) { if(window.SPProcesses?.active) SPProcesses.writeRoute(); if (L.rec) await toggleRecord(); L.runMode = null; L.pb = null; await loadPlaybooks(); paintPlaybooks(); return; }

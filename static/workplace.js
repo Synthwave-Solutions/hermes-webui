@@ -12,6 +12,7 @@
 (function(){
   'use strict';
   const NL = {
+    listen_discuss: 'Luister & bespreek', by_scout:'Per Scout', recent_feed:'Recent',
     visible_bots:'de getoonde bots', directory_scouts:'Scouts', retry_updates:'Botupdates opnieuw laden', bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
@@ -44,6 +45,7 @@
     hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_of: '{u} van {a} uur gebruikt', hrs_of_unknown: 'Maanduren {a} uur, verbruik nog niet bekend', hrs_more: 'Details per persoon en team', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
+    listen_discuss: 'Listen & discuss', by_scout:'By Scout', recent_feed:'Recent',
     visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
@@ -559,21 +561,34 @@
     }
     return opened;
   }
+  const findingScope = () => JSON.stringify([window.__GOV_ME__?.email, typeof S !== 'undefined' && S.activeProfile]);
+  let findingsScope, perScout = false, feedRequest = 0;
+  function scoutControl(row) {
+    // The personal feed contains only Scouts and omits kind. Org feeds also include tasks.
+    if (!window.SPLive || (row.kind && row.kind !== 'scout') || !row.body?.trim()) return '';
+    return `<button type="button" class="sm-btn primary" data-finding-live aria-label="${H(w('listen_discuss')+' · '+row.bot+' · '+findingDate(row))}">${H(w('listen_discuss'))}</button>`;
+  }
+  function listenFinding(row) {
+    if (!allowed('chat') || !scoutControl(row)) return;
+    const title = [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · ');
+    return window.SPLive.start({mode:'scout', title, context:row.body, listen:true});
+  }
   function findingCard(row, index) {
     return `<article class="wp-finding" data-finding-index="${index}"${!row.responsible && index >= 3 && !showEarlier ? ' hidden' : ''}>
       <header>${findingAuthor(row)}</header>${row.responsible ? reportHeading(row) : ''}
       <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>
-      <div class="wp-finding-actions"><button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
-      <button type="button" class="sm-btn" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
+      <div class="wp-finding-actions">${scoutControl(row)}<button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
+      <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
   }
 
   function readFinding(row, button) {
+    const scope = findingScope();
     const dialog = document.createElement('dialog');
     dialog.className = 'wp-finding-reader';
     dialog.setAttribute('aria-labelledby', 'wpFindingReaderTitle');
     dialog.innerHTML = `<header>${findingAuthor(row, true)}
       <button type="button" class="sm-btn" data-reader-close>${H(w('findings_close'))}</button></header>
-      <div class="wp-finding-body"></div><footer><button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>`;
+      <div class="wp-finding-body"></div><footer>${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>`;
     const body = dialog.querySelector('.wp-finding-body');
     if (row.responsible) body.innerHTML = reportHeading(row);
     body.append(findingDocument(row.body));
@@ -581,6 +596,10 @@
     document.body.append(dialog);
     const dismiss = () => dialog.close();
     dialog.querySelector('[data-reader-close]').onclick = dismiss;
+    dialog.querySelector('[data-finding-live]')?.addEventListener('click', () => {
+      dismiss();
+      if (scope === findingScope()) void listenFinding(row);
+    });
     dialog.querySelector('[data-reader-chat]').onclick = () => { dismiss(); void discussFinding(row, button); };
     dialog.addEventListener('click', ev => {
       if (ev.target !== dialog) return;
@@ -606,19 +625,27 @@
     else if (findings === null) content = `<p class="wp-findings-note" role="status">${H(w('loading'))}</p>`;
     else if (!findings.length) content = `<p class="wp-findings-note">${H(w('findings_empty'))}</p>`;
     else content = `<div class="wp-findings-list" id="wpFindingsList">${findings.map(findingCard).join('')}</div>`;
-    const more = findings?.length > 3 ? `<button class="om-link" type="button" data-finding-more aria-controls="wpFindingsList" aria-expanded="${showEarlier}">${H(showEarlier ? w('less') : w('findings_older',{n:findings.length-3}))}</button>` : '';
-    return `<header class="wp-card-head"><h3 id="wpFindingsTitle">${H(w('findings'))}</h3>${more}</header>${content}`;
+    const more = !perScout && findings?.length > 3 ? `<button class="om-link" type="button" data-finding-more aria-controls="wpFindingsList" aria-expanded="${showEarlier}">${H(showEarlier ? w('less') : w('findings_older',{n:findings.length-3}))}</button>` : '';
+    return `<header class="wp-card-head"><h3 id="wpFindingsTitle">${H(w('findings'))}</h3>
+      <div class="om-seg" role="group" aria-label="${H(w('findings'))}">
+        <button type="button" data-finding-feed="recent" aria-pressed="${!perScout}">${H(w('recent_feed'))}</button>
+        <button type="button" data-finding-feed="scouts" aria-pressed="${perScout}">${H(w('by_scout'))}</button>
+      </div>${more}</header>${content}`;
   }
 
   async function loadFindings(token) {
+    const scope = findingScope(), request = ++feedRequest;
     try {
-      const result = await call('/api/me/findings');
+      const result = await call('/api/me/findings' + (perScout ? '?surface=scouts' : ''));
+      if (request !== feedRequest) return;
       if (token !== Wp.token) return;
       if (!Array.isArray(result?.findings)) throw new Error();
+      if (scope !== findingScope()) return;
+      findingsScope = scope;
       findings = result.findings;
       findingsFailed = false;
     } catch (_e) {
-      if (token !== Wp.token) return;
+      if (token !== Wp.token || request !== feedRequest) return;
       findingsFailed = true;
     }
     const section = Wp.body?.querySelector('[data-wp-findings]');
@@ -714,7 +741,7 @@
   async function render(body, opts){
     Wp.body = body; Wp.setup = (opts && opts.setup) || '';
     const token = ++Wp.token;
-    findings = null; findingsFailed = false; showEarlier = false;
+    findings = null; findingsFailed = false; showEarlier = false; perScout = false;
     const fetchOnEntry = allowed('chat');
     if (fetchOnEntry) void loadFindings(token);
     if (!body.dataset.wpBound) {
@@ -795,6 +822,14 @@
   function onClick(ev){
     const b = ev.target.closest('button');
     if (!b || !Wp.body || !Wp.body.contains(b)) return;
+    if (b.dataset.findingFeed && allowed('chat')) {
+      const next = b.dataset.findingFeed === 'scouts';
+      if (next === perScout) return;
+      perScout = next; findings = null; findingsFailed = false; showEarlier = perScout;
+      b.closest('[data-wp-findings]').innerHTML = findingsHtml();
+      void loadFindings(Wp.token);
+      return;
+    }
     if (b.hasAttribute('data-finding-retry')) { b.disabled = true; void loadFindings(Wp.token); return; }
     if (b.hasAttribute('data-finding-more')) {
       showEarlier = !showEarlier;
@@ -806,7 +841,8 @@
     const card = b.closest('[data-finding-index]');
     if (card && allowed('chat')) {
       const row = findings?.[Number(card.dataset.findingIndex)];
-      if (!row) return;
+      if (!row || findingsScope !== findingScope() || card.closest('.sp-org-updates')) return;
+      if (b.hasAttribute('data-finding-live')) { void listenFinding(row); return; }
       if (b.hasAttribute('data-finding-chat')) { void discussFinding(row, b); return; }
       if (b.hasAttribute('data-finding-read')) {
         readFinding(row, b);
@@ -829,6 +865,6 @@
     const setup = Wp.body?.querySelector('[data-wp-setup]');
     if (setup) setup.innerHTML = html;
   }
-  window.SPReportView = {author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
+  window.SPReportView = {scoutControl, listenFinding, author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
   window.SPWorkplace = { render, updateSetup, refreshRecent, title: () => w('title'), invalidate: () => { Wp.at = 0; ctxAt = 0; } };
 })();

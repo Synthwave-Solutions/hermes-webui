@@ -169,3 +169,30 @@ def test_user_voice_capability_and_disabled_errors_are_provider_neutral(monkeypa
         assert "openai" not in visible
         assert "api key" not in visible
         assert "billing" not in visible
+
+
+def test_live_negotiation_uses_live_transport_and_authenticated_sideband():
+    route = voice.RealtimeRoute("direct", voice.DIRECT_BASE_URL, live=True)
+    def post(url, **kwargs):
+        assert url.endswith("/v1/live/sessions")
+        assert kwargs["json"]["session"]["model"] == "gpt-live-1.2"
+        assert kwargs["json"]["session"]["store"] is False
+        assert kwargs["json"]["transport"] == {"type": "webrtc", "sdp": "v=0"}
+        return SimpleNamespace(status_code=201, json=lambda: {
+            "session": {"id": "live_123"}, "transport": {"sdp": "v=0 answer"}})
+    answer, sid = voice.create_call("v=0", "test", route=route, post=post)
+    assert answer == "v=0 answer"
+    assert voice.sideband_url(route, sid) == "wss://api.openai.com/v1/live/sessions/live_123/attach"
+    with pytest.raises(voice.RealtimeGatewayRequired):
+        voice.create_call("v=0", "test", route=route._replace(kind="gateway"), post=post)
+
+
+def test_camera_policy_only_on_voice_shell():
+    from api.helpers import _security_headers
+    for allowed in (False, True):
+        headers = {}
+        _security_headers(SimpleNamespace(send_header=headers.__setitem__), voice_capture=allowed)
+        policy = headers['Permissions-Policy']
+        assert ('camera=(self)' in policy) is allowed
+        assert ('display-capture=(self)' in policy) is allowed
+        assert 'microphone=(self)' in policy

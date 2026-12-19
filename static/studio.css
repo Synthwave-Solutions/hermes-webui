@@ -759,3 +759,16 @@ a.pf-map-card { text-decoration:none; }
 .pa-books summary { cursor:pointer; font-weight:650; } .pa-books>div,.pa-sources { display:grid; gap:8px; } .pa-books>div { margin-top:12px; } .pa-sources h3 { margin:0; } .pa-sources a { color:var(--accent-text,var(--text)); overflow-wrap:anywhere; } .pa-section small,.pa-books small { margin-inline-start:6px; }
 @container (max-width:430px) { .pa-branches { grid-template-columns:1fr; padding-left:22px; } .pa-branches:not(:empty)::before { left:4px; top:12px; } .pa-branches:not(:empty)::after { content:''; position:absolute; left:4px; right:50%; top:0; height:12px; border-bottom:2px solid var(--pa-line); border-right:2px solid var(--pa-line); } .pa-branch:nth-child(n)::before { left:auto; right:calc(100% + 3px); width:18px; } }
 @media(prefers-reduced-motion:no-preference){.pa-branch { transition:box-shadow .15s,border-color .15s; }}
+
+.st-interview-media {
+  display:flex; flex:1 0 100%; gap:16px; align-items:center;
+  justify-content:space-between; border-top:1px solid var(--border); padding-top:14px;
+}
+.st-interview-media p { margin:4px 0 0; color:var(--muted); line-height:1.45; }
+.st-interview-media video { width:min(320px,32vw); max-height:190px; object-fit:contain; background:#101318; border-radius:12px; }
+.st-interview [hidden] { display:none; }
+.st-interview-actions button[data-st-share][aria-pressed="true"] { color:white; background:#ab263c; border-color:#ab263c; }
+@media (max-width:640px) {
+  .st-interview-media { flex-direction:column; align-items:stretch; width:100%; flex-basis:auto; }
+  .st-interview-media video { width:100%; }
+}

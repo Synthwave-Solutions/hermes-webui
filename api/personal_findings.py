@@ -227,7 +227,17 @@ def _org_recent(source):
                   key=lambda r: (r["at"], r["session_id"]), reverse=True)
 
 
-def handle(handler, *, watch=False, org=False):
+def _latest_scouts(source):
+    """Keep the newest authorised result per distinct Scout, including quieter jobs."""
+    latest = {}
+    for row in source:
+        key = (row["store"], row["job_id"])
+        if key not in latest or row["at"] > latest[key]["at"]:
+            latest[key] = row
+    return sorted(latest.values(), key=lambda row: (row["at"], row["session_id"]), reverse=True)
+
+
+def handle(handler, *, watch=False, org=False, scouts=False):
     from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
 
     email = str(request_owner_email(handler) or "").strip().lower()
@@ -244,7 +254,9 @@ def handle(handler, *, watch=False, org=False):
         return allowed[profile]
 
     try:
-        if org:
+        if scouts:
+            rows = _latest_scouts(_personal_results(email, allowed_profile, org=True))
+        elif org:
             from api.cron_scope import caller_sees_cron_profile
             from api.governance.enforce import _request_identity, identity_has_permission
 
@@ -264,7 +276,7 @@ def handle(handler, *, watch=False, org=False):
         payload["findings"] = rows
         for row in chain.from_iterable(payload.values()):
             profile = row.get("responsible", row["profile"])
-            if org:
+            if org or scouts:
                 row["job_name"] = _redact_text(row["job_name"], _enabled=redact)
             if profile not in labels:
                 labels[profile] = _redact_text(cron_bots.bot_label(profile), _enabled=redact)

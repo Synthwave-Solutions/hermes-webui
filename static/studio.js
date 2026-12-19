@@ -31,6 +31,8 @@
     unmute_mic: "Microfoon aan",
     unavailable: "Spraak is nu niet beschikbaar. Je kunt het interview in tekst voortzetten.",
     captions: "Live gesprek",
+    share_hint: "Laat je werkwijze zien via je camera of scherm. Alleen wat je deelt gaat naar OpenAI.",
+    audio_only: "Video is niet beschikbaar in deze verbinding. Je kunt verder praten.",
     exception_h: "Uitzonderingen en overdracht",
     pilot_h: "Pilot en acceptatie",
     requirements: "Eerst regelen",
@@ -100,6 +102,8 @@
     unmute_mic: "Unmute microphone",
     unavailable: "Voice is currently unavailable. You can continue the interview in writing.",
     captions: "Live conversation",
+    share_hint: "Show your workflow using your camera or screen. Shared video goes to OpenAI.",
+    audio_only: "Video is unavailable on this connection. You can keep talking.",
     exception_h: "Exceptions and handover",
     pilot_h: "Pilot acceptance criteria",
     requirements: "Prerequisites",
@@ -394,7 +398,12 @@
       ${doc.editable === false ? '' : `<div class="st-interview-actions">
       ${voice ? `<button type="button" class="sm-btn primary" data-st-live aria-pressed="${!!St.live}" ${St.voiceStarting ? 'disabled' : ''}>${li('mic',16)} ${H(w(St.voiceStarting ? 'connecting' : St.live ? 'end_interview' : 'start_interview'))}</button>` : ''}
       ${St.live ? `<button type="button" class="sm-btn" data-st-voice-mic>${H(w(voice.muted ? 'unmute_mic' : 'mute_mic'))}</button>` : ''}
+      ${St.live?.video ? `<button type="button" class="sm-btn" data-st-share="camera" hidden></button>
+        <button type="button" class="sm-btn" data-st-share="screen" hidden></button>` : ''}
       <button type="button" class="sm-btn" data-st-answer>${H(w('type_answer'))}</button></div>`}
+      ${St.live?.video ? `<div class="st-interview-media">
+        <div><strong>GPT-Live 1.2</strong><p role="status" data-st-share-status></p></div>
+        <div data-st-preview></div></div>` : ''}
       ${St.voiceError ? `<p class="st-interview-status" role="status">${H(w('unavailable'))}</p>` : ''}</section>`;
   }
   function convHtml(doc){
@@ -580,6 +589,7 @@
     const notes = body.querySelector('.st-notes');
     const caption = body.querySelector('[data-st-caption]');
     if (caption) caption.textContent = St.live?.caption || '';
+    if (St.live) syncInterviewMedia();
     if (notes) notes.scrollTop = notes.scrollHeight;
   }
   function section(){
@@ -724,9 +734,37 @@
     return comps;
   }
   // Each interview uses a dedicated chat. The sideband saves confirmed findings to its case.
+  function syncInterviewMedia(){
+    const live = St.live, voice = window.synPulseVoice, panel = root();
+    if (!live || !voice || !panel) return;
+    const mic = panel.querySelector('[data-st-voice-mic]');
+    if (mic) {
+      mic.disabled = voice.state === 'connecting' || voice.state === 'off';
+      mic.textContent = w(voice.muted ? 'unmute_mic' : 'mute_mic');
+    }
+    if (!live.video) return;
+    const ready = voice.liveReady && voice.video?.currentDirection === 'sendonly';
+    for (const button of panel.querySelectorAll('[data-st-share]')) {
+      const kind = button.dataset.stShare;
+      const selected = voice.visual?.kind === kind;
+      button.hidden = !ready || (kind === 'screen' && !navigator.mediaDevices?.getDisplayMedia);
+      button.setAttribute('aria-pressed',String(selected));
+      button.textContent = t('voice_workspace_' + (selected ? 'stop_' : '') + kind);
+    }
+    const host = panel.querySelector('[data-st-preview]');
+    if (host && live.preview.parentNode !== host) host.append(live.preview);
+    const status = panel.querySelector('[data-st-share-status]');
+    if (status) {
+      const message = !voice.liveReady ? w('connecting') : !ready ? w('audio_only')
+        : voice.visual?.stream ? t('voice_workspace_visual_hint') : w('share_hint');
+      if (status.textContent !== message) status.textContent = message;
+    }
+  }
+
   let interviewEpoch = 0;
   async function toggleLive(){
     const voice = window.synPulseVoice, id = St.doc?.id;
+    if (window.SPLive?.active) { window.SPLive.focus(); return; }
     if (!voice || !id || St.voiceStarting) return;
     if (St.live) { await stopLive(); return; }
     const epoch = ++interviewEpoch;
@@ -737,7 +775,7 @@
       if (voice.state !== 'off' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Error();
       const cap = await call('/api/voice/realtime/capability');
       if (!current()) return;
-      if (!cap.available) throw Error();
+      if (!cap.available || (!cap.studio_live && cap.classic === false)) throw Error();
       let sid = St.doc.voice_session;
       if (!sid) {
         const data = await post('/api/session/new', {});
@@ -754,14 +792,27 @@
       if (previous !== sid) await loadSession(sid);
       if (!current()) return;
       if (S.session?.session_id !== sid) throw Error();
-      const original = {status:voice.d.status, tasks:voice.d.tasks, transcript:voice.d.transcript};
+      const original = {status:voice.d.status, tasks:voice.d.tasks, transcript:voice.d.transcript,
+        preview:voice.d.preview, clearPreview:voice.d.clearPreview};
       const live = {sid, previous, original, seen:St.doc.updated_at, tasks:[], caption:''};
+      live.video = !!cap.studio_live;
+      if (live.video) {
+        const preview = live.preview = document.createElement('video');
+        preview.muted = true; preview.playsInline = true; preview.autoplay = true; preview.hidden = true;
+        voice.d.preview = stream => {
+          preview.srcObject = stream; preview.hidden = false;
+          syncInterviewMedia();
+          return preview.play().catch(error => {
+            if (error.name !== 'AbortError' || preview.srcObject !== stream) throw error;
+          });
+        };
+        voice.d.clearPreview = () => { preview.pause(); preview.srcObject = null; preview.hidden = true; };
+      }
       St.live = live;
       voice.d.status = (state,muted) => {
         original.status(state,muted);
         if (St.live !== live) return;
-        const mic = root()?.querySelector('[data-st-voice-mic]');
-        if (mic) { mic.disabled = state === 'connecting'; mic.textContent = w(muted ? 'unmute_mic' : 'mute_mic'); }
+        syncInterviewMedia();
         if (state === 'off') queueMicrotask(() => {
           if (St.live === live && voice.state === 'off') { St.voiceError = true; void stopLive(); }
         });
@@ -791,7 +842,7 @@
         } catch (_) {} finally { polling = false; }
       },2500);
       render();
-      await voice.start(sid,{interview:true});
+      await voice.start(sid,{interview:true,live:live.video,studioId:id});
       if (current() && voice.state === 'off') throw Error();
     } catch (_) {
       if (current()) { St.voiceError = true; if (St.live) await stopLive(); }
@@ -806,6 +857,7 @@
     St.live = null;
     if (!live) return;
     clearInterval(live.poll);
+    if (live.video) voice.d.clearPreview();
     Object.assign(voice.d,live.original);
     if (voice.sid === live.sid) voice.stop();
     if (restore && live.previous && live.previous !== live.sid && S.session?.session_id === live.sid) {
@@ -889,6 +941,11 @@
       if (b.hasAttribute('data-st-save-playbook')) { await save({ components: collectComponents() }); render(); return; }
       if (b.hasAttribute('data-st-build')) { if (!St.building) await runBuild(); return; }
       if (b.hasAttribute('data-st-answer')) { St.convOpen = true; render(); r.querySelector('[data-st-send] textarea')?.focus(); return; }
+      if (b.dataset.stShare && St.live?.video) {
+        const voice = window.synPulseVoice;
+        if (voice.sid === St.live.sid) await voice.share(b.dataset.stShare);
+        return;
+      }
       if (b.hasAttribute('data-st-voice-mic')) { const v=window.synPulseVoice; v.mic(v.muted); b.textContent=w(v.muted ? 'unmute_mic' : 'mute_mic'); return; }
       if (b.hasAttribute('data-st-mic')) { dictate(); return; }
       if (b.hasAttribute('data-st-live')) { await toggleLive(); return; }

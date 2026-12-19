@@ -70,6 +70,19 @@ def select_transcriber(handler, route):
     return next((m for m in choices if model_allowed(access, m, "openai")), None)
 
 
+def live_access(handler, *, studio=False):
+    from api.governance.enforce import _request_identity, evaluate_request
+    from api.governance.resource_scope import access_for, model_allowed
+    from api.realtime_voice import LIVE_MODEL, STUDIO_BACKEND, configured, realtime_route
+    route = realtime_route()
+    if route.kind != "direct" or not configured(route):
+        return False
+    decision = evaluate_request(_request_identity(handler), "POST", "/api/voice/realtime/call")
+    return ((decision.allow or decision.mode == "report_only")
+            and model_allowed(access_for(handler), LIVE_MODEL, "openai")
+            and (not studio or model_allowed(access_for(handler), STUDIO_BACKEND, "openai")))
+
+
 def voice_access(handler, *, transcriber=None):
     from api.governance.enforce import _request_identity, evaluate_request
     from api.governance.resource_scope import access_for, model_allowed
@@ -127,6 +140,9 @@ class LoopbackBridge:
             self.tls_context.load_verify_locations(cafile=self.tls_cert)
         self.watch = False
         self.transcriber = None
+        self.live = False
+        self.studio_id = None
+        self.draft_mode = None
         self.actor, self.session_id = actor, session_id
         names = ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site",
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
@@ -171,6 +187,12 @@ class LoopbackBridge:
         return result
 
     def studio_use_case(self):
+        if self.studio_id:
+            doc = self.studio("GET", "/api/studio/usecase?" + urlencode({"id": self.studio_id}), timeout=10)
+            if (doc.get("id") != self.studio_id or doc.get("owner") != self.actor
+                    or doc.get("voice_session") != self.session_id or not doc.get("editable")):
+                raise PermissionError("Interview is no longer linked")
+            return self.studio_id
         rows = self.studio("GET", "/api/studio/usecases").get("usecases") or []
         match = next((r for r in rows if r.get("voice_session") == self.session_id and r.get("owner") == self.actor), None)
         if not match:
@@ -179,8 +201,11 @@ class LoopbackBridge:
 
     def check(self):
         if (actor_for(self.identity_handler) != self.actor
-                or not voice_access(self.identity_handler, transcriber=self.transcriber)):
+                or not (live_access(self.identity_handler, studio=bool(self.studio_id or self.draft_mode)) if self.live
+                        else voice_access(self.identity_handler, transcriber=self.transcriber))):
             raise PermissionError("Voice access expired or was revoked")
+        if self.studio_id:
+            self.studio_use_case()
         # Actual GET reinstates fresh profile, group, project, owner and route checks.
         return self.request("GET", "/api/session?" + urlencode({
             "session_id": self.session_id, "messages": "0"}))["session"]
@@ -281,6 +306,8 @@ class VoiceController:
         self.created = time.monotonic()
         self.state, self.error = "connecting", ""
         self.transcript, self.tasks, self.seen = [], {}, set()
+        self.draft_mode = getattr(bridge, "draft_mode", None)
+        self.proposal = None
         self.lock, self.send_lock = threading.RLock(), threading.Lock()
         self.closed = threading.Event()
         self.user_speaking = self.response_active = self.audio_playing = self.awaiting_turn = False
@@ -350,7 +377,11 @@ class VoiceController:
                         self.bridge.check()
                         task.update(status="error", result="", approval=None, error="Work is no longer accessible")
             self.bridge.check()
-            return self._snapshot()
+            result = self._snapshot()
+            # Proposals are ephemeral. Never write them to the transcript journal.
+            if self.proposal:
+                result["proposal"] = self.proposal
+            return result
 
     def start(self):
         from api.realtime_voice import authorization, realtime_route, sideband_url
@@ -533,6 +564,64 @@ class VoiceController:
         self.pending_response = True
         self.respond_when_idle()
 
+    def _live_tool_call(self, item):
+        try:
+            self.check()
+            args = json.loads(item.get("arguments") or "{}")
+            if self.draft_mode:
+                from api.live_modules import DRAFTS, valid
+                if (item.get("name") != "propose_draft" or len(item["arguments"]) > 60000
+                        or not valid(args, DRAFTS[self.draft_mode])):
+                    raise ValueError("Invalid proposal")
+                with self.lock:
+                    self.proposal = {"id": uuid.uuid4().hex, "draft": args}
+                result = {"status": "Proposed for review. Not saved."}
+            else:
+                if not isinstance(args, dict) or item.get("name") not in STUDIO_TOOL_NAMES:
+                    raise ValueError("Invalid Studio tool")
+                result = self._studio_tool(item["name"], args)
+        except Exception:
+            result = {"error": "Studio update failed. Check the canvas before continuing."}
+        try:
+            self.check()
+            self.send({"type": "response.item.create", "event_id": uuid.uuid4().hex,
+                       "item": {"type": "function_call_output", "call_id": item["call_id"],
+                                "output": json.dumps(result, ensure_ascii=False)}})
+            self.send({"type": "response.create", "event_id": uuid.uuid4().hex})
+        except Exception:
+            self.close("Live interview connection ended")
+
+    def _live_event(self, event):
+        kind = event.get("type")
+        if kind == "response.event" and (self.draft_mode or getattr(self.bridge, "studio_id", None)):
+            nested = event.get("event") or {}
+            item = nested.get("item") or {}
+            call_id = item.get("call_id")
+            if (nested.get("type") == "response.output_item.done" and item.get("type") == "function_call"
+                    and item.get("status", "completed") == "completed" and isinstance(call_id, str)
+                    and call_id and call_id not in self.seen):
+                if len(self.seen) >= 128:
+                    self.close("Interview request limit reached")
+                    return
+                self.seen.add(call_id)
+                self.pool.submit(self._live_tool_call, item)
+        elif kind == "session.closed":
+            self.close()
+        elif kind == "error" and not (event.get("error") or {}).get("client_event_id"):
+            self.close("Live session failed")
+        elif kind in {"session.input_transcript.delta", "session.output_transcript.delta"}:
+            role = "user" if kind == "session.input_transcript.delta" else "assistant"
+            delta = event.get("delta")
+            if not isinstance(delta, str) or not delta:
+                return
+            with self.lock:
+                last = self.transcript[-1] if self.transcript else None
+                if not last or last["role"] != role or len(last["text"]) >= 12000:
+                    self.transcript.append({"role": role, "id": role + ":" + uuid.uuid4().hex, "text": ""})
+                    self.transcript = self.transcript[-200:]
+                self.transcript[-1]["text"] += delta[:12000]
+                self.transcript_dirty = True
+
     def _listen(self):
         try:
             while not self.closed.is_set():
@@ -541,6 +630,9 @@ class VoiceController:
                 except TimeoutError:
                     continue
                 event = json.loads(raw)
+                if self.route and self.route.live:
+                    self._live_event(event)
+                    continue
                 # Audio/token deltas can be numerous; they contain no actionable
                 # state here. The independent monitor checks revocation every
                 # second; tools and persisted/returned data also check at use.
@@ -570,6 +662,9 @@ class VoiceController:
             try:
                 self.check()
                 with self.lock:
+                    if getattr(self, "transcript_dirty", False):
+                        self.persist()
+                        self.transcript_dirty = False
                     active = [(key, dict(task)) for key, task in self.tasks.items()
                               if task.get("session_id") and task["status"] in {"running", "waiting_approval", "waiting_input"}]
                 for key, task in active:
@@ -605,6 +700,11 @@ class VoiceController:
             self.state, self.error = ("error" if error else "closed"), error
         try:
             if self.socket:
+                if self.route and self.route.live:
+                    try:
+                        self.socket.send(json.dumps({"type": "session.close"}))
+                    except Exception:
+                        pass
                 self.socket.close()
         finally:
             self.pool.shutdown(wait=False, cancel_futures=True)
@@ -645,7 +745,7 @@ def find(voice_id, handler):
         controller = _CALLS.get(voice_id) if isinstance(voice_id, str) else None
     if controller is None or controller.actor != actor_for(handler):
         raise PermissionError("Voice connection not found")
-    if not voice_access(handler):
+    if not (live_access(handler) if getattr(controller.bridge, "live", False) else voice_access(handler)):
         controller.close("Voice access expired or was revoked")
         raise PermissionError("Voice connection not found")
     return controller

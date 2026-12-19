@@ -20,6 +20,7 @@
   $('autoRead').checked = get('watch-auto-read') !== 'off';
   function show(name) {
     if (view === name && !$(name).hidden) return;
+    if(view==='finding' && name!=='finding')stopAudio();
     $('doneMark').classList.remove('fresh');
     if(view==='compose' && editingDecision && name!=='compose'){editingDecision=null;$('draft').value=previousDraft;}
     view=name;
@@ -93,6 +94,7 @@
   let ttsAbort;
   function stopAudio() {
     ttsAbort?.abort();ttsAbort=null;
+    $('findingLive').textContent='Luister & bespreek';
     audioSeq++; if(utter)window.speechSynthesis?.cancel();utter=null;
     if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null;}
     if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl='';$('read').textContent='Luister';
@@ -378,12 +380,18 @@
   function idle(){show('home');setMic(busy ? 'Versturen…' : 'Spreek');}
   const liveAudio=$('liveAudio');
   let liveEpoch=0, openingMic=false, liveConnected=false, liveFromKey=false, liveTimeout;
-  let liveVoice = null, liveModule = null;
+  let liveVoice = null, liveModule = null, liveBrief = '';
+  function selectBriefing(f){
+    center?.finding(f);
+    const text=window.SPJobReports?.result(f.body,f)?.body || f.body;
+    $('findingLive').hidden=f.kind!=='scout'||!text;
+    $('findingLive').onclick=()=>startLive(false,false,[f.bot,new Date(f.at*1000).toLocaleString('nl'),text].filter(Boolean).join(' · '));
+  }
   function loadLiveVoice() {
     if (!liveModule) {
       liveModule = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = new URL('static/realtime_voice.js?v=3', document.baseURI).href;
+        script.src = new URL('static/realtime_voice.js?v=4', document.baseURI).href;
         const failed=()=>{clearTimeout(deadline);script.onload=script.onerror=null;script.remove();reject(new Error('Live spraak laden mislukt'));};
         const deadline=setTimeout(failed,8000);
         script.onload=()=>{clearTimeout(deadline);resolve();};
@@ -413,14 +421,19 @@
     current:()=>sid,
     media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
     peer:()=>new RTCPeerConnection(),
-    connect:(session_id,sdp)=>api('voice/realtime/call',{body:{session_id,sdp,surface:'watch'}}),
+    connect:(session_id,sdp,live)=>api('voice/realtime/call',{body:{session_id,sdp,surface:'watch',
+      ...(live?{model:'gpt-live-1.2'}:{}),
+      ...(live&&liveBrief?{surface:'module',mode:'scout',language:'nl',context:liveBrief}:{})}}),
     snapshot:id=>api('voice/realtime/status?voice_id='+encodeURIComponent(id)),
     end:voice_id=>api('voice/realtime/end',{body:{voice_id},keepalive:true}),
-    audio:stream=>{liveAudio.srcObject=stream;liveAudio.muted=!$('autoRead').checked;liveAudio.play().catch(()=>{});},
+    audio:stream=>{liveAudio.srcObject=stream;liveAudio.muted=!liveBrief&&!$('autoRead').checked;liveAudio.play().catch(()=>{});},
     silence:()=>{},release:()=>{liveAudio.pause();liveAudio.srcObject=null;},
     status:(state,muted)=>{
       if(view!=='live')return;
-      if(state==='off')return;
+      if(state==='off'){
+        if(liveConnected)queueMicrotask(()=>{if(view==='live'&&liveVoice?.state==='off')endLive();});
+        return;
+      }
       $('live').dataset.state=state;
       $('liveState').textContent=({connecting:'Verbinden…',muted:'Microfoon uit',listening:'Ik luister',speaking:'Ik antwoord',thinking:'Even denken'})[state]||'Live';
       $('liveMic').disabled=state==='connecting';
@@ -453,17 +466,25 @@
     }
   };
   function endLive(message=''){
-    liveEpoch++;clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
+    liveEpoch++;liveBrief='';clearTimeout(liveTimeout);openingMic=false;liveVoice?.stop();idle();$('feedback').textContent=message;
   }
   async function liveUnavailable(){
+    if(liveBrief){
+      const text=liveBrief;
+      endLive();show('finding');speak(text);
+      $('findingLive').textContent='Stop audio';
+      return;
+    }
     if(liveFromKey){endLive('Live niet beschikbaar. Tik op Live om opnieuw te verbinden.');return;}
     endLive();await record('liveFallback');
     if(view==='home')$('feedback').textContent='Live niet beschikbaar. Spreek je opdracht in.';
   }
-  async function startLive(fromKey){
+  async function startLive(fromKey,work=false,brief=''){
     if(view==='live' || document.hidden)return;
     if(busy){show('work');return;}
     if(isRecording())return;
+    if(brief && ttsAbort){stopAudio();return;}
+    liveBrief=brief;
     liveFromKey=fromKey;selectedApp=null;newChat();
     const epoch=++liveEpoch;stopAudio();liveConnected=false;$('live').dataset.state='connecting';show('live');$('liveState').textContent='Verbinden…';$('liveMic').disabled=true;
     try{
@@ -473,12 +494,16 @@
         await liveUnavailable();
         return;
       }
+      if(liveBrief&&(!capability.live_model||liveBrief.length>40000)){await liveUnavailable();return;}
       await ensureSession(()=>epoch===liveEpoch);if(epoch!==liveEpoch)return;
       openingMic=true;liveTimeout=setTimeout(()=>endLive('Verbinding te traag. Tik op Spreek.'),30000);
-      await liveVoice.start(sid);
+      const live=!work&&!!capability.live_model;
+      if(!live&&capability.classic===false){endLive('Deze spraakmodus is niet beschikbaar.');return;}
+      await liveVoice.start(sid,{live,video:false});
     }catch{if(epoch===liveEpoch)await liveUnavailable();}
   }
   $('liveStart').onclick=()=>startLive(false);
+  $('liveWork').onclick=()=>startLive(false,true);
   document.addEventListener('sp-watch-live',()=>startLive(true));
   document.addEventListener('sp-watch-live-end',()=>{if(view==='live')endLive();});
   $('liveMic').onclick=()=>{liveAudio.play().catch(()=>{});liveVoice.mic(liveVoice.muted);};
@@ -496,7 +521,7 @@
     compose();
   }
   const library=bindWatchLibrary({api,show,currentView:()=>view,sid:()=>sid,home:idle,
-    seen:(id,n)=>center?.seen(id,n), live:id=>center?.live(id), finding:f=>center?.finding(f),
+    seen:(id,n)=>center?.seen(id,n), live:id=>center?.live(id), finding:selectBriefing,
     hasRun:()=>!!run, reply});
   center=bindWatchCenter({api,show,view:()=>view,sid:()=>sid,run:()=>run,library,
     composeDecision:q=>{previousDraft=$('draft').value;editingDecision=q;$('draft').value='';compose();},

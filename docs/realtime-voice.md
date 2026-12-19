@@ -1,4 +1,79 @@
-# Realtime voice in SynPulse
+# SynthPulse voice and live video
+
+On the direct OpenAI route, the web app starts GPT-Live-1.2 when enabled and
+allowed by model policy. The project key needs Live access. HTTPS or localhost,
+WebRTC and microphone permission are required. The server exchanges SDP at
+`POST /v1/live/sessions` with `store: false`, attaches a server-side event
+connection, and journals captions under the same access checks as voice calls.
+
+Choose **Share camera** or **Share screen** after connection. Sharing sends
+continuous video to OpenAI, even when the microphone is muted. Only one source
+can be shared. A new source replaces the previous one. Screen audio is excluded.
+Use the active stop button or browser stop control to stop sending video.
+Prior frames may remain in conversation context. The screen option requires
+browser support for getDisplayMedia and negotiated send-only H.264 video.
+No video track is captured on startup. Leaving the conversation ends sharing.
+
+The capability response includes `live_model` and `classic`. The client sends
+`model: "gpt-live-1.2"` for video calls. Omission retains classic behavior.
+Switching models starts a new call. GPT-Live is conversational. Choose
+**New call with tasks · 2.1** for engine work. Gateway-only installations keep the existing Realtime path. A gateway requirement never
+falls back to the direct Live endpoint.
+
+## Live in Studio and Watch
+
+In Studio, **Dagbriefing · Luister & bespreek** combines the current user's
+pending items with excerpts (up to 900 characters per Scout) from their latest
+available briefings. Under **Voor je uitgezocht → Per Scout**, the same action
+on a single briefing sends that report instead. Recent updates, the report
+reader, bot cards and the organisation feed also offer this action. The list
+comes from `GET /api/me/findings?surface=scouts` and uses the existing owner,
+profile, archive, project and redaction rules. Only successful Scout deliveries
+appear in the per-Scout list.
+
+The web panel starts a separate voice session with the selected context.
+A previously granted microphone can be used immediately. Otherwise a silent
+audio track lets the briefing play first. Choose **Microfoon aan** to join
+without reconnecting. Where available, a local browser voice can read text
+if Live cannot start. Live reading is generative and can paraphrase. The
+original report remains authoritative. Daily context is capped at 40,000
+characters. Longer individual briefings use local reading if available.
+
+In the Playbook editor, both Studio intakes, Bot Builder and process editor,
+describe or demonstrate a workflow and ask for a proposal. **Maak concept**
+requests one explicitly. Review it and use **Overnemen in editor** before
+saving normally. Proposed data stays in memory on the call until applied.
+The normal transcript journal remains enabled. These modes use the separately
+billed Responses backend under the same model checks as Quickscan. Their
+only tool is `propose_draft`. They cannot publish, change privileges or run
+jobs. Process maps reference existing published organisation playbooks.
+
+Playbook execution passes checklist progress to the coach. Roadmap discussion
+uses the current filtered projection. Help uses only the selected guide
+entry. These modes have no tools. The visible module context and any video
+shared by the user go to OpenAI. Leave the panel or end the call to stop.
+
+On Watch, **Live** starts an audio-only GPT-Live conversation when available.
+**Meer → Spraak met taken · 2.1** keeps the original task route. In Meldingen
+open a Scout report and choose **Luister & bespreek** for its spoken briefing.
+
+## Quickscan interviews
+
+Start a voice interview in Studio to use GPT-Live-1.2 with the same camera and
+screen controls. The interview starts with microphone audio enabled. Video is
+opt-in and stops on leaving the case. The capability flag `studio_live` requires
+both Live access and permission for the `gpt-5.4-mini` Responses backend.
+Delegated model usage is billed separately. Otherwise Studio uses its existing
+Realtime interview when allowed. Typed answers remain available.
+
+The Live request includes `surface: "studio"` and the linked `studio_id`.
+The server verifies the owner, edit access and linked session. Only the three
+Studio functions below are registered in this mode. Completed function calls
+arrive on the server sideband and are deduplicated by call ID. The server
+returns each result via `response.item.create` followed by `response.create`.
+The regular chat and Watch do not receive these Live interview functions.
+
+## GPT-Realtime-2.1 with tasks
 
 Realtime voice provides a native spoken conversation while the regular SynPulse
 engine works in separate visible chats. Short conversational answers come from
