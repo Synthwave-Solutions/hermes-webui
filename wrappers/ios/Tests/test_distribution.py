@@ -4,12 +4,37 @@ import shutil
 import plistlib
 import subprocess
 import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DistributionTests(unittest.TestCase):
+    def test_demo_packaging_rejects_missing_extra_and_linked_resources(self):
+        checker = ROOT / "Tools/check_demo.py"
+        with tempfile.TemporaryDirectory() as path:
+            site = Path(path) / "site"
+            site.mkdir()
+            for filename in ("index.html", "demo.css", "demo.js", "icon.png"):
+                (site / filename).write_bytes(b"fixture")
+
+            def verify():
+                return subprocess.run([sys.executable, checker, site], capture_output=True).returncode
+
+            self.assertEqual(verify(), 0)
+            unexpected = site / "other.html"
+            unexpected.write_text("external")
+            self.assertNotEqual(verify(), 0)
+            unexpected.unlink()
+            script = site / "demo.js"
+            script.write_bytes(b"")
+            self.assertNotEqual(verify(), 0)
+            script.unlink()
+            self.assertNotEqual(verify(), 0)
+            script.symlink_to(site / "index.html")
+            self.assertNotEqual(verify(), 0)
+
     def test_bad_arguments_are_rejected_before_xcode(self):
         for args in [[], ["x", "1.0.0", "1"], ["ABCDE67890", "1beta", "1"],
                      ["ABCDE67890", "1.0.0", "0"], ["ABCDE67890", "1.0.0", "../../escape"]]:

@@ -1,16 +1,23 @@
 name: SynthPulse iPhone
 on:
   workflow_dispatch:
+    inputs:
+      test_demo:
+        description: Run offline demo lifecycle on iPhone simulator
+        type: boolean
+        default: false
   push:
     branches: [feat/wrapper-ios]
     paths:
       - 'wrappers/ios/**'
+      - 'wrappers/demo/**'
       - '.github/workflows/wrapper-ios.yml'
       - 'static/apple-touch-icon.png'
       - 'static/synthwave-symbol.png'
   pull_request:
     paths:
       - 'wrappers/ios/**'
+      - 'wrappers/demo/**'
       - '.github/workflows/wrapper-ios.yml'
 permissions:
   contents: read
@@ -43,6 +50,7 @@ jobs:
           xcodebuild -project SynthPulse.xcodeproj -scheme SynthPulse \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+          python3 Tools/check_demo.py DerivedData/Build/Products/Debug-iphonesimulator/SynthPulse.app/site
           cd DerivedData/Build/Products/Debug-iphonesimulator
           plutil -lint SynthPulse.app/PrivacyInfo.xcprivacy
           ditto -c -k --keepParent SynthPulse.app SynthPulse-simulator.zip
@@ -51,3 +59,15 @@ jobs:
           name: SynthPulse-iOS-simulator
           path: wrappers/ios/DerivedData/Build/Products/Debug-iphonesimulator/SynthPulse-simulator.zip
           if-no-files-found: error
+      - name: Test offline demo on iPhone
+        if: github.event_name == 'workflow_dispatch' && inputs.test_demo
+        run: |
+          simulator=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(item["udid"] for runtime, entries in devices.items() if ".iOS-" in runtime
+                     for item in entries if item["name"].startswith("iPhone")))
+          ')
+          xcodebuild -project SynthPulse.xcodeproj -scheme SynthPulse \
+            -configuration Debug -destination "platform=iOS Simulator,id=$simulator" \
+            -derivedDataPath TestDerivedData -parallel-testing-enabled NO test

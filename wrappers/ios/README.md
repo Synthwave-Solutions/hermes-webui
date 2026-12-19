@@ -5,6 +5,24 @@ of nieuwer, de officiële Tailscale-app en Tailscale Serve op de Pi of VPS.
 Je hebt een geldig HTTPS-certificaat nodig. Houd de WebUI privé
 en gebruik voor dit adres uitsluitend Serve. Schakel Funnel hier uit.
 
+## Lokale demo
+
+Tik op **Lokale demo** op de verbindingspagina of bij een onbereikbare
+server. De demo opent Studio Noordlicht met fictieve gegevens. Probeer
+de Scouts, bekijk de agenda, bewerk een concept of loop een Playbook door.
+De voorleesfunctie gebruikt alleen een beschikbare lokale stem. Hiervoor zijn
+geen account, Tailscale of server nodig. De app stopt eventuele nieuwe
+verbindingspogingen, ook wanneer je de demo na een schermwissel hervat.
+**Sluit demo** brengt je terug naar de instellingen met het eerder ingevulde
+adres. De demo slaat geen wijzigingen op en verandert het bestaande profiel
+in de sleutelhanger niet.
+
+De demo draait in een aparte, tijdelijke WebView zonder sessie of native
+scriptkoppelingen. WebKit mag alleen de map met de vier gebundelde bestanden
+lezen. De app blokkeert netwerkbronnen, andere navigaties en toegang tot
+camera en microfoon. De demo biedt een rondleiding met voorbeelden.
+Voor beoordeling van livefuncties blijft een werkende testomgeving nodig.
+
 ## Installatie
 
 1. Open op een Mac met Xcode 16 of hoger de map `wrappers/ios`.
@@ -60,8 +78,20 @@ cc -std=gnu17 -Wall -Wextra -Werror -I App Tests/route.c App/Route.c -o /tmp/sp-
 /tmp/sp-route
 ```
 
+Controleer de bronbestanden met `python3 Tools/check_demo.py ../demo/site`.
+Dezelfde controle draait op de gegenereerde simulator-app en het archief.
+Open het gegenereerde project in Xcode en voer **Product → Test** uit op
+een nieuwe iPhone-simulator zonder opgeslagen profiel. De UI-test opent
+de demo, controleert of Studio Noordlicht verschijnt, hervat de app en
+verifieert het ingevulde adres na het sluiten. Dezelfde test is optioneel
+via de handmatig gestarte GitHub-workflow met de optie `test_demo`.
+
 Controleer op een fysieke iPhone vóór distributie het volgende.
 
+- Open de demo vanuit een verbindingsfout. Controleer in vliegtuigmodus de
+  bediening en laat de app langer open dan de automatische herhaalperiode.
+  Controleer ook met een bereikbaar netwerk dat de app tijdens de demo geen
+  serververbinding opzet, zelfs na terugkeer uit de achtergrond.
 - Zonder VPN blijft de PWA gesloten. Probeer ook publieke DNS-antwoorden
   en een onjuist certificaat. Een ongeldig adres mag het opgeslagen adres
   niet overschrijven.
@@ -121,7 +151,8 @@ GitHub-workflow bouwt uitsluitend een ongetekende simulatorversie.
   Tailscale-netwerk en een testaccount. Beschrijf in Review Notes hoe de
   reviewer de server instelt, een QR-code scant en functies test.
   Gebruik uitsluitend synthetische gegevens en houd de productieomgeving
-  afgeschermd. Deze wrapper heeft geen speciale reviewtoegang.
+  afgeschermd. De lokale demo is voor iedereen beschikbaar. Bespreek de
+  vereisten van Apple als je deze ter vervanging van testtoegang wilt inzetten.
 - `App/PrivacyInfo.xcprivacy` beschrijft als uitgangspunt de accountgebonden
   functies voor inloggen, berichten, bestanden, camera en spraak.
   De native code gebruikt de sleutelhanger, verwerkt QR-codes lokaal en

@@ -13,6 +13,9 @@ targets:
           - PrivacyInfo.xcprivacy
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: ../demo/site
+        type: folder
+        buildPhase: resources
       - path: ../../static/synthwave-symbol.png
         buildPhase: resources
     settings:
@@ -33,6 +36,18 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Gebruik je microfoon voor spraakgesprekken met SynthPulse.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Voeg een foto of video toe aan je gesprek.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Maak via Tailscale verbinding met je eigen SynthPulse-server.
+  SynthPulseUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: SynthPulse
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: solutions.synthwave.synthpulse.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
 schemes:
   SynthPulse:
     build:
@@ -40,3 +55,6 @@ schemes:
         SynthPulse: all
     run:
       config: Debug
+    test:
+      targets:
+        - SynthPulseUITests

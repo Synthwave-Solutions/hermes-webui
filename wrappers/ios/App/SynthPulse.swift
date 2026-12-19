@@ -10,7 +10,23 @@ struct SynthPulseApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if connection.phase == .online, let server = connection.server, let store = connection.store {
+                if connection.phase == .demo {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("Lokale demo").font(.headline)
+                            Spacer()
+                            Button("Sluit demo") { connection.settings() }
+                                .frame(minHeight: 44)
+                        }
+                        .padding(.horizontal, 16)
+                        .foregroundStyle(.white)
+                        .background(Color.navy)
+                        LocalDemo {
+                            guard connection.phase == .demo else { return }
+                            connection.settings("De lokale demo kon niet worden geopend.")
+                        }
+                    }
+                } else if connection.phase == .online, let server = connection.server, let store = connection.store {
                     Workspace(server: server, store: store, onFailure: connection.offline)
                         .safeAreaInset(edge: .top, spacing: 0) {
                             HStack {
@@ -96,7 +112,20 @@ private struct Setup: View {
                             Button("Nu opnieuw verbinden") { connection.connect() }
                                 .buttonStyle(.borderedProminent)
                             Button("Server wijzigen") { connection.settings() }
-                        case .online: EmptyView()
+                        case .online, .demo: EmptyView()
+                        }
+                        if connection.phase == .settings || connection.phase == .offline {
+                            Divider()
+                            Button {
+                                editing = false
+                                connection.demo()
+                            } label: {
+                                Label("Lokale demo", systemImage: "play.circle")
+                                    .frame(maxWidth: .infinity, minHeight: 32)
+                            }
+                            .buttonStyle(.bordered)
+                            Text("Probeer SynthPulse met voorbeeldgegevens, zonder serververbinding.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                     .padding(22)

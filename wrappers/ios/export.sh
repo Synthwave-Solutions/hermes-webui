@@ -41,6 +41,7 @@ xcodebuild -project SynthPulse.xcodeproj -scheme SynthPulse \
   MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" archive
 app="$archive/Products/Applications/SynthPulse.app"
 codesign --verify --strict "$app"
+python3 Tools/check_demo.py "$app/site"
 plutil -lint "$app/PrivacyInfo.xcprivacy"
 [[ $(plutil -extract CFBundleVersion raw "$app/Info.plist") == "$build" ]]
 [[ $(plutil -extract CFBundleShortVersionString raw "$app/Info.plist") == "$version" ]]

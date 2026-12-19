@@ -53,7 +53,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 final class Connection: ObservableObject {
-    enum Phase { case settings, checking, online, offline }
+    enum Phase { case settings, checking, online, offline, demo }
     @Published var text = ""
     @Published private(set) var phase: Phase = .settings
     @Published private(set) var message = ""
@@ -79,6 +79,14 @@ final class Connection: ObservableObject {
         message = error
     }
 
+    func demo() {
+        // Keep the address and Keychain profile. Invalidate retries and
+        // callbacks before creating the isolated offline WebView.
+        stop()
+        phase = .demo
+        message = ""
+    }
+
     func forget() {
         settings()
         guard Profile.forget() else {
@@ -102,6 +110,7 @@ final class Connection: ObservableObject {
 
     func foreground(_ visible: Bool) {
         active = visible
+        guard phase != .demo else { return }
         if !visible && phase != .settings {
             // Drop old TCP pipes and media before iOS suspends the app.
             stop()
@@ -112,18 +121,22 @@ final class Connection: ObservableObject {
     }
 
     func offline() {
+        guard phase == .online || phase == .checking else { return }
         stop()
         message = "Controleer of Tailscale aanstaat en je Pi of VPS bereikbaar is."
         phase = .offline
         if active {
+            let id = attempt
             task = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                self?.connect()
+                guard let self, self.attempt == id, self.phase == .offline else { return }
+                self.connect()
             }
         }
     }
 
     func connect() {
+        guard phase != .demo else { return }
         stop()
         guard let endpoint = Server(text) else {
             settings("Vul het volledige HTTPS-adres van Tailscale Serve in, zonder pad of inloggegevens.")
@@ -134,6 +147,7 @@ final class Connection: ObservableObject {
         message = ""
         let id = attempt
         task = Task { [weak self] in
+            guard !Task.isCancelled, self?.attempt == id else { return }
             let route = await Task.detached { Route(endpoint) }.value
             guard let self, self.attempt == id else { return }
             guard let route else { self.offline(); return }
