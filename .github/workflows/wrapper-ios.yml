@@ -29,6 +29,11 @@ jobs:
         run: |
           cc -std=gnu17 -Wall -Wextra -Werror -I App Tests/route.c App/Route.c -o "$RUNNER_TEMP/route"
           "$RUNNER_TEMP/route"
+      - name: Check distribution inputs without signing
+        run: |
+          bash -n export.sh
+          python3 Tests/test_distribution.py
+          plutil -lint ExportOptions.plist App/PrivacyInfo.xcprivacy
       - name: Generate project
         run: |
           brew install xcodegen
@@ -39,6 +44,7 @@ jobs:
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
           cd DerivedData/Build/Products/Debug-iphonesimulator
+          plutil -lint SynthPulse.app/PrivacyInfo.xcprivacy
           ditto -c -k --keepParent SynthPulse.app SynthPulse-simulator.zip
       - uses: actions/upload-artifact@v4
         with:

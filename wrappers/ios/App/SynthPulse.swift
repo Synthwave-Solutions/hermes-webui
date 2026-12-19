@@ -73,6 +73,7 @@ private struct Setup: View {
                                     .accessibilityLabel("Server-URL")
                                     .onSubmit { connection.connect() }
                             }
+                            ServerScannerButton(connection: connection)
                             if !connection.message.isEmpty {
                                 Text(connection.message).foregroundStyle(.red)
                             }
@@ -144,7 +145,7 @@ struct Workspace: UIViewRepresentable {
         web.setMicrophoneCaptureState(.none, completionHandler: nil)
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         private let page: Workspace
         init(_ page: Workspace) { self.page = page }
 

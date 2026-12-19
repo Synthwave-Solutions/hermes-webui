@@ -74,3 +74,65 @@ Controleer op een fysieke iPhone vóór distributie het volgende.
 
 Verwijder de app om terug te keren naar de PWA in Safari. Gebruik eerst
 **Server vergeten** om ook het profiel uit de sleutelhanger te wissen.
+
+## Serveradres scannen
+
+Op ondersteunde iPhones kan **Scan een QR-code** het serveradres invullen.
+Laat de QR-code alleen de volledige HTTPS-URL bevatten. De scanner verwerkt
+het beeld op de iPhone. Tik de code aan en controleer het ingevulde adres,
+inclusief de poort, vóór je **Bewaar en verbind** kiest. De scanner opent
+geen links en blijft dezelfde URL- en netwerkcontroles gebruiken.
+Controleer ook ongeldige codes, geweigerde cameratoegang en het sluiten van
+de scanner. Handmatig invullen moet steeds mogelijk blijven.
+
+## Lokale distributie voor App Store Connect
+
+Gebruik een Mac met [Xcode 26 of hoger en de iOS 26 SDK of hoger](https://developer.apple.com/support/upcoming-requirements/).
+Registreer de definitieve bundle identifier uit `project.yml` bij het juiste
+Apple Developer-team. Configureer automatische ondertekening in Xcode met
+de benodigde certificaten en profielen. Maak het bijbehorende apprecord in
+App Store Connect aan. Het script wijzigt geen developerportal-instellingen.
+
+Voer vanuit `wrappers/ios` de controles uit. Gebruik je eigen Team ID, versie
+en een nieuw positief geheel buildnummer per distributie.
+
+```sh
+python3 Tests/test_distribution.py
+./export.sh "$TEAM_ID" 1.0.0 1 --plan
+./export.sh "$TEAM_ID" 1.0.0 1
+```
+
+Met `--plan` valideert het script alleen de argumenten. Bij de daadwerkelijke
+export maakt het een nieuwe map in `Releases/` met het Xcode-archief en
+`export/SynthPulse.ipa`. Het script controleert de handtekening van het
+archief, de versie, het buildnummer en de aanwezigheid van het privacymanifest.
+De [export](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/)
+blijft lokaal. Bewaar het archief voor symbolen en eventuele diagnose. De
+GitHub-workflow bouwt uitsluitend een ongetekende simulatorversie.
+
+### Nog te controleren vóór een App Store-inzending
+
+- Test alle functies op een iPhone en valideer het ondertekende archief
+  in Xcode Organizer. Controleer het uiteindelijke appicoon, de screenshots,
+  de leeftijdsclassificatie, de support-URL en de exportcompliance.
+- De [App Review-richtlijnen](https://developer.apple.com/app-store/review/guidelines/)
+  vereisen bruikbare reviewtoegang en voldoende eigen functionaliteit.
+  Regel een aparte werkende testomgeving, toegang tot het bijbehorende
+  Tailscale-netwerk en een testaccount. Beschrijf in Review Notes hoe de
+  reviewer de server instelt, een QR-code scant en functies test.
+  Gebruik uitsluitend synthetische gegevens en houd de productieomgeving
+  afgeschermd. Deze wrapper heeft geen speciale reviewtoegang.
+- `App/PrivacyInfo.xcprivacy` beschrijft als uitgangspunt de accountgebonden
+  functies voor inloggen, berichten, bestanden, camera en spraak.
+  De native code gebruikt de sleutelhanger, verwerkt QR-codes lokaal en
+  bevat geen advertentie-SDK. Er zijn geen directe aanroepen gevonden van
+  de [API-categorieën waarvoor een reden vereist is](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+- Genereer een [privacyrapport](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
+  uit het archief en controleer dat tegen de daadwerkelijke server,
+  bewaartermijnen, AI-providers en ingeschakelde integraties. Controleer
+  ook welke audio, beelden, transcripties en gebruiksgegevens buiten het
+  apparaat worden bewaard. Pas de declaraties zo nodig aan.
+  Voor de [App Store-privacyvragen](https://developer.apple.com/app-store/app-privacy-details/)
+  telt ook het verkeer vanuit de WebView mee. Publiceer een privacyverklaring
+  die de daadwerkelijke gegevensverwerking, aanbieders, rechten, toestemming
+  en verwijdermogelijkheden beschrijft.

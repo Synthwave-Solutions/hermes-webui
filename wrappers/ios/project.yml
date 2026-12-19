@@ -9,6 +9,10 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - PrivacyInfo.xcprivacy
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: ../../static/synthwave-symbol.png
         buildPhase: resources
     settings:
@@ -25,7 +29,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: SynthPulse
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: Deel je camera tijdens een gesprek met SynthPulse.
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan de QR-code van je server of deel je camera tijdens een gesprek met SynthPulse.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Gebruik je microfoon voor spraakgesprekken met SynthPulse.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Voeg een foto of video toe aan je gesprek.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Maak via Tailscale verbinding met je eigen SynthPulse-server.
