@@ -30,6 +30,15 @@ jobs:
           cache-dependency-path: wrappers/desktop/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: node --test macos/mas.test.cjs
+      - name: Check sandbox plists and unsigned universal MAS packaging
+        if: matrix.arch == 'arm64'
+        env:
+          SYNTHPULSE_MAS_REHEARSAL: '1'
+        run: |
+          plutil -lint macos/store.plist macos/inherit.plist
+          npm exec -- electron-builder --config macos/store.cjs --mac mas --universal --publish never
+          lipo dist/store-check/mas*/SynthPulse.app/Contents/MacOS/SynthPulse -verify_arch x86_64 arm64
       - run: npm exec -- electron test/launch.cjs
       - name: Build development DMG and ZIP
         env:

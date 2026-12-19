@@ -1,2 +1,6 @@
 /dist/
 /node_modules/
+*.p12
+*.p8
+*.provisionprofile
+*.mobileprovision
