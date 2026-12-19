@@ -64,6 +64,7 @@
         </div>
         <button data-ml="sound" hidden>▶ ${tr('Geluid aan','Enable audio')}</button>
         <p class="ml-notice"></p>
+        <div class="ml-work" aria-live="polite" hidden></div>
         <button data-ml="draft" hidden>${tr('Maak concept','Create draft')}</button>
         <details hidden><summary>${tr('Controleer concept','Review proposal')}</summary>
           <pre></pre><button data-ml="apply">${tr('Overnemen in editor','Apply in editor')}</button>
@@ -149,6 +150,32 @@
         },6000);
       }
     }
+    let workKey;
+    function showWork(tasks){
+      if(!valid()||mode!=='scout')return;
+      const key=JSON.stringify(tasks);
+      if(key===workKey)return;
+      workKey=key;
+      const list=q('.ml-work');
+      list.hidden=!tasks.length;
+      list.replaceChildren();
+      for(const task of tasks){
+        const row=document.createElement('section'), heading=document.createElement('b');
+        const status=['starting','running','done','waiting_approval','waiting_input','error'].includes(task.status)?task.status:'unknown';
+        heading.textContent='Super Agent · '+t('voice_workspace_task_'+status);
+        const description=document.createElement('p');
+        description.textContent=String(task.error||task.result||task.title||'').slice(0,350);
+        row.append(heading,description);
+        if(task.session_id && /^[a-zA-Z0-9_-]+$/.test(task.session_id)){
+          const link=document.createElement('a');
+          link.href=new URL('session/'+task.session_id,document.baseURI).href;
+          link.target='_blank';link.rel='noopener';
+          link.textContent=tr('Open werkchat ↗','Open work chat ↗');
+          row.append(link);
+        }
+        list.append(row);
+      }
+    }
     function fallback(){
       if(!valid()||c.reading)return;
       if(c.silent){c.silent.close().catch(()=>{});c.silent=null;}
@@ -231,7 +258,7 @@
             surface:'module',mode,context:reference.slice(0,40000),language:en()?'en':'nl'}),
           snapshot:id=>api('/api/voice/realtime/status?voice_id='+encodeURIComponent(id),{retries:0,timeoutToast:false}),
           end:voice_id=>post('/api/voice/realtime/end',{voice_id},{keepalive:true,timeoutToast:false}),
-          status:update,proposal:showProposal,
+          status:update,proposal:showProposal,tasks:showWork,
           error:()=>{if(!started)fallback();else notice(tr('Verbinding onderbroken.','Connection interrupted.'));},
           transcript:entries=>{
             if(!entries.length)return;

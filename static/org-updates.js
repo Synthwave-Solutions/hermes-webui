@@ -63,7 +63,7 @@
       }
       const row = rows[index]; close(true);
       if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
-      if (button.hasAttribute('data-read')) view.read(row, anchor || button);
+      if (button.hasAttribute('data-read')) view.read(row, anchor || button, rows);
       if (button.hasAttribute('data-chat')) void view.discuss(row, anchor || button);
     });
     on(document,'pointerdown',e => { if (!bubble.contains(e.target) && !anchor?.contains(e.target)) close(); }, {capture:true});
@@ -250,7 +250,7 @@
         if (!card || key !== scope() || !window.SynthPulseWorkspace?.allowed('chat')) return;
         const row = matches[Number(card.dataset.findingIndex)];
         if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
-        if (button.hasAttribute('data-finding-read')) view.read(row, button);
+        if (button.hasAttribute('data-finding-read')) view.read(row, button, matches);
         if (button.hasAttribute('data-finding-chat')) void view.discuss(row, button);
       };
     }

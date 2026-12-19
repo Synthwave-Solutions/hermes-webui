@@ -196,3 +196,27 @@ def test_camera_policy_only_on_voice_shell():
         assert ('camera=(self)' in policy) is allowed
         assert ('display-capture=(self)' in policy) is allowed
         assert 'microphone=(self)' in policy
+
+
+@pytest.mark.parametrize("module,allowed", [(True, True), (False, True), (True, False), (False, False)])
+def test_scout_work_requires_backend_permission(monkeypatch, module, allowed):
+    from api import routes, realtime_voice_runtime as runtime
+    from api.governance import enforce
+    monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email":"owner@example.test"})
+    monkeypatch.setattr(routes, "get_session", lambda *a, **k: SimpleNamespace(cron_job={"kind":"scout"}))
+    monkeypatch.setattr(routes, "_session_visible_to_request", lambda *a: True)
+    monkeypatch.setattr(runtime, "live_access", lambda h, studio=False: not studio or allowed)
+    registered = []
+    monkeypatch.setattr(runtime, "register", registered.append)
+    calls = []
+    monkeypatch.setattr(voice, "create_call", lambda *a, **kw: calls.append(kw) or ("v=0", "rtc_fixture"))
+    data = {"surface":"module", "mode":"scout", "context":"selected report"} if module else {"scout_context":"selected report"}
+    handler = Handler({"session_id":"voicefixture1", "model":voice.LIVE_MODEL, "sdp":"v=0", **data})
+    voice.handle(handler)
+    assert handler.status == 200
+    assert registered[0].bridge.scout_work is allowed
+    config = calls[0]["module_config"] or {}
+    assert ("delegation" in config) == allowed
+    if allowed:
+        assert "selected report" in config["instructions"]
+        assert ("input" in config) == module

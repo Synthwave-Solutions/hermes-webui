@@ -25,7 +25,7 @@ test('Studio uses one call for listening, speaking, video and guarded draft revi
       if(path.endsWith('new'))return {session:{session_id:'fixture'}};
       if(path.endsWith('call')){calls.push(JSON.parse(o.body));return {voice_id:'voice',sdp:'v=0'};}
       if(path.endsWith('end'))ended.push(JSON.parse(o.body).voice_id);
-      return {proposal:window.proposal};
+      return {proposal:window.proposal,tasks:window.tasks};
     };
     window.RTCPeerConnection=class {
       constructor(){this.iceGatheringState='complete';}
@@ -46,6 +46,12 @@ test('Studio uses one call for listening, speaking, video and guarded draft revi
   assert.deepEqual(await page.evaluate(()=>[calls[0].context,micRequests,calls.length]),['Scout A\nBelangrijke update',0,1]);
   await page.click('[data-ml=mic]');
   await page.waitForFunction(()=>window.mic?.enabled);
+  await page.evaluate(()=>{window.tasks=[{session_id:'child',title:'<b>Gmail</b>',status:'waiting_approval'}];});
+  await page.waitForSelector('.ml-work a');
+  assert.equal(await page.locator('.ml-work a').getAttribute('href'),'http://localhost/session/child');
+  assert.equal(await page.locator('.ml-work p').textContent(),'<b>Gmail</b>');
+  await page.evaluate(()=>{window.tasks=[{session_id:'child',status:'done',result:'Opgeslagen'}];});
+  await page.waitForFunction(()=>document.querySelector('.ml-work p')?.textContent==='Opgeslagen');
   await page.click('[data-ml=camera]');
   await page.waitForFunction(()=>window.video?.readyState==='live');
   await page.click('[data-ml=interrupt]');

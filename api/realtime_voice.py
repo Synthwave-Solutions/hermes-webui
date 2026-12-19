@@ -380,6 +380,7 @@ def handle(handler, *, capability=False):
         if body.get("model", MODEL) not in (LIVE_MODEL, MODEL):
             return bad(handler, "Unknown voice model", 400)
         studio_id = module_config = draft_mode = None
+        scout_work_enabled = False
         if body.get("model") == LIVE_MODEL:
             if body.get("surface") == "studio":
                 studio_id = body.get("studio_id")
@@ -388,11 +389,18 @@ def handle(handler, *, capability=False):
             elif watch or body.get("surface") == "module":
                 from api.live_modules import DRAFTS, configure
                 mode = "watch" if watch else body.get("mode")
-                module_config = configure(mode, body.get("context", ""), body.get("language"), STUDIO_BACKEND)
+                scout_work_enabled = mode == "scout" and live_access(handler, studio=True)
+                backend = STUDIO_BACKEND if mode != "scout" or scout_work_enabled else None
+                module_config = configure(mode, body.get("context", ""), body.get("language"), backend)
                 if mode in DRAFTS:
                     if not live_access(handler, studio=True):
                         return bad(handler, "Live drafting unavailable", 403)
                     draft_mode = mode
+            elif (getattr(session, "cron_job", None) or {}).get("kind") == "scout" and live_access(handler, studio=True):
+                from api.live_modules import configure
+                scout_work_enabled = True
+                module_config = configure("scout", body.get("scout_context", ""), "nl", STUDIO_BACKEND,
+                                          read_aloud=False)
             if route.kind != "direct" or not live_access(handler):
                 return bad(handler, "Live video is not available for this profile", 403)
             route = route._replace(live=True)
@@ -402,6 +410,7 @@ def handle(handler, *, capability=False):
         bridge.live = route.live
         bridge.studio_id = studio_id
         bridge.draft_mode = draft_mode
+        bridge.scout_work = scout_work_enabled
         transcriber = None if route.live else select_transcriber(handler, route)
         if not route.live and not transcriber:
             return bad(handler, "Voice is not allowed by your current policy", 403)

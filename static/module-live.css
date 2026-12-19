@@ -29,3 +29,5 @@
 .sp-module-live details {margin-top:10px}
 .sp-module-live video {display:block;margin-bottom:10px;width:100%;max-height:24dvh;border-radius:12px;background:#121923}
 .sp-module-live :focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.sp-module-live .ml-work section {padding:10px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.sp-module-live .ml-work a {color:var(--accent);text-decoration:underline}

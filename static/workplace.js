@@ -16,6 +16,7 @@
     visible_bots:'de getoonde bots', directory_scouts:'Scouts', retry_updates:'Botupdates opnieuw laden', bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
+    previous_report:'Vorige', next_report:'Volgende',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
     recent_chats:'Recente gesprekken', recent_runs:'Laatst uitgevoerde taken', no_chats:'Nog geen recente gesprekken.', no_runs:'Nog geen uitgevoerde taken in deze weergave.',
     projects:'Projecten', chart:'Botorganogram', agenda:'Taakagenda', navigate:'Alle onderdelen',
@@ -49,6 +50,7 @@
     visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
+    previous_report:'Previous', next_report:'Next',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
     recent_chats:'Recent conversations', recent_runs:'Recently run tasks', no_chats:'No recent conversations yet.', no_runs:'No task runs in this view yet.',
     projects:'Projects', chart:'Bot org chart', agenda:'Task calendar', navigate:'All destinations',
@@ -562,7 +564,7 @@
     return opened;
   }
   const findingScope = () => JSON.stringify([window.__GOV_ME__?.email, typeof S !== 'undefined' && S.activeProfile]);
-  let findingsScope, perScout = false, feedRequest = 0;
+  let findingsScope, nextBefore, perScout = false, feedRequest = 0;
   function scoutControl(row) {
     // The personal feed contains only Scouts and omits kind. Org feeds also include tasks.
     if (!window.SPLive || (row.kind && row.kind !== 'scout') || !row.body?.trim()) return '';
@@ -581,26 +583,74 @@
       <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
   }
 
-  function readFinding(row, button) {
-    const scope = findingScope();
+  function readFinding(row, button, feed = [row], before = null) {
+    const scope = findingScope(), rows = feed.slice();
+    let index = rows.indexOf(row), loading = false;
     const dialog = document.createElement('dialog');
     dialog.className = 'wp-finding-reader';
     dialog.setAttribute('aria-labelledby', 'wpFindingReaderTitle');
-    dialog.innerHTML = `<header>${findingAuthor(row, true)}
+    dialog.innerHTML = `<header><div></div>
       <button type="button" class="sm-btn" data-reader-close>${H(w('findings_close'))}</button></header>
-      <div class="wp-finding-body"></div><footer>${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>`;
-    const body = dialog.querySelector('.wp-finding-body');
-    if (row.responsible) body.innerHTML = reportHeading(row);
-    body.append(findingDocument(row.body));
-    if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
-    document.body.append(dialog);
+      <nav><button type="button" class="om-link" data-reader-prev>← ${H(w('previous_report'))}</button>
+      <span role="status"></span>
+      <button type="button" class="om-link" data-reader-next>${H(w('next_report'))} →</button></nav>
+      <div class="wp-finding-body"></div><footer></footer>`;
+    const body = dialog.querySelector('.wp-finding-body'), footer = dialog.querySelector('footer');
+    const nav = dialog.querySelector('nav'), prev = nav.querySelector('[data-reader-prev]');
+    const next = nav.querySelector('[data-reader-next]'), status = nav.querySelector('span');
     const dismiss = () => dialog.close();
+    const current = () => scope === findingScope() && allowed('chat');
+    function draw() {
+      row = rows[index];
+      nav.hidden = rows.length < 2 && !before;
+      prev.disabled = index === 0;
+      next.disabled = index === rows.length - 1 && !before;
+      status.textContent = (index + 1) + ' / ' + rows.length + (before ? '+' : '');
+      dialog.querySelector('header>div').innerHTML = findingAuthor(row, true);
+      body.innerHTML = row.responsible ? reportHeading(row) : '';
+      body.append(findingDocument(row.body));
+      if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
+      body.scrollTop = 0;
+      footer.innerHTML = `${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>`;
+    }
+    async function move(step) {
+      if (!current()) return dismiss();
+      if (loading || (step < 0 ? prev : next).disabled) return;
+      if (index + step === rows.length && before) {
+        loading = true;
+        prev.disabled = next.disabled = true;
+        status.textContent = w('loading');
+        try {
+          const page = await call('/api/me/findings?before=' + encodeURIComponent(before));
+          if (!dialog.open || !current()) return dismiss();
+          if (!Array.isArray(page?.findings)) throw new Error();
+          rows.push(...page.findings);
+          before = page.next_before;
+        } catch (_e) {
+          prev.disabled = index === 0;
+          next.disabled = false;
+          status.textContent = w('failed');
+          return;
+        } finally { loading = false; }
+      }
+      index = Math.min(index + step, rows.length - 1);
+      draw();
+      const direction = step < 0 ? prev : next;
+      (direction.disabled ? dialog.querySelector('h2') : direction).focus({preventScroll:true});
+    }
+    prev.onclick = () => move(-1);
+    next.onclick = () => move(1);
     dialog.querySelector('[data-reader-close]').onclick = dismiss;
-    dialog.querySelector('[data-finding-live]')?.addEventListener('click', () => {
+    footer.onclick = ev => {
+      const action = ev.target.closest('button');
+      if (!action) return;
       dismiss();
-      if (scope === findingScope()) void listenFinding(row);
-    });
-    dialog.querySelector('[data-reader-chat]').onclick = () => { dismiss(); void discussFinding(row, button); };
+      if (!current()) return;
+      if (action.hasAttribute('data-finding-live')) void listenFinding(row);
+      else if (action.hasAttribute('data-reader-chat')) void discussFinding(row, button);
+    };
+    draw();
+    document.body.append(dialog);
     dialog.addEventListener('click', ev => {
       if (ev.target !== dialog) return;
       const box = dialog.getBoundingClientRect();
@@ -643,6 +693,7 @@
       if (scope !== findingScope()) return;
       findingsScope = scope;
       findings = result.findings;
+      nextBefore = result.next_before;
       findingsFailed = false;
     } catch (_e) {
       if (token !== Wp.token || request !== feedRequest) return;
@@ -652,6 +703,13 @@
     if (section) section.innerHTML = findingsHtml();
   }
 
+  let selectedReport;
+  function selectedScoutContext(sid) {
+    if (!selectedReport || selectedReport.sid !== sid || selectedReport.scope !== findingScope()
+        || typeof _pendingSelections === 'undefined') return '';
+    const chip = _pendingSelections.find(item => item === selectedReport.chip);
+    return chip ? (chip.name + '\n' + chip.text).slice(0,40000) : '';
+  }
   async function discussFinding(row, button) {
     button.disabled = true;
     try {
@@ -667,7 +725,10 @@
             el.dataset.reportRun === row.run_at && el.dataset.reportJob === row.job_id);
           match?.scrollIntoView({block:'center'});
         }
-        _addNamedContextBlock(row.body, [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · '));
+        const id = _addNamedContextBlock(row.body, [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · '));
+        if (scoutControl(row) && typeof _pendingSelections !== 'undefined') {
+          selectedReport = {sid:row.session_id, scope:findingScope(), chip:_pendingSelections.find(item=>item.id===id)};
+        }
         document.getElementById('msg')?.focus({preventScroll:true});
       }
     } catch (_e) { showToast(w('failed')); }
@@ -845,7 +906,7 @@
       if (b.hasAttribute('data-finding-live')) { void listenFinding(row); return; }
       if (b.hasAttribute('data-finding-chat')) { void discussFinding(row, b); return; }
       if (b.hasAttribute('data-finding-read')) {
-        readFinding(row, b);
+        readFinding(row, b, findings, nextBefore);
         return;
       }
     }
@@ -865,6 +926,6 @@
     const setup = Wp.body?.querySelector('[data-wp-setup]');
     if (setup) setup.innerHTML = html;
   }
-  window.SPReportView = {scoutControl, listenFinding, author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
+  window.SPReportView = {selectedScoutContext, scoutControl, listenFinding, author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
   window.SPWorkplace = { render, updateSetup, refreshRecent, title: () => w('title'), invalidate: () => { Wp.at = 0; ctxAt = 0; } };
 })();

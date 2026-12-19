@@ -266,6 +266,7 @@ if(typeof document!=='undefined') (function(){
     visualError:key=>showToast(text(key)),
     peer:()=>new RTCPeerConnection(),
     connect:(sid,sdp,live,studioId)=>api('/api/voice/realtime/call',{method:'POST',body:JSON.stringify({session_id:sid,sdp,
+      ...(live&&!studioId?{scout_context:window.SPReportView?.selectedScoutContext?.(sid)}:{}),
       ...(studioId?{surface:'studio',studio_id:studioId}:{}),model:live?'gpt-live-1.2':'gpt-realtime-2.1'}),retries:0}),
     snapshot:voiceId=>api('/api/voice/realtime/status?voice_id='+encodeURIComponent(voiceId),{retries:0,timeoutToast:false}),
     end:voiceId=>api('/api/voice/realtime/end',{method:'POST',body:JSON.stringify({voice_id:voiceId}),keepalive:true,retries:0,timeoutToast:false}),

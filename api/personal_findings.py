@@ -237,13 +237,21 @@ def _latest_scouts(source):
     return sorted(latest.values(), key=lambda row: (row["at"], row["session_id"]), reverse=True)
 
 
-def handle(handler, *, watch=False, org=False, scouts=False):
+def handle(handler, *, watch=False, org=False, scouts=False, before=None):
     from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
 
     email = str(request_owner_email(handler) or "").strip().lower()
     payload = {"findings": [], **({"scout_findings": []} if org else {})}
     if not email:
         return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})
+    cursor = None
+    if before is not None:
+        run_at, _, sid = before.partition("|")
+        stamp = delivery.parse_run_at(run_at)
+        if not stamp or not is_safe_session_id(sid):
+            return bad(handler, "Invalid findings cursor", 400)
+        cursor = (stamp.timestamp(), sid)
+    next_before = None
     allowed = {}
     isolated = _is_isolated_profile_mode()
 
@@ -267,10 +275,20 @@ def handle(handler, *, watch=False, org=False, scouts=False):
 
             rows = _org_recent(_notification_results(email, allowed_profile, org=True, can_read_job=can_read_job))
             payload["scout_findings"] = _org_recent(_personal_results(email, allowed_profile, org=True))
-        else:
-            results = _notification_results if watch else _personal_results
-            rows = nlargest(30 if watch else HOME_LIMIT, results(email, allowed_profile),
+        elif watch:
+            rows = nlargest(30, _notification_results(email, allowed_profile),
                             key=lambda row: (row["at"], row["session_id"]))
+        else:
+            # The cursor only narrows the owner's current authorised results.
+            # Tie-break on chat ID so simultaneous deliveries survive page boundaries.
+            def order(row):
+                return row["at"], row["session_id"]
+
+            source = _personal_results(email, allowed_profile)
+            rows = nlargest(HOME_LIMIT + 1, (r for r in source if not cursor or order(r) < cursor), key=order)
+            if len(rows) > HOME_LIMIT:
+                rows.pop()
+                next_before = f"{rows[-1]['run_at']}|{rows[-1]['session_id']}"
         redact = bool(load_settings().get("api_redact_enabled", True))
         labels = {}
         payload["findings"] = rows
@@ -282,6 +300,8 @@ def handle(handler, *, watch=False, org=False, scouts=False):
                 labels[profile] = _redact_text(cron_bots.bot_label(profile), _enabled=redact)
             row["bot"] = labels[profile]
             row["body"] = delivery._truncate_body(_redact_text(row["body"], _enabled=redact))
+        if next_before:
+            payload["next_before"] = next_before
         return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})
     except (OSError, ValueError):
         return bad(handler, "Personal findings could not be loaded", 503)

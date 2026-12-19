@@ -673,3 +673,9 @@ def test_scout_delivery_is_a_conversation_and_existing_chat_is_upgraded(bots_env
     assert after['owner_email']==ALICE and after['messages']==before['messages']
     fresh,created = cron_bots.ensure_job_chat(dict(scout,id='fresh-scout'), 'scout', ALICE)
     assert created and _read_session(bots_env,fresh)['cron_job']['kind']=='scout'
+
+
+def test_scout_scheduled_instructions_do_not_disable_interactive_tools(tmp_path):
+    text = cron_bots.job_context_text(_job("s1", managed_by="scout"), "default", tmp_path)
+    assert "Super Agent" in text and "Gmail drafts without sending" in text
+    assert "Gmail drafts" not in cron_bots.job_context_text(_job("s1"), "default", tmp_path)

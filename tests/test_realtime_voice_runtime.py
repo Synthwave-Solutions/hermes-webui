@@ -404,3 +404,60 @@ def test_live_case_link_must_still_be_editable_and_owned(change):
     doc.update(change)
     with pytest.raises(PermissionError):
         runtime.LoopbackBridge.studio_use_case(bridge)
+
+
+def test_scout_live_work_requires_speech_and_dispatches_once(controller):
+    controller.scout_work = True
+
+    def send(item):
+        controller._live_event({"type": "response.event", "event": {
+            "type": "response.output_item.done", "item": item}})
+        return json.loads(controller.socket.events[-2]["item"]["output"])
+
+    controller._live_event({"type": "session.output_transcript.delta", "delta": "Save this report"})
+    assert "error" in send(tool("read"))
+    controller._live_event({"type": "session.input_transcript.delta", "delta": "Save a Gmail draft"})
+    assert "error" in send(tool("wrong", "studio_capture", step="discover", input="x"))
+    assert "error" in send(tool("parallel", request="delegate", mode="subagents"))
+    assert not controller.bridge.dispatched
+    request = tool("draft", request="Save a Gmail draft", mode="background")
+    assert send(request)["started"]
+    send(request)
+    assert "error" in send(dict(request, call_id="duplicate"))
+    assert controller.bridge.dispatched == [("Save a Gmail draft", "background")]
+    assert "error" in send(tool("outside", "get_work_status", session_id="unrelated"))
+    assert send(tool("status", "get_work_status", session_id="child1"))["tasks"][0]["status"] == "running"
+    controller.bridge.valid = False
+    send(tool("revoked"))
+    assert controller.closed.is_set() and len(controller.bridge.dispatched) == 1
+
+
+def test_scout_work_uses_super_chat_and_preserves_connector_limits(monkeypatch):
+    from api import chat_connectors
+    bridge = make_bridge()
+    bridge.scout_work = True
+    bridge.check = lambda: {"chat_mode": "normal", "profile": "active", "enabled_toolsets": ["allowed"]}
+    inherited = []
+    monkeypatch.setattr(chat_connectors, "inherit_disabled", lambda *args: inherited.append(args))
+    calls = []
+    def request(method, path, body=None):
+        calls.append((path, body))
+        return {"session": {"session_id": "work"}}
+    bridge.request = request
+    assert bridge.dispatch("Bewaar in Gmail", "background")["status"] == "running"
+    assert calls[0] == ("/api/session/new", {"profile":"active", "chat_mode":"super", "enabled_toolsets":["allowed"]})
+    assert inherited == [({"email":bridge.actor}, "parent", "work")]
+    assert calls[1][0] == "/api/chat/start"
+    assert "Gmail-concept" in calls[1][1]["message"] and "zonder te verzenden" in calls[1][1]["message"]
+
+
+def test_scout_monitor_reports_results_using_live_events(controller, monkeypatch):
+    controller.scout_work = True
+    controller.tasks["task"] = {"session_id":"child1", "status":"running", "title":"Test"}
+    ticks = iter([False, True])
+    monkeypatch.setattr(controller.closed, "wait", lambda *_: next(ticks))
+    controller._monitor()
+    assert controller.tasks["task"]["status"] == "done"
+    update, = controller.socket.events
+    assert update["type"] == "session.thinking.append"
+    assert "Actual task result" in update["content"]

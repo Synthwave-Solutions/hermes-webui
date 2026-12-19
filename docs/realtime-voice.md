@@ -16,7 +16,7 @@ No video track is captured on startup. Leaving the conversation ends sharing.
 
 The capability response includes `live_model` and `classic`. The client sends
 `model: "gpt-live-1.2"` for video calls. Omission retains classic behavior.
-Switching models starts a new call. GPT-Live is conversational. Choose
+Switching models starts a new call. Outside Scout and Studio, choose
 **New call with tasks · 2.1** for engine work. Gateway-only installations keep the existing Realtime path. A gateway requirement never
 falls back to the direct Live endpoint.
 
@@ -29,7 +29,20 @@ on a single briefing sends that report instead. Recent updates, the report
 reader, bot cards and the organisation feed also offer this action. The list
 comes from `GET /api/me/findings?surface=scouts` and uses the existing owner,
 profile, archive, project and redaction rules. Only successful Scout deliveries
-appear in the per-Scout list.
+appear in the per-Scout list. Use **Vorige** and **Volgende** in the reader.
+Recent loads earlier authorised deliveries on demand. Per Scout moves through
+the newest briefing from each Scout. Directory and organisation views keep
+their existing filters.
+
+With permission for the delegation backend, **Luister & bespreek** and Live
+inside a Scout chat can call `dispatch_work` in background mode and
+`get_work_status`. The chosen briefing stays attached to chat voice while
+its context chip remains in that chat. A spoken request can start a separate
+Super Agent work chat using the current profile, connector restrictions
+and approval flow. A Gmail draft request explicitly asks for a saved,
+unsent draft. Open the work chat to answer questions, review approvals
+or inspect the result after ending the call. Playback by itself cannot
+start work. Without backend permission, listening remains available.
 
 The web panel starts a separate voice session with the selected context.
 A previously granted microphone can be used immediately. Otherwise a silent

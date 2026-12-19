@@ -245,3 +245,18 @@ def test_latest_per_scout_preserves_older_jobs_and_permissions(registry, monkeyp
     rows = feed.handle(None, scouts=True)[1]["findings"]
     assert [(r["profile"], r["body"]) for r in rows] == [("sales", "Report 15"), ("quiet", "quiet")]
     assert all(r["kind"] == "scout" for r in rows)
+
+
+def test_recent_pages_stable_across_ties_new_runs_and_revocations(registry, monkeypatch):
+    monkeypatch.setattr(feed, "HOME_LIMIT", 2)
+    sales = registry("sales", messages=[report(1, "First"), report(2, "Second"), report(3, "Third")])
+    registry("research", messages=[report(2, "Also second", profile="research")])
+    first = feed.handle(None)[1]
+    assert [r["body"] for r in first["findings"]] == ["Third", "Second"]
+    sales.messages.append(report(4, "New"))
+    second = feed.handle(None, before=first["next_before"])[1]
+    assert [r["body"] for r in second["findings"]] == ["Also second", "First"]
+    assert "next_before" not in second
+    sales.archived = True
+    assert [r["body"] for r in feed.handle(None, before=first["next_before"])[1]["findings"]] == ["Also second"]
+    assert feed.handle(None, before="invalid")[0] == 400

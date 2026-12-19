@@ -13,6 +13,13 @@ def test_isolated_mode(mode):
         model = session['delegation']['responses']
         assert 'only this selected record' in model['instructions']
         assert [t['name'] for t in model['tools']] == ['propose_draft']
+    elif mode == 'scout':
+        model = session['delegation']['responses']
+        assert [t['name'] for t in model['tools']] == ['dispatch_work', 'get_work_status']
+        for prompt in [model['instructions'], session['instructions']]:
+            assert 'Gmail' in prompt and 'Super Agent' in prompt and 'only this selected record' in prompt
+            assert 'cannot take actions' not in prompt
+        assert 'delegation' not in modes.configure(mode, '', 'en', None)
     else:
         assert 'delegation' not in session
     if mode in ('today', 'scout'):
