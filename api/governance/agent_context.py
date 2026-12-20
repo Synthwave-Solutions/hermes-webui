@@ -194,7 +194,8 @@ def bind_governed_agent_turn(identity: Any, *, active_profile: str = "default",
                              session_id: str = "", request_id: str = "",
                              user_message_sha256: str = "", user_message: str = "", approval_waiter=None,
                              project_workspace: str = "", project_access_check=None,
-                             workspace_path: str = "", workspace_access_check=None):
+                             workspace_path: str = "", workspace_access_check=None,
+                             owner_bypass_check=None):
     """Bind the caller's governance principal to the CURRENT thread's context.
 
     Returns an opaque token for reset_governed_agent_turn, or None when the
@@ -282,6 +283,8 @@ def bind_governed_agent_turn(identity: Any, *, active_profile: str = "default",
                 raise GovernanceBindingError('Workspace membership was revoked')
             updates['workspace_path'] = str(workspace_path)
             updates['workspace_access_check'] = workspace_access_check
+        if "owner_bypass_check" in fields and callable(owner_bypass_check):
+            updates["owner_bypass_check"] = owner_bypass_check
         if "user_message_redacted" in fields:
             from hermes_cli.dashboard_governance.grant_requests import redact_trigger
             updates["user_message_redacted"] = redact_trigger(user_message)

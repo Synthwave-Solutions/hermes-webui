@@ -518,3 +518,34 @@ def test_native_calendar_returns_result_once(controller, monkeypatch):
     assert calls == [("read_calendar", args)]
     assert not controller.bridge.dispatched
     assert any("Demo project" in e.get("item", {}).get("output", "") for e in controller.socket.events)
+
+
+def test_private_voice_background_ticket_only_for_admin_default(monkeypatch):
+    from api import live_tools, chat_connectors
+    bridge = make_bridge()
+    bridge.direct_tools = True
+    parent = {}
+    bridge.check = lambda: parent
+    monkeypatch.setattr(chat_connectors, "inherit_disabled", lambda *a: None)
+    monkeypatch.setattr(live_tools, "admin_default", lambda identity: identity.get("email")==bridge.actor)
+    calls = []
+    def request(method, path, body=None):
+        if path == "/api/chat/start":
+            calls.append(body)
+            if "live_ticket" in body:
+                with live_tools.claim(body["live_ticket"], "child", bridge.actor):
+                    item = live_tools.current_turn.get()
+                    assert item.parent_id == "parent"
+                    assert not isinstance(item, live_tools.ToolTurn)
+        return {"session":{"session_id":"child"}}
+    bridge.request = request
+    bridge.dispatch("Agenda", "background")
+    assert "live_ticket" in calls[-1]
+    with pytest.raises(PermissionError), live_tools.claim(calls[-1]["live_ticket"],"child",bridge.actor):
+        pytest.fail()
+    for change in ({"permission_mode":"ask"}, {"permission_mode":"restricted"}, {"project_shared":True},
+                   {"participants":["someone@example.test"]}):
+        parent.clear()
+        parent.update(change)
+        bridge.dispatch("Agenda", "background")
+        assert "live_ticket" not in calls[-1]

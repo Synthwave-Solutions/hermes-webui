@@ -7,7 +7,7 @@ Covers:
 - YOLO pill HTML element presence in index.html
 - Skip-all button presence in approval card
 - CSS classes for .yolo-pill and .approval-btn.yolo
-- i18n keys present in all 6 locales
+- i18n keys present in all tested locales
 """
 import os
 import re
@@ -44,11 +44,6 @@ def index_html():
 @pytest.fixture(scope="module")
 def style_css():
     return _read_static_file("style.css")
-
-
-@pytest.fixture(scope="module")
-def i18n_js():
-    return _read_static_file("i18n.js")
 
 
 def _get(path, expect_ok=True):
@@ -236,7 +231,7 @@ class TestYoloCSS:
 
 
 class TestYoloI18n:
-    """YOLO-related i18n keys should exist in all 6 locales."""
+    """YOLO-related i18n keys should exist in all tested locales."""
 
     REQUIRED_KEYS = [
         "cmd_yolo",
@@ -249,19 +244,11 @@ class TestYoloI18n:
         "approval_skip_all_title",
     ]
 
-    LOCALES = ["en", "ru", "es", "de", "zh", "ko"]
+    LOCALES = ["en", "ru", "es", "de", "zh", "ko", "nl"]
 
     @pytest.mark.parametrize("locale", LOCALES)
-    def test_locale_has_all_yolo_keys(self, i18n_js, locale):
-        pattern = rf"\s{locale}:\s*\{{"
-        match = re.search(pattern, i18n_js)
-        assert match, f"Locale '{locale}' not found in i18n.js"
-        start = match.end()
-        next_locale = re.search(r"\n  \w{2}:\s*\{", i18n_js[start:])
-        if next_locale:
-            block = i18n_js[start:start + next_locale.start()]
-        else:
-            block = i18n_js[start:]
-
+    def test_locale_has_all_yolo_keys(self, locale):
+        block = _read_static_file(f"i18n/{locale}.js")
+        assert f"__registerHermesLocale('{locale}'" in block
         for key in self.REQUIRED_KEYS:
-            assert key in block, f"Key '{key}' missing in locale '{locale}'"
+            assert re.search(rf"(?m)^\s*{key}\s*:", block), f"Key '{key}' missing in locale '{locale}'"

@@ -5,7 +5,7 @@ a display label and a single-use reference, never executable tool arguments.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import json
 import re
@@ -101,13 +101,11 @@ def search(catalog, query):
 
 
 @dataclass
-class ToolTurn:
+class VoiceWork:
+    """One authenticated background turn. Only the server can mint its ticket."""
     actor: str
     sid: str
-    name: str
-    arguments: dict
-    check: object
-    output: str | None = None
+    parent_id: str
 
     @contextmanager
     def ticket(self):
@@ -119,6 +117,15 @@ class ToolTurn:
         finally:
             with _lock:
                 _pending.pop(key, None)
+
+
+@dataclass
+class ToolTurn(VoiceWork):
+    parent_id: str = field(default="", kw_only=True)
+    name: str
+    arguments: dict
+    check: object
+    output: str | None = None
 
     def run(self, agent, actor, sid, kwargs, cancelled):
         if self.actor != actor or self.sid != sid or cancelled.is_set():
@@ -193,6 +200,47 @@ def claim(key, sid, actor):
         yield
     finally:
         current_turn.reset(token)
+
+
+def admin_default(identity):
+    from api import route_approvals as approvals
+    from api.governance import delegation, loader
+    email = str((identity or {}).get("email") or "").strip().lower()
+    return bool(email and approvals.yolo_by_default(identity)
+                and delegation.is_platform_admin(loader.get_policy(), email))
+
+
+def admin_voice_turn(parent_id, session, identity):
+    """Both private chats must allow automatic approvals for this signed-in actor."""
+    if not parent_id:
+        return False
+    from api import route_approvals as approvals
+    from api.models import get_session
+    from api.personal_context import shared_conversation
+    email = str((identity or {}).get("email") or "").strip().lower()
+    if not admin_default(identity):
+        return False
+    try:
+        for chat in (session, get_session(parent_id)):
+            if (str(getattr(chat, "owner_email", "") or "").strip().lower() != email
+                    or getattr(chat, "permission_mode", None) in ("ask", "restricted")
+                    or getattr(chat, "read_only", False) or getattr(chat, "is_read_only", False)
+                    or getattr(chat, "bot_participants", None) or shared_conversation(chat)):
+                return False
+            approvals.require_yolo_eligible(identity, chat.session_id)
+    except (KeyError, PermissionError):
+        return False
+    return (approvals.is_session_yolo_enabled(session.session_id)
+            and _parent_permits_default(parent_id))
+
+
+def _parent_permits_default(parent_id):
+    try:
+        from tools.approval_yolo import launch_yolo_opted_out
+    except ImportError:
+        # A rolling upgrade may still have the older engine loaded.
+        return False
+    return not launch_yolo_opted_out(parent_id)
 
 
 def parse(function, args):

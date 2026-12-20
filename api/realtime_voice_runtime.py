@@ -258,7 +258,14 @@ class LoopbackBridge:
                     "model_provider": parent.get("model_provider")}
             if self.watch:
                 turn["surface"] = "watch"
-            self.request("POST", "/api/chat/start", turn)
+            from api.live_tools import VoiceWork, admin_default
+            if (self.direct_tools and not parent.get("project_shared") and not parent.get("participants")
+                    and not parent.get("bot_participants") and not parent.get("permission_mode")
+                    and admin_default({"email": self.actor})):
+                with VoiceWork(self.actor, sid, self.session_id).ticket() as ticket:
+                    self.request("POST", "/api/chat/start", {**turn, "live_ticket": ticket})
+            else:
+                self.request("POST", "/api/chat/start", turn)
         except PermissionError:
             raise
         except Exception:
@@ -632,7 +639,7 @@ class VoiceController:
                 self.tasks[task_id] = {"task_id": task_id, "session_id": sid, "mode": "direct",
                                        "status": "starting", "title": title, "result": "", "error": ""}
             try:
-                turn = ToolTurn(self.actor, sid, name, params, self.check)
+                turn = ToolTurn(self.actor, sid, name, params, self.check, parent_id=self.session_id)
                 with turn.ticket() as key:
                     self.bridge.request("POST", "/api/chat/start", {
                         "session_id": sid, "message": title, "live_ticket": key})

@@ -67,3 +67,38 @@ def test_deferred_search_by_spoken_name():
     name = "mcp__demo__fruit_check"
     catalog = {name:{"name":name}, "terminal":{"name":"terminal"}}
     assert json.loads(tools.search(catalog,"fruit-check MCP connector"))["names"] == [name]
+
+
+def test_private_admin_approval_policy_rechecks_both_chats(monkeypatch):
+    from api import models, route_approvals
+    from api.governance import loader
+    actor = "admin@example.test"
+    identity = {"email":actor}
+    policy = SimpleNamespace(bootstrap_admins=[actor], users={})
+    monkeypatch.setattr(loader, "get_policy", lambda: policy)
+    parent = SimpleNamespace(session_id="parent", owner_email=actor)
+    child = SimpleNamespace(session_id="child", owner_email=actor)
+    monkeypatch.setattr(models, "get_session", lambda sid: parent)
+    monkeypatch.setattr(route_approvals, "require_yolo_eligible", lambda *_: None)
+    monkeypatch.setattr(route_approvals, "is_session_yolo_enabled", lambda sid: sid == "child")
+    def active():
+        return tools.admin_voice_turn("parent", child, identity)
+    monkeypatch.setattr(tools, "_parent_permits_default", lambda sid: sid == "parent")
+    assert active()
+    with monkeypatch.context() as change:
+        change.setattr(tools, "_parent_permits_default", lambda sid: False)
+        assert not active()
+    assert not tools.admin_voice_turn(None, child, identity)
+    assert not tools.admin_voice_turn("parent", child, {"email":"other@example.test"})
+    for chat in (parent, child):
+        for attr, value in (("permission_mode","ask"), ("permission_mode","restricted"),
+                            ("owner_email","other@example.test"), ("project_shared",True),
+                            ("participants",["other@example.test"]), ("read_only",True)):
+            with monkeypatch.context() as change:
+                change.setattr(chat,attr,value,raising=False)
+                assert not active()
+    monkeypatch.setattr(route_approvals, "is_session_yolo_enabled", lambda _: False)
+    assert not active()
+    monkeypatch.setattr(route_approvals, "is_session_yolo_enabled", lambda _: True)
+    policy.bootstrap_admins.clear()
+    assert not active()

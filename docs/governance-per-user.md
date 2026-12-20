@@ -67,6 +67,19 @@ policy. The user editor identifies them and disables per-user controls so the
 screen does not suggest they are restricted. An assignable Admin is distinct
 from a bootstrap owner.
 
+## Private owner Bypass
+
+A signed-in installation owner who is also a bootstrap administrator can use
+Bypass for a private chat. A single Synthwave autonomy policy ASK then follows
+the chat setting, including for compound commands that delete project folders.
+The engine audits the rule and turn without copying the command. Voice turns
+also require the originating private chat to permit automatic approvals.
+
+The check follows the active stream and its in-process Teamwork calls.
+Sharing the conversation or disabling Bypass withdraws it. Serialized continuations, bots, other accounts, cron jobs
+and API tokens do not inherit it. Independent approvals, access restrictions,
+modified actions and explicit blocks still apply.
+
 ## Access requests and command approvals
 
 Since the 14 September governance change, a person's `approval: {mode, prompt}`

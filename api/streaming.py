@@ -7126,6 +7126,7 @@ def _run_agent_streaming(
     execution_profile=None,
     watch_mode=False,
     live_tool=None,
+    voice_parent=None,
 ):
     """Run agent in background thread, writing SSE events to STREAMS[stream_id].
 
@@ -7746,6 +7747,8 @@ def _run_agent_streaming(
         _project_workspace, _project_access_check = runtime_file_scope(s, _turn_identity, execution_profile)
         from api.workspace_access import runtime_workspace_scope
         _workspace_path, _workspace_access_check = runtime_workspace_scope(s, _turn_identity, workspace=workspace)
+        from api import chat_permissions, route_approvals
+        _permission_mode = "yolo" if route_approvals.is_session_yolo_enabled(session_id) else "ask"
         _governance_turn_token = bind_governed_agent_turn(
             _turn_identity,
             active_profile=str(execution_profile or getattr(s, 'profile', None) or 'default'),
@@ -7758,6 +7761,9 @@ def _run_agent_streaming(
             project_access_check=_project_access_check,
             workspace_path=_workspace_path,
             workspace_access_check=_workspace_access_check,
+            owner_bypass_check=None if (execution_profile or continuation_ref) else
+                chat_permissions.owner_bypass_check(
+                    s, sender_identity, stream_id, _permission_mode, voice_parent),
         )
         if isinstance(sender_identity, dict) and str(sender_identity.get('email') or '').strip():
             from api.governance.continuation import begin_turn as begin_continuation_turn

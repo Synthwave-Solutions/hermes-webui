@@ -22686,7 +22686,10 @@ def _start_chat_stream_for_session(
     worker_target = _run_gateway_chat_streaming if backend_is_gateway else _run_agent_streaming
     worker_kwargs = {"model_provider": model_provider, "goal_related": goal_related}
     if live_tool:
-        worker_kwargs["live_tool"] = live_tool
+        from api.live_tools import ToolTurn
+        worker_kwargs["voice_parent"] = live_tool.parent_id
+        if isinstance(live_tool, ToolTurn):
+            worker_kwargs["live_tool"] = live_tool
     if source == "watch":
         worker_kwargs["watch_mode"] = True
     if sender_identity and not backend_is_gateway:
