@@ -1,7 +1,33 @@
-.sf .wp-card-head,.sf-info,.sf-top,.sf-goal,.sf-actions,.sf form,.sf fieldset{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.sf .wp-card-head,.sf-info,.sf-top{justify-content:space-between}
-.sf{padding-bottom:16px;overflow-wrap:anywhere}
-.sf-info,.sf-item,.sf-goal,.sf>details,.sf>[role=status]:not(:empty),.sf>p{padding:10px 22px}
+/* Personal Scout views share one card and one set of feed controls. */
+[data-wp-findings] [hidden]{display:none!important}
+[data-wp-findings] [data-finding-more]{display:block;margin:0 auto 14px;min-height:36px}
+[data-wp-findings] .om-seg{max-width:100%;box-sizing:border-box}
+[data-wp-followups-panel]{padding-bottom:14px;border-top:1px solid var(--border)}
+[data-wp-followups-panel]>p{margin:0}
+.sf-bar,.sf-team,.sf-mode,.sf-refresh{display:flex;align-items:center}
+.sf-bar{gap:10px;padding:0 22px 12px}
+.sf-team{gap:5px 16px;flex-wrap:wrap;font-size:13px;color:var(--strong,var(--text))}
+.sf-mode{gap:6px;color:var(--accent-text,var(--accent))}
+.sf-mode::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.sf-refresh{justify-content:center;flex:none;margin-inline-start:auto;height:34px;width:34px;padding:0;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.sf-refresh:hover,.sf-refresh:focus-visible{color:var(--accent-text,var(--accent));background:var(--surface-subtle)}
+@container studio-workspace (max-width:520px){
+  #mainStudio [data-wp-findings] .om-seg{width:100%}
+  #mainStudio [data-wp-findings] .om-seg button{flex:1 1 auto;padding-inline:5px;font-size:12px}
+}
+@media(max-width:640px){
+  #mainStudio [data-wp-findings] .wp-card-head{padding-inline:14px}
+  #mainStudio [data-wp-findings] .om-seg{width:100%}
+  #mainStudio [data-wp-findings] .om-seg button{flex:1 1 auto;padding-inline:4px;font-size:12px;min-height:44px}
+  .sf-bar{padding-inline:16px;align-items:flex-start}
+  .sf-team{gap:3px 12px}
+  .sf-refresh{width:44px}
+  .sf-team .sf-meta{flex-basis:100%}
+}
+.sf-info,.sf-top,.sf-goal,.sf-actions,.sf form,.sf fieldset{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sf-info,.sf-top{justify-content:space-between}
+.sf{overflow-wrap:anywhere}
+.sf-info,.sf-item,.sf-goal,[data-wp-followups-panel]>details,.sf>[role=status]:not(:empty),[data-wp-followups-panel]>p{padding:10px 22px}
 .sf-item,.sf-goal{border-top:1px solid var(--border)}
 .sf-item strong,.sf-goal strong{color:var(--strong,var(--text))}
 .sf-status,.sf summary,.sf a{color:var(--accent-text,var(--accent))}
@@ -16,5 +42,5 @@
 .sf label{display:grid;gap:6px;max-width:100%;font-size:13px;color:var(--text)}
 .sf input,.sf select{min-width:0;max-width:100%;padding:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit}
 .sf progress{max-width:100%;accent-color:var(--success)}
-.sf>button{margin-inline-start:22px}
-@media(max-width:640px){.sf-info,.sf-item,.sf-goal,.sf>details,.sf>p{padding-inline:16px}.sf button,.sf summary{min-height:44px}.sf label,.sf form{width:100%}}
+[data-wp-followups-panel]>button{margin-inline-start:22px}
+@media(max-width:640px){.sf-info,.sf-item,.sf-goal,[data-wp-followups-panel]>details,[data-wp-followups-panel]>p{padding-inline:16px}.sf button,.sf summary{min-height:44px}.sf label,.sf form{width:100%}}

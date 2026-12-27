@@ -15,7 +15,7 @@
     listen_discuss: 'Luister & bespreek', by_scout:'Per Scout', recent_feed:'Recent',
     visible_bots:'de getoonde bots', directory_scouts:'Scouts', retry_updates:'Botupdates opnieuw laden', bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
-    findings:'Voor je uitgezocht', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
+    findings:'Voor je uitgezocht', followups:'Opvolging', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     previous_report:'Vorige', next_report:'Volgende',
     findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
     recent_chats:'Recente gesprekken', recent_runs:'Laatst uitgevoerde taken', no_chats:'Nog geen recente gesprekken.', no_runs:'Nog geen uitgevoerde taken in deze weergave.',
@@ -49,7 +49,7 @@
     listen_discuss: 'Listen & discuss', by_scout:'By Scout', recent_feed:'Recent',
     visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
-    findings:'Findings for you', findings_empty:'When a bot finds something for you, its update appears here.',
+    findings:'Findings for you', followups:'Follow-ups', findings_empty:'When a bot finds something for you, its update appears here.',
     previous_report:'Previous', next_report:'Next',
     findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
     recent_chats:'Recent conversations', recent_runs:'Recently run tasks', no_chats:'No recent conversations yet.', no_runs:'No task runs in this view yet.',
@@ -668,8 +668,52 @@
     dialog.querySelector('h2').focus({preventScroll:true});
   }
 
-  function findingsSection() {
-    return allowed('chat') ? '<section class="wp-card wp-findings" aria-labelledby="wpFindingsTitle" data-wp-findings>'+findingsHtml()+'</section>' : '';
+  function findingsSection(personal = false) {
+    if (!allowed('chat')) return '';
+    return `<section class="wp-card wp-findings" aria-labelledby="wpFindingsTitle" data-wp-findings>
+      <header class="wp-card-head">
+        <h3 id="wpFindingsTitle" class="wp-card-title k-task">${window.SPStudio?.icon?.('recent_runs',20)||''}${H(w('findings'))}</h3>
+        <div class="om-seg" role="group" aria-label="${H(w('findings'))}">
+          <button type="button" data-finding-feed="recent" aria-pressed="${!perScout}">${H(w('recent_feed'))}</button>
+          <button type="button" data-finding-feed="scouts" aria-pressed="${perScout}">${H(w('by_scout'))}</button>
+          ${personal ? `<button type="button" data-finding-feed="followups" aria-pressed="false" hidden>${H(w('followups'))}</button>` : ''}
+        </div>
+      </header>
+      ${personal ? '<div data-wp-followups hidden></div>' : ''}
+      <div data-wp-feed-body>${findingsHtml()}</div>
+    </section>`;
+  }
+
+  function selectFeed(section, feed) {
+    for (const button of section.querySelectorAll('[data-finding-feed]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.findingFeed === feed));
+    }
+    section.querySelector('[data-wp-feed-body]').hidden = feed === 'followups';
+    const panel = section.querySelector('[data-wp-followups-panel]');
+    if (panel) panel.hidden = feed !== 'followups';
+  }
+
+  // Keep the editor and selected view while the other dashboard lists finish loading.
+  const scoutScopes = new WeakMap();
+  function mountScouts(body, previous, lens) {
+    const section = body.querySelector('[data-wp-findings]');
+    const root = section?.querySelector('[data-wp-followups]');
+    if (!root || !window.SPFollowups) return;
+    const scope = JSON.stringify([Wp.token, lens, lang(), findingScope()]);
+    if (previous && scoutScopes.get(previous) === scope) {
+      section.replaceWith(previous);
+      return;
+    }
+    scoutScopes.set(section, scope);
+    const tab = section.querySelector('[data-finding-feed="followups"]');
+    window.SPFollowups.mount(root, {
+      update(enabled) {
+        tab.hidden = !enabled;
+        const open = enabled && tab.getAttribute('aria-pressed') === 'true';
+        selectFeed(section, open ? 'followups' : perScout ? 'scouts' : 'recent');
+      },
+      refresh() { void loadFindings(Wp.token); }
+    });
   }
 
   function findingsHtml() {
@@ -679,11 +723,7 @@
     else if (!findings.length) content = `<p class="wp-findings-note">${H(w('findings_empty'))}</p>`;
     else content = `<div class="wp-findings-list" id="wpFindingsList">${findings.map(findingCard).join('')}</div>`;
     const more = !perScout && findings?.length > 3 ? `<button class="om-link" type="button" data-finding-more aria-controls="wpFindingsList" aria-expanded="${showEarlier}">${H(showEarlier ? w('less') : w('findings_older',{n:findings.length-3}))}</button>` : '';
-    return `<header class="wp-card-head"><h3 id="wpFindingsTitle">${H(w('findings'))}</h3>
-      <div class="om-seg" role="group" aria-label="${H(w('findings'))}">
-        <button type="button" data-finding-feed="recent" aria-pressed="${!perScout}">${H(w('recent_feed'))}</button>
-        <button type="button" data-finding-feed="scouts" aria-pressed="${perScout}">${H(w('by_scout'))}</button>
-      </div>${more}</header>${content}`;
+    return content + more;
   }
 
   async function loadFindings(token) {
@@ -702,8 +742,8 @@
       if (token !== Wp.token || request !== feedRequest) return;
       findingsFailed = true;
     }
-    const section = Wp.body?.querySelector('[data-wp-findings]');
-    if (section) section.innerHTML = findingsHtml();
+    const feed = Wp.body?.querySelector('[data-wp-feed-body]');
+    if (feed) feed.innerHTML = findingsHtml();
   }
 
   let selectedReport;
@@ -788,10 +828,10 @@
     else if (group === 'team') main = `<div class="wp-stack">${teamView(c, rows)}</div>`;
     else if (group === 'person') main = `<div class="wp-stack">${personView(c, rows, lens)}</div>`;
     else main = `<div class="wp-grid">${KINDS.filter(k => n[k]).map(k => kindCard(c, k, rows.filter(it => it.kind === k), 'k:' + lens + ':' + k, { team: lens !== 'mine' && k !== 'bot', owner: lens !== 'mine' })).join('')}</div>`;
+    const previous = body.querySelector('[data-wp-findings]');
     body.innerHTML = `<div class="wp" data-tour="studio-home">${heroHtml(c)}
       <div data-sp-today></div>
-      ${findingsSection()}
-      ${lens === 'mine' && allowed('chat') ? '<div data-wp-followups hidden></div>' : ''}
+      ${findingsSection(lens === 'mine')}
       <div data-wp-setup>${Wp.setup}</div>
       ${Partners.teamHtml(false)}${hoursHtml(Wp.hours)}
       <div class="wp-bar">${barHtml(c, 'home', Wp.data, lens)}${groupSeg}</div>
@@ -803,7 +843,7 @@
       <div data-st-launch>${window.SPStudio?.launchHtml?.() || ''}</div>
       ${activity(rows)}${main}</div>`;
     window.SPToday?.mount(body.querySelector('[data-sp-today]'));
-    window.SPFollowups?.mount(body.querySelector('[data-wp-followups]'));
+    mountScouts(body, previous, lens);
   }
   async function render(body, opts){
     Wp.body = body; Wp.setup = (opts && opts.setup) || '';
@@ -890,10 +930,14 @@
     const b = ev.target.closest('button');
     if (!b || !Wp.body || !Wp.body.contains(b)) return;
     if (b.dataset.findingFeed && allowed('chat')) {
+      const section = b.closest('[data-wp-findings]');
+      if (!section || b.hidden) return;
+      selectFeed(section, b.dataset.findingFeed);
+      if (b.dataset.findingFeed === 'followups') return;
       const next = b.dataset.findingFeed === 'scouts';
       if (next === perScout) return;
       perScout = next; findings = null; findingsFailed = false; showEarlier = perScout;
-      b.closest('[data-wp-findings]').innerHTML = findingsHtml();
+      section.querySelector('[data-wp-feed-body]').innerHTML = findingsHtml();
       void loadFindings(Wp.token);
       return;
     }

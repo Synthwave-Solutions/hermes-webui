@@ -76,30 +76,33 @@
     const activity=team.last
       ? [t('Afgelopen 24 uur','Last 24 hours'), assessed+' '+signals, coordinated+' '+checks].join(' · ')
       : t('Nog geen signalen beoordeeld in de afgelopen 24 uur.','No signals assessed in the last 24 hours.');
-    return `<div class="sf-item"><div class="sf-top"><strong>${count} ${count===1?'Scout':'Scouts'}</strong>
-      <span class="sf-status">${enabled}</span></div><div class="sf-meta">${activity}</div></div>`;
+    return `<div class="sf-team"><strong>${count} ${count===1?'Scout':'Scouts'}</strong>
+      <span class="sf-mode">${enabled}</span><span class="sf-meta">${activity}</span></div>`;
   }
-  async function mount(root) {
+  async function mount(root, host) {
     if(!root) return;
     let data,offset=0,busy=false;
     const request=(suffix='',opts={})=>api(base+suffix,{timeoutToast:false,retries:0,cache:'no-store',...opts});
     function render() {
       if(!root.isConnected) return;
       root.hidden=!data.enabled&&!data.team;
-      if(root.hidden) {root.replaceChildren();return;}
-      root.className='wp-card sf';
-      const heading=`<header class="wp-card-head"><h3 class="wp-card-title k-task">${window.SPStudio?.icon?.('recent_runs',20)||''}
-        ${data.enabled?t('Scout-opvolging','Scout follow-ups'):t('Mijn Scouts','My Scouts')}</h3>${button('refresh',t('Vernieuwen','Refresh'))}</header>`;
+      if(root.hidden) {root.replaceChildren();host.update(false);return;}
+      root.className='sf';
+      const refresh=t('Vernieuwen','Refresh');
+      const bar=`<div class="sf-bar">${teamRow(data.team)}
+        <button type="button" class="sf-refresh" data-action="refresh" title="${refresh}" aria-label="${refresh}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M4.6 9a8 8 0 0 1 15-1l.4 3M4 13l.4 3a8 8 0 0 0 15-1"/></svg>
+        </button></div><div role="status" aria-live="polite"></div>`;
       if(!data.enabled){
-        root.innerHTML=heading+teamRow(data.team)+'<div role="status" aria-live="polite"></div>';
+        root.innerHTML=bar;
+        host.update(false);
         return;
       }
       const history=data.items.filter(i=>['resolved','cancelled'].includes(i.state));
       const active=data.items.filter(i=>!history.includes(i));
-      root.innerHTML=`${heading}${teamRow(data.team)}
+      root.innerHTML=`${bar}<div data-wp-followups-panel hidden>
         <div class="sf-info"><span>${esc(data.profile)} · ${t('Volgende ronde','Next run')} ${show(data.next_run)||'—'}</span>
         ${button('discover',t('Recente offertes zoeken','Find recent quotes'))}</div>
-        <div role="status" aria-live="polite"></div>
         ${data.goals.map(g=>`<div class="sf-goal" data-id="${esc(g.id)}"><strong>${esc(g.title)}</strong>
           <progress value="${Number(g.completed)}" max="${Number(g.target)}"></progress>
           <span>${g.completed} / ${g.target} ${t('besluiten','decisions')}</span>
@@ -107,7 +110,8 @@
         ${active.length?active.map(i=>line(i,data.goals)).join(''):`<p class="sf-meta">${t('Geen open opvolgingen. Bevestig eerst een voorstel. De Scout verstuurt geen e-mail.','No active follow-ups. Confirm a suggestion first. Scout never sends email.')}</p>`}
         ${history.length?`<details><summary>${t('Geschiedenis','History')} (${history.length})</summary>${history.map(i=>line(i,data.goals)).join('')}</details>`:''}
         ${offset?button('first',t('Eerste pagina','First page')):''}
-        ${data.next_cursor?button('more',t('Volgende pagina','Next page')):''}`;
+        ${data.next_cursor?button('more',t('Volgende pagina','Next page')):''}</div>`;
+      host.update(true);
     }
     async function run(action,node,fields={}) {
       if(busy) return;
@@ -136,7 +140,10 @@
     }
     root.addEventListener('click',event=>{
       const b=event.target.closest('button[data-action]');
-      if(b){event.stopPropagation();void run(b.dataset.action,b);}
+      if(!b||busy)return;
+      event.stopPropagation();
+      if(b.dataset.action==='refresh')host.refresh();
+      void run(b.dataset.action,b);
     });
     root.addEventListener('change',event=>{
       const el=event.target;
