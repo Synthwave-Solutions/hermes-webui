@@ -70,9 +70,11 @@
     if(!team) return '';
     const count=Number(team.count);
     const enabled=team.ready?t('AI-prioritering actief','AI prioritization active'):t('Basisregels actief','Standard rules active');
+    const assessed=Number(team.assessed), coordinated=Number(team.coordinated);
+    const signals=assessed===1?t('signaal met AI-advies','signal with AI guidance'):t('signalen met AI-advies','signals with AI guidance');
+    const checks=coordinated===1?t('aanvullende controle toegewezen','supporting check assigned'):t('aanvullende controles toegewezen','supporting checks assigned');
     const activity=team.last
-      ? t('Afgelopen 24 uur','Last 24 hours')+' · '+Number(team.assessed)+' '+t('signalen met AI-advies','signals with AI guidance')+
-        ' · '+Number(team.coordinated)+' '+t('aanvullende controles toegewezen','supporting checks assigned')
+      ? [t('Afgelopen 24 uur','Last 24 hours'), assessed+' '+signals, coordinated+' '+checks].join(' · ')
       : t('Nog geen signalen beoordeeld in de afgelopen 24 uur.','No signals assessed in the last 24 hours.');
     return `<div class="sf-item"><div class="sf-top"><strong>${count} ${count===1?'Scout':'Scouts'}</strong>
       <span class="sf-status">${enabled}</span></div><div class="sf-meta">${activity}</div></div>`;

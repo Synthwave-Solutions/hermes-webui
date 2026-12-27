@@ -44,6 +44,8 @@ const assert = require('node:assert/strict');
       assert.equal(calls[0].args.local,'2027-01-07T09:00');
       assert.equal(calls[1].args.revision,1);
       assert.match(await p.locator('#card').innerText(),/2 Scouts/);
+      assert.match(await p.locator('#card').innerText(),lang==='nl'
+        ? /1 aanvullende controle toegewezen/ : /1 supporting check assigned/);
       await p.evaluate(async()=>{
         const local=document.createElement('div');local.id='local';
         document.body.appendChild(local);
