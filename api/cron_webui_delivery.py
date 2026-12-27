@@ -920,6 +920,7 @@ def _process_one_job(
         return None
 
     run_ok = str(job.get("last_status") or "").lower() in ("", "ok")
+    body = None
     outcome: str
     error: str | None = None
     text: str | None = None
@@ -986,6 +987,11 @@ def _process_one_job(
         # crashed ledger write re-posts the same update on every later tick.
         counts = None
         if job.get("managed_by") == "scout":
+            if body and run_ok:
+                from api.scout_team import check_delivery
+                if check_delivery(home, profile, job, body, now_dt.timestamp()):
+                    _persist(OUTCOME_SILENT)
+                    return _action(OUTCOME_SILENT)
             counts = _scout_chat_counts(ledger, session_id, now_dt)
             if counts[session_id] >= 20:
                 _persist(OUTCOME_MUTED)
@@ -1006,6 +1012,8 @@ def _process_one_job(
             # /api/crons/recent; the watermark itself does not move.
             _persist(outcome, error)
         else:
+            if counts is not None and body and run_ok:
+                check_delivery(home, profile, job, body, now_dt.timestamp(), commit=True)
             logger.info(
                 "cron delivery bridge: job %s run %s delivered to session %s (%s)",
                 job_id, last_run_at, session_id, target["kind"],
@@ -1107,6 +1115,11 @@ def _bridge_loop() -> None:
             process_jobs_once()
         except Exception:
             logger.debug("cron delivery bridge tick failed", exc_info=True)
+        try:
+            from api.scout_team import schedule
+            schedule()
+        except Exception:
+            logger.debug("Scout coordination deferred", exc_info=True)
         try:
             from api.scout_followups import schedule_flush
             schedule_flush()

@@ -45,6 +45,10 @@ def resolve(person=None):
     if not path.is_file() or path.is_symlink():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
+    if person is not None and person != data.get("owner"):
+        data = tracker.quotes(state).get(person)
+        if not data:
+            return None
     owner, profile = data["owner"], data["profile"]
     if not re.fullmatch(r"[\w.+-]+@synthwave\.solutions", owner):
         return None

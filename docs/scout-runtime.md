@@ -135,11 +135,11 @@ one completion and one delivery, including a crashed child and a lost reply.
 
 ## Personal quote follow-ups
 
-A single opt-in pilot is selected by a private, operator-owned file
+The initial quote owner is selected by a private, operator-owned file
 `STATE_DIR/scout-followups.json` with `profile`, `owner`, `job` (the existing
-personal Scout job ID) and `mode` (`shadow` or `live`). Install all three Python
-runner files in the WebUI checkout, shared Scout source and the selected bot.
-Keep that bot's own prompt. The collector and WebUI must resolve the same
+personal Scout job ID) and `mode` (`shadow` or `live`). Install all four Python
+runner files in the WebUI checkout, shared Scout source and enabled bots.
+Keep each bot's own prompt. The collector and WebUI must resolve the same
 state directory and personal ledger. The worker requires the existing Gmail
 CLI with mailbox-bound read access, an enabled local Scout and an existing
 private, non-project job chat. Never expand grants to activate the pilot.
@@ -173,8 +173,51 @@ Goal-linked records persist for progress until explicitly deleted. Forget
 removes the item and related observation and outbox rows, not existing chat
 messages or the underlying email.
 
-Validate with `./scripts/test.sh -q tests/test_scout_followups.py` and
-`node tests/scout_followups_browser.cjs`. Before expanding to additional
-people or enabling any handoff between bots, compare a full workweek of
-real opt-in outcomes against the previous behaviour, including missed
-urgent items, false reminders and costs. Synthetic replay is not a field trial.
+## Coordinated Scouts and independent triage
+
+The service-wide switch is `STATE_DIR/scout-team.json` containing
+`{"enabled":true}`. Keep it operator-owned and private. Every three minutes
+the existing delivery bridge enumerates enabled, local, personal Scout jobs.
+Job owner, Scout person and origin must agree and bot access must be current.
+The private roster in `STATE_DIR/scout-team/` expires in 15 minutes.
+The workplace card checks current ownership and access again before
+showing personal counts. The counts cover distinct Scout and signal pairs
+observed in the previous 24 hours, excluding empty preparation rounds.
+
+Where the quote feature above is configured, additional eligible people get
+one private quote tracker each, selected by profile name among authorized
+jobs with a private job chat. The initial owner retains the configured job.
+Local-only jobs stay local-only. Neither enrollment nor coordination grants
+mail, calendar or memory access. Each deadline still needs confirmation.
+
+Collectors independently observe their own sources. A transaction in
+`routing.db` assigns a one-hour lead for a matching owner and source version.
+Other observers use their own context for complementary checks. The database
+stores hashed owner, job, source and report keys, fixed labels and timestamps.
+The delivery bridge can skip an identical, source-linked report from a
+different Scout only after successful delivery to the same person within
+24 hours. Unknown receipts, incidents and deadlines bypass that filter.
+Routing prunes expired claims, day-old receipts and week-old activity.
+
+The independent `synthpulse-fast` adviser runs through OmniRoute in a
+background worker. It sees enumerated types and flags including stage,
+personal focus match, source category, question, age and goal linkage.
+It has no tools and receives no source text, identifiers or memories.
+On a cold start, `api.scout_decisions.seed(state)` queues common cases.
+The worker processes up to 15 patterns every three minutes. A collector
+uses a matching cached decision, a broader cached decision or fixed rules.
+Advice for active patterns refreshes after three days and expires after
+seven. Unknown output is rejected. New items require at least verification.
+Incidents and deadlines always require top-priority verification.
+
+Remove the team switch to stop coordination and additional quote trackers.
+Leave personal ledgers intact. The original owner follows the separate
+quote switch. Allow in-flight work to finish before restoring the previous
+scripts and restarting the WebUI when idle.
+
+Run `./scripts/test.sh -q tests/test_scout_followups.py tests/test_scout_team.py
+tests/test_bot_scout.py tests/test_cron_webui_delivery.py` and
+`node tests/scout_followups_browser.cjs`. Compare actual outcomes over
+the first workweek with previous behaviour, including missed urgent items,
+false reminders, duplicate reports and model use. Treat simulated results
+as a functional check only.

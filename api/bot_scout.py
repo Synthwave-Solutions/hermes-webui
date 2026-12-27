@@ -32,8 +32,8 @@ from pathlib import Path
 from api import bot_metadata
 
 SCRIPT = "scout/scout_collect.py"
-RUNNER_FILES = ("scout_followups.py", "scout_ledger.py", "scout_collect.py", "prompt.md")
-REQUIRED_FILES = ("scout_followups.py", "scout_ledger.py", "scout_collect.py")
+RUNNER_FILES = ("scout_team.py", "scout_followups.py", "scout_ledger.py", "scout_collect.py", "prompt.md")
+REQUIRED_FILES = ("scout_team.py", "scout_followups.py", "scout_ledger.py", "scout_collect.py")
 # Copied once; later edits in the bot's own folder are kept. The scripts
 # follow the shared source whenever it changes.
 KEEP_FILES = ("prompt.md",)

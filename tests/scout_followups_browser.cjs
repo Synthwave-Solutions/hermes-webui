@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
       await p.evaluate(async()=>{
         const item={id:'a'.repeat(32),title:'Offerte Q17 · <img src=x onerror=alert()>',state:'proposed',
           source:'https://mail.google.com/mail/u/?authuser=example#all/11',reason:'confirm',suggested:'2027-01-06',revision:0};
-        const data={enabled:true,profile:'synthwave-proposals',next_run:'2027-01-07T08:10:00+01:00',items:[item],goals:[]};
+        const data={enabled:true,team:{count:2,ready:true,assessed:3,coordinated:1,last:1},profile:'synthwave-proposals',next_run:'2027-01-07T08:10:00+01:00',items:[item],goals:[]};
         window.calls=[];
         window.api=async(path,opts)=>{
           if(opts.body){
@@ -43,6 +43,16 @@ const assert = require('node:assert/strict');
       assert.deepEqual(calls.map(c=>c.method),['POST','PATCH']);
       assert.equal(calls[0].args.local,'2027-01-07T09:00');
       assert.equal(calls[1].args.revision,1);
+      assert.match(await p.locator('#card').innerText(),/2 Scouts/);
+      await p.evaluate(async()=>{
+        const local=document.createElement('div');local.id='local';
+        document.body.appendChild(local);
+        window.api=async()=>({enabled:false,team:{count:1,ready:true,assessed:0,coordinated:0,last:null}});
+        await window.SPFollowups.mount(local);
+      });
+      assert.match(await p.locator('#local').innerText(),/1 Scout/);
+      assert.equal(await p.locator('#local [data-action=discover]').count(),0);
+      assert.equal(await p.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
       await p.close();
       console.log(width,lang,'OK');
     }

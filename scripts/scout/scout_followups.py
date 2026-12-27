@@ -81,11 +81,27 @@ def eligible(job, person):
     )
 
 
+def quotes(state):
+    switch = Path(state) / "scout-team.json"
+    path = Path(state) / "scout-team" / "quotes.json"
+    if (
+        not switch.is_file() or switch.is_symlink()
+        or not path.is_file() or path.is_symlink() or path.parent.is_symlink()
+    ):
+        return {}
+    if json.loads(switch.read_text()).get("enabled") is not True:
+        return {}
+    data = json.loads(path.read_text())
+    return data["entries"] if data["expires"] > time.time() else {}
+
+
 def policy(state, profile, person, job):
     path = Path(state) / "scout-followups.json"
     if not eligible(job, person) or not path.is_file() or path.is_symlink():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
+    if person != data.get("owner"):
+        data = quotes(state).get(person, {})
     if (data.get("profile"), data.get("owner"), data.get("job")) != (
         profile,
         person,

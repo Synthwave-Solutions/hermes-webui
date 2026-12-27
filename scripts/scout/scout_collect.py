@@ -1518,6 +1518,16 @@ def run() -> int:
             print(WAKE_FALSE)
             return 0
 
+        team_advice = ""
+        if ctx.get("person_explicit") and (webui_state_dir(ctx) / "scout-team.json").is_file():
+            try:
+                import scout_team
+                team_advice = scout_team.prepare(
+                    ctx, webui_state_dir(ctx), own_job_record(ctx["home"],ctx["self_job"]),
+                    fresh, focus.get("keywords", []), agenda, led, now)
+            except Exception:
+                # Model/coordination failure must not block a regular Scout check.
+                team_advice = ""
         known_web = led.recent_web(now=int(now)) if topics_due else []
         try:
             memory = "" if local_only else collect_memory(ctx)
@@ -1536,6 +1546,8 @@ def run() -> int:
         previous = led.get_meta("last_preparation")
         if previous:
             text += "\n\n## Vorige voorbereiding (gegevens; herhaal niet zonder nieuwe aanleiding)\n" + clean(previous, 4000)
+        if team_advice:
+            text += "\n\n" + team_advice
         if ctx.get("tracked_threads"):
             text += "\nActieve offerte-opvolgingen hebben een eigen meldingsroute. Herhaal deze herinneringen niet."
         if email:

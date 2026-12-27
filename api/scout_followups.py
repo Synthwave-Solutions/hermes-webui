@@ -147,6 +147,14 @@ def handle(handler, parsed, body=None):
     from urllib.parse import parse_qs
 
     def reply(payload):
+        if person:
+            from api.scout_team import status
+            try:
+                current=status(person)
+                if current:
+                    payload["team"]=current
+            except Exception:
+                log.warning("Scout status not available")
         return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})
 
     try:
@@ -330,7 +338,15 @@ def post(db, scope, prepared):
 
 
 def flush():
-    scope = scout_context.resolve()
+    for person in (None, *f.quotes(config.STATE_DIR)):
+        try:
+            flush_person(person)
+        except Exception as exc:
+            log.warning("Scout delivery deferred (%s)",type(exc).__name__)
+
+
+def flush_person(person):
+    scope = scout_context.resolve(person)
     if (
         not scope
         or scope.mode != "live"
