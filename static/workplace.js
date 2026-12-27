@@ -363,8 +363,11 @@
     const shown = openAll ? sorted : sorted.slice(0, limit);
     return shown.map(it => rowHtml(c, it, opts)).join('') + (sorted.length > limit ? `<button type="button" class="wp-more" data-wp-more="${H(key)}">${H(openAll ? w('less') : w('more', { n: sorted.length - limit }))}</button>` : '');
   }
+  function cardTitle(key, icon, kind){
+    return `<h3 class="wp-card-title k-${kind}">${window.SPStudio?.icon?.(icon, 20) || ''}<span>${H(w(key))}</span></h3>`;
+  }
   function kindCard(c, kind, rows, key, opts){
-    return `<section class="wp-card"><header class="wp-card-head"><h3>${H(w('k_' + kind))}</h3><span class="wp-count">${rows.length}</span><button type="button" class="om-link wp-all" data-wp-go="${kind}">${H(w('all'))}</button></header>
+    return `<section class="wp-card"><header class="wp-card-head">${cardTitle('k_' + kind, kind, kind)}<span class="wp-count">${rows.length}</span><button type="button" class="om-link wp-all" data-wp-go="${kind}">${H(w('all'))}</button></header>
       <div class="wp-rows">${listHtml(c, rows, key, opts)}</div></section>`;
   }
   function short(k){ return k === 'task' ? w('ks_task') : w('k_' + k); }
@@ -736,7 +739,7 @@
   }
 
   function recentHtml(title, target, items, empty) {
-    return `<section class="wp-card"><header class="wp-card-head"><h3>${H(w(title))}</h3><button type="button" class="om-link wp-all" data-wp-go="${target}">${H(w('all'))}</button></header>${items || '<p class="wp-no-recent">'+H(w(empty))+'</p>'}</section>`;
+    return `<section class="wp-card"><header class="wp-card-head">${cardTitle(title, title, target === 'task' ? 'task' : 'conversation')}<button type="button" class="om-link wp-all" data-wp-go="${target}">${H(w('all'))}</button></header>${items || '<p class="wp-no-recent">'+H(w(empty))+'</p>'}</section>`;
   }
   function recentChats() {
     const chats = window.ConversationWorkbench?.recent() || [];

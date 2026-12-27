@@ -874,8 +874,8 @@ a.pf-map-card { text-decoration:none; }
 .st-type.ok{color:var(--success)}.st-type.error{color:var(--error)}.st-type.paused{color:var(--muted)}
 .wp-kpis .wp-kpi{position:relative}
 .wp-kpi-icon{position:absolute;inset-inline-end:16px;bottom:18px;display:flex;color:var(--muted)}
-.wp-kpi-icon.k-usecase{color:var(--k-usecase)}.wp-kpi-icon.k-task{color:var(--k-task)}.wp-kpi-icon.k-bot{color:var(--k-bot)}
-.wp-kpi-icon.k-playbook{color:var(--k-playbook)}.wp-kpi-icon.k-prompt{color:var(--k-prompt)}.wp-kpi-icon.k-backlog{color:var(--k-backlog)}
+.wp-kpi-icon.k-usecase,.wp-card-title.k-usecase svg{color:var(--k-usecase)}.wp-kpi-icon.k-task,.wp-card-title.k-task svg{color:var(--k-task)}.wp-kpi-icon.k-bot,.wp-card-title.k-bot svg{color:var(--k-bot)}
+.wp-kpi-icon.k-playbook,.wp-card-title.k-playbook svg{color:var(--k-playbook)}.wp-kpi-icon.k-prompt,.wp-card-title.k-prompt svg{color:var(--k-prompt)}.wp-kpi-icon.k-backlog,.wp-card-title.k-backlog svg{color:var(--k-backlog)}
 .wp-kpi.zero .wp-kpi-icon{opacity:.6}
 @container studio-workspace (max-width:680px){#mainStudio .om-seg .st-ic{display:none}}
 #mainStudio .om-empty>.st-ic{color:var(--muted);margin-bottom:6px}
