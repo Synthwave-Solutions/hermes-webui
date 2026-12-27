@@ -342,3 +342,57 @@ def test_recent_uses_owning_bot_for_silent_success(tmp_path, monkeypatch):
     recent = notify.decorate_completion({"status":"ok"}, job)
     assert recent["silent"] and not recent["toast"]
     assert notify.decorate_completion({"status":"error"}, job)["toast"]
+
+
+@pytest.mark.parametrize("script,error,reason", [
+    ("motta_booking_cron.py", "Script exited with code 1\nstdout:\nMotta blokkade: Behandeling/prijs/duur/formulieren gewijzigd; eerst beoordelen.", "booking_changed"),
+    ("", "Vandaag is er geen blog live gegaan: gaanweuit.nl is nog steeds geschorst", "domain_suspended"),
+    ("", "os.chdir(root)\nFileNotFoundError: [Errno 2] No such file or directory: '/private'", "missing_folder"),
+    ("", 'RuntimeError: linkup failed: {"code": "INSUFFICIENT_CREDITS", "action": "list_inbox"}', "inbox_credits"),
+    ("", "Lovable API error: 503 database_paused", "cloud_paused"),
+    ("", "InvalidGrant: invalid_grant", "sign_in"),
+    ("", "HTTP Error 429: Too Many Requests", "rate_limit"),
+    ("", "urllib.error.URLError: <urlopen error [Errno -2] Name or service not known>", "address"),
+    ("", "ValueError: Partial run cannot commit scan state", "partial_scan"),
+    ("", "AttributeError: 'str' object has no attribute 'get'", "invalid_format"),
+    ("", "Job for sample.service failed\nJSONDecodeError: Expecting value", "invalid_json"),
+    ("buffer-prepublication/run.sh", "TransportError: Unresolved operation in ledger [chat_timeout]", "review_chat_timeout"),
+    ("buffer-prepublication/run.sh", "TransportError: Unresolved operation in ledger [mutation]", "review_change"),
+    ("", "Script exited with code 1\nstdout:\nMotta blokkade: Behandeling/prijs/duur/formulieren gewijzigd; eerst beoordelen.", "exit"),
+])
+def test_failure_reason_does_not_expose_arbitrary_text(script, error, reason):
+    from api import cron_notifications as notify
+    job = dict(id="test", script=script, last_status="error", last_error=error+"\nsecret@example.test")
+    info = notify.decorate_completion({"status":"error"}, job)["failure"]
+    assert info["reason"] == reason
+    assert "secret" not in repr(info)
+
+
+def test_build_sync_requires_same_store_and_same_run(tmp_path, monkeypatch):
+    import os
+    from api import cron_notifications as notify
+    stamp = "2026-10-12T10:00:00Z"
+    job = dict(id="sync", script="build_engine_actions_sync_job.sh", last_status="error",
+               last_run_at=stamp, last_error="Script exited with code 1", owner_profile="sales")
+    monkeypatch.setattr(cron_bots, "home_for_profile", lambda profile: tmp_path / profile)
+    monkeypatch.setattr(delivery, "delivery_state_for_job", lambda *_: ("muted", None))
+    home = tmp_path / "sales"
+    log = home / "state/build_engine_actions_sync.err"
+    log.parent.mkdir(parents=True)
+    log.write_text("RuntimeError: onverwacht antwoord: Lovable API error: 503 database_paused: private\n")
+    now = delivery.parse_run_at(stamp).timestamp()
+    os.utime(log, (now, now))
+    row = feed._task_notice(job, home, {"store":"sales"}, {True:True, False:True}, {})
+    assert row["failure"] == {"reason":"projects_paused", "exit":1}
+    def recent():
+        return notify.decorate_completion({"status":"error"}, job)["failure"]
+    assert recent() == row["failure"]
+    job["owner_profile"] = "other"
+    assert recent()["reason"] == "exit"
+    job["owner_profile"] = "sales"
+    os.utime(log, (now-600, now-600))
+    assert recent()["reason"] == "exit"
+    with log.open("a") as out:
+        out.write("ValueError: unrelated\n")
+    os.utime(log, (now, now))
+    assert recent()["reason"] == "exit"

@@ -463,7 +463,83 @@ def in_app_flags_for(job: dict, *, success: bool, silent: bool, viewer: str | No
 _FAILURE_SALT = os.urandom(16)
 
 
-def failure_info(job, *, delivery_failed=False):
+def _project_database_paused(job, output_dir):
+    """The project sync redirects stderr to its own profile's append-only log.
+    Only recognise the last exception, and only when written at completion.
+    """
+    if not output_dir or job.get("script") != "build_engine_actions_sync_job.sh":
+        return False
+    from api.cron_webui_delivery import parse_run_at
+
+    when = parse_run_at(job.get("last_run_at"))
+    if not when or output_dir.parts[-2:] != ("cron", "output"):
+        return False
+    state = output_dir.parent.parent / "state"
+    path = state / "build_engine_actions_sync.err"
+    try:
+        if state.is_symlink() or path.is_symlink() or not path.is_file():
+            return False
+        with path.open("rb") as stream:
+            meta = os.fstat(stream.fileno())
+            if abs(meta.st_mtime - when.timestamp()) > 3:
+                return False
+            stream.seek(max(0, meta.st_size - 2048))
+            last_line = stream.read(2048).rstrip().split(b"\n")[-1]
+        return last_line.startswith(b"RuntimeError: onverwacht antwoord: Lovable API error: 503 database_paused")
+    except (OSError, OverflowError, ValueError):
+        return False
+
+
+def _failure_reason(job, error, stderr, output_dir):
+    # Match specific evidence before wrappers such as "service failed" or
+    # "exited with code 1". Never copy an arbitrary log line into a popup.
+    script = job.get("script")
+    if script == "buffer-prepublication/run.sh" and "Unresolved operation in ledger" in stderr:
+        code = re.search(r"Unresolved operation in ledger \[(chat_timeout|chat|mutation)\]", stderr)
+        return {"chat_timeout":"review_chat_timeout", "chat":"review_chat", "mutation":"review_change"}.get(
+            code[1] if code else None, "review_pending")
+    if script == "motta_booking_cron.py" and "Motta blokkade: Behandeling/prijs/duur/formulieren gewijzigd" in error:
+        return "booking_changed"
+    if re.search(r"geen blog live gegaan.{0,80}gaanweuit\.nl is (?:nog steeds )?geschorst", stderr, re.I):
+        return "domain_suspended"
+    if "INSUFFICIENT_CREDITS" in stderr:
+        if "linkup failed" in stderr and "list_inbox" in stderr:
+            return "inbox_credits"
+        return "credits"
+    if "database_paused" in stderr:
+        return "cloud_paused" if "Lovable API error" in stderr else "database_paused"
+    if "FileNotFoundError:" in stderr or "No such file or directory" in stderr:
+        return "missing_folder" if "os.chdir(" in stderr else "missing_file"
+    if "No space left on device" in stderr:
+        return "storage"
+    if "Invalid Buildx cache measurement" in stderr:
+        return "storage_check"
+    if "Partial run cannot commit scan state" in stderr:
+        return "partial_scan"
+    if "JSONDecodeError:" in stderr:
+        return "invalid_json"
+    if re.search(r"AttributeError: '[\w]+' object has no attribute 'get'", stderr):
+        return "invalid_format"
+    if re.search(r"\b(TimeoutExpired|TimeoutError|ReadTimeout|timed out|deadline exceeded|idle for \d+s)\b", stderr, re.I):
+        return "timeout"
+    if re.search(r"\b(invalid_grant|token has been expired or revoked|HTTP(?: status| error)?[: ]+401|401 Unauthorized)\b", stderr, re.I):
+        return "sign_in"
+    if re.search(r"\b(HTTP(?: status| error)?[: ]+403|40[13] (?:Client Error|Forbidden)|PermissionError|Permission denied|unauthorized|forbidden)\b", stderr, re.I):
+        return "access"
+    if re.search(r"\b(HTTP(?: status| error)?[: ]+429|Too many requests|rate limit exceeded)\b", stderr, re.I):
+        return "rate_limit"
+    if re.search(r"\b(NameResolutionError|Name or service not known|Temporary failure in name resolution)\b", stderr):
+        return "address"
+    if re.search(r"\b(ConnectionError|Connection refused|Connection reset|HTTP(?: Error)?[: ]+50[0234])\b", stderr):
+        return "connection"
+    if re.search(r"\bJob for [\w@.-]+\.service failed\b", stderr):
+        return "service"
+    if stderr.strip() == "Script exited with code 1" and _project_database_paused(job, output_dir):
+        return "projects_paused"
+    return None
+
+
+def failure_info(job, *, delivery_failed=False, output_dir=None):
     """Fixed diagnostic codes and counters only. A task notice is not a log viewer."""
     if delivery_failed:
         return {"reason": "delivery"}
@@ -477,35 +553,12 @@ def failure_info(job, *, delivery_failed=False):
     if type(streak) is int and 1 < streak < 10**9:
         info["streak"] = streak
 
-    if (job.get("script") == "buffer-prepublication/run.sh"
-            and "Unresolved operation in ledger" in stderr):
-        reason = "review_pending"
+    reason = _failure_reason(job, error, stderr, output_dir)
+    info["reason"] = reason or ("exit" if "exit" in info else "unknown")
+    if info["reason"].startswith("review_"):
         count = re.search(r'"reconciliation_required"\s*:\s*([1-9]\d{0,5})\b', error)
         if count:
             info["count"] = int(count[1])
-    elif "FileNotFoundError:" in stderr or "No such file or directory" in stderr:
-        reason = "missing_file"
-    elif "No space left on device" in stderr:
-        reason = "storage"
-    elif "database_paused" in stderr:
-        reason = "database_paused"
-    elif "JSONDecodeError:" in stderr:
-        reason = "invalid_json"
-    elif re.search(r"\b(TimeoutExpired|TimeoutError|ReadTimeout|timed out|deadline exceeded)\b", stderr, re.I):
-        reason = "timeout"
-    elif re.search(r"\b(HTTP(?: status)?[: ]+40[13]|40[13] (?:Client Error|Unauthorized|Forbidden)|PermissionError|Permission denied|invalid_grant|unauthorized|forbidden)\b", stderr, re.I):
-        reason = "access"
-    elif re.search(r"\b(HTTP(?: status)?[: ]+429|Too many requests|rate limit exceeded)\b", stderr, re.I):
-        reason = "rate_limit"
-    elif re.search(r"\b(ConnectionError|Connection refused|Connection reset|NameResolutionError)\b", stderr):
-        reason = "connection"
-    elif re.search(r"\bJob for [\w@.-]+\.service failed\b", stderr):
-        reason = "service"
-    elif "exit" in info:
-        reason = "exit"
-    else:
-        reason = "unknown"
-    info["reason"] = reason
     return info
 
 
@@ -527,14 +580,15 @@ def decorate_completion(completion: dict, job: dict, viewer: str | None = None) 
     out.update(flags)
     out["silent"] = silent
     out["toast_notifications"] = flags["toast"]
+    output_dir = _completion_output_dir(job) if flags["toast"] or flags["desktop"] else None
     if flags["toast"] or flags["desktop"]:
-        out.update(notice_context(job, success=success, output_dir=_completion_output_dir(job)))
+        out.update(notice_context(job, success=success, output_dir=output_dir))
     if not success:
-        failure = failure_info(job, delivery_failed=out.get("status_detail") == "delivery_failed")
+        failure = failure_info(job, output_dir=output_dir, delivery_failed=out.get("status_detail") == "delivery_failed")
         out["failure"] = failure
         if failure["reason"] not in {"unknown", "delivery", "exit"}:
             cause = str(job.get("last_error") or "")
-            if failure["reason"] == "review_pending":
+            if failure["reason"].startswith("review_"):
                 # The inventory clock changes every round, independently of the incident.
                 cause = cause.partition("\nstdout:")[0] + str(failure.get("count"))
             out["failure_key"] = hashlib.blake2s(

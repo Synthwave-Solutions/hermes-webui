@@ -325,6 +325,12 @@ inspect its tasks and expand repeated times. Projections use the scheduler
 owner's timezone and display in the viewer's timezone. Paused and completed
 jobs have no future runs. Task history holds the actual execution results.
 
+Task notifications explain what went wrong, what that means for the user
+and what to check next. The popup and reader share the same explanation.
+Only use confirmed failure categories and counters. Keep exit codes under
+Technical details and leave raw logs out of previews. When the cause is
+unknown, say so. A missing confirmation does not mean an action failed.
+
 Personal Scout findings on Studio Home use a short preview. If a report opens with
 a routine no-change notice, the preview favours the next concrete finding or
 recommendation. Cards and the reader identify the author with the same profile

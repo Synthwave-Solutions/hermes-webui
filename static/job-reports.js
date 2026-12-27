@@ -7,26 +7,88 @@
   // Only display fixed explanations. Logs and provider responses stay out of popups.
   function failureReason(info) {
     switch (info?.reason) {
-      case 'delivery': return words('De taak is uitgevoerd, maar het afleveren is mislukt. Controleer de bestemming.', 'The task ran but delivery failed. Check the destination.');
+      case 'delivery': return words(
+        'De taak is klaar. Het versturen van de uitkomst is mislukt. Controleer waar het bericht naartoe moet en of het daar al staat.',
+        'The task finished, but the result could not be delivered. Check the destination and whether the message is already there.');
+      case 'review_chat_timeout': return words(
+        'Google Chat antwoordde niet op tijd. Daardoor is onzeker of de herinnering is aangekomen. Controleer de chat voordat je iets opnieuw verstuurt.',
+        'Google Chat did not reply in time to confirm delivery of the reminder. Check the chat before sending it again.');
+      case 'review_chat': return words(
+        'Google Chat heeft niet bevestigd dat het bericht is aangekomen. Kijk eerst in de chat om te voorkomen dat je het dubbel verstuurt.',
+        'Google Chat did not confirm delivery. Check the conversation before sending the message again.');
+      case 'review_change': return words(
+        'Buffer heeft niet bevestigd dat de wijziging is opgeslagen. Controleer het bericht in Buffer voordat je het opnieuw aanpast.',
+        'Buffer did not confirm that the change was saved. Check the post in Buffer before editing it again.');
       case 'review_pending': return words(
-        'Buffer mist een bevestiging van een eerdere controle. Controleer de publicatiestatus in Buffer en de bijbehorende melding in Google Chat voordat je iets opnieuw verstuurt.',
-        'Buffer is missing confirmation for an earlier check. Check the post status in Buffer and the related Google Chat message before resending anything.');
-      case 'missing_file': return words('Een bestand of map ontbreekt. Controleer het scriptpad en de werkmap van de taak.', 'A file or folder is missing. Check the script path and working directory.');
-      case 'access': return words('Toegang geweigerd. Controleer het gekoppelde account en de toegangsrechten.', 'Access was denied. Check the connected account and its permissions.');
-      case 'timeout': return words('De wachttijd is verstreken. Controleer eerst of de actie al is uitgevoerd.', 'The operation timed out. Check whether it already completed before retrying.');
-      case 'rate_limit': return words('De dienst heeft de aanvraaglimiet bereikt. Wacht tot de limiet is hersteld.', 'The service reached its request limit. Wait for the limit to reset.');
-      case 'connection': return words('Verbinding met de dienst mislukt. Controleer of de dienst bereikbaar is.', 'The connection failed. Check whether the service is reachable.');
-      case 'invalid_json': return words('Het antwoord was leeg of ongeldig. Controleer de gegevensbron van de taak.', 'The response was empty or invalid. Check the task’s data source.');
-      case 'database_paused': return words('De database is gepauzeerd. Controleer de projectstatus bij de aanbieder.', 'The database is paused. Check the project status with the provider.');
-      case 'storage': return words('De opslagruimte is vol. Laat de beheerder schijfruimte vrijmaken.', 'Storage is full. Ask an administrator to free up disk space.');
-      case 'service': return words('Een achtergrondservice is mislukt. Controleer het servicelog voor deze uitvoering.', 'A background service failed. Check its service log for this run.');
-      case 'exit':
-        if (Number.isInteger(info.exit)) return words(
-          `Het script stopte met foutcode ${info.exit}. Bekijk de uitvoer van deze run in Geplande taken.`,
-          `The script stopped with exit code ${info.exit}. Check this run’s output in Scheduled tasks.`);
+        'Van een eerdere actie ontbreekt de bevestiging. Controleer in Buffer of de post is aangepast en in Google Chat of het bericht al is aangekomen.',
+        'An earlier action is still unconfirmed. Check the post in Buffer and the message in Google Chat before trying again.');
+      case 'booking_changed': return words(
+        'Er is geen afspraak geboekt. De taak kon niet bevestigen dat de behandeling, prijs, duur en formulieren nog kloppen. Controleer de boekingspagina van Motta.',
+        'No appointment was booked. The treatment, price, duration or form changed or could not be verified. Check the options at Motta.');
+      case 'domain_suspended': return words(
+        'De blog is niet gepubliceerd omdat de domeinnaam gaanweuit.nl is geschorst. Laat de beheerder de registratie bij de domeinprovider herstellen.',
+        'The blog was not published because the domain gaanweuit.nl is suspended. Ask the administrator to resolve this with the domain provider.');
+      case 'projects_paused': return words(
+        'Build Engine kon de projecten niet ophalen. De database bij Lovable staat op pauze. Laat de beheerder die weer aanzetten en werk daarna de actiepunten bij.',
+        'Build Engine could not load the projects because the Lovable database is paused. Ask the administrator to resume it, then update the action items.');
+      case 'cloud_paused': return words(
+        'De gegevens zijn niet beschikbaar omdat de database bij Lovable op pauze staat. Laat de projectbeheerder die weer aanzetten.',
+        'The data is unavailable because the Lovable database is paused. Ask the project administrator to resume it.');
+      case 'database_paused': return words(
+        'De database staat op pauze. De taak kan pas bij de gegevens als de beheerder de database weer aanzet.',
+        'The database is paused. Ask the administrator to resume it so the task can access the data.');
+      case 'inbox_credits': return words(
+        'De LinkedIn-inbox kon niet worden gelezen. Er is te weinig tegoed bij Linkup. Vul het tegoed aan om nieuwe berichten te kunnen controleren.',
+        'The LinkedIn inbox could not be checked because Linkup has insufficient credit. Top up the account to check new messages.');
+      case 'credits': return words(
+        'Er is te weinig tegoed om deze taak uit te voeren. Controleer het saldo bij de gekoppelde dienst.',
+        'The account has too little credit to run this task. Check the balance with the connected service.');
+      case 'missing_folder': return words(
+        'De map waarin de taak moet starten ontbreekt. Laat de beheerder controleren of de map is verplaatst of hernoemd.',
+        'The folder this task starts in is missing. Ask the administrator to check whether it was moved or renamed.');
+      case 'missing_file': return words(
+        'De taak kon een bestand of map niet vinden. Controleer of dat nog op de afgesproken plek staat.',
+        'The task could not find a file or folder. Check whether it was moved or renamed.');
+      case 'sign_in': return words(
+        'De gekoppelde dienst accepteert de aanmelding niet meer. Meld je opnieuw aan bij de koppeling.',
+        'The connected service no longer accepts the sign-in. Reconnect the account.');
+      case 'access': return words(
+        'Het account van de taak kreeg geen toegang. Vraag de beheerder om de rechten van dat account te controleren.',
+        'The account used by this task was denied access. Ask the administrator to check its permissions.');
+      case 'timeout': return words(
+        'De taak moest te lang wachten op antwoord. Controleer eerst of de actie al is uitgevoerd voordat je het opnieuw probeert.',
+        'The task waited too long for a response. Check whether the action went through before retrying.');
+      case 'rate_limit': return words(
+        'De dienst kreeg te veel verzoeken kort na elkaar. Wacht even voordat je het opnieuw probeert.',
+        'The service received too many requests at once. Wait a little before trying again.');
+      case 'address': return words(
+        'De server kon het internetadres van de dienst niet vinden. Laat de beheerder het adres en de verbinding controleren.',
+        'The server could not find the address of the service. Ask the administrator to check the address and connection.');
+      case 'connection': return words(
+        'De taak kon de dienst niet bereiken. Controleer of de dienst weer bereikbaar is voordat je het opnieuw probeert.',
+        'The task could not reach the service. Check whether the service is back online before trying again.');
+      case 'partial_scan': return words(
+        'De controle is maar gedeeltelijk uitgevoerd. De voortgang is daarom niet opgeslagen. Laat de controle opnieuw uitvoeren.',
+        'The check only finished part of its work, so progress was not saved. Run the check again.');
+      case 'invalid_json':
+      case 'invalid_format': return words(
+        'De taak kon de ontvangen gegevens niet lezen. Laat de beheerder controleren of de bron nog de verwachte gegevens geeft.',
+        'The task could not read the data it received. Ask the administrator to check whether the source still returns the expected data.');
+      case 'storage_check': return words(
+        'De onderhoudstaak kon niet meten hoeveel ruimte tijdelijke bestanden innemen. Laat de beheerder de schijfruimte controleren.',
+        'The maintenance task could not measure the storage used by temporary files. Ask the administrator to check disk space.');
+      case 'storage': return words(
+        'De schijf is vol. De taak kan niets meer opslaan. Laat de beheerder ruimte vrijmaken.',
+        'The disk is full and the task cannot save data. Ask the administrator to free up space.');
+      case 'service': return words(
+        'Een programma dat de taak nodig heeft is gestopt. Laat de beheerder nagaan waarom het programma uitviel.',
+        'A program needed by this task stopped. Ask the administrator to check why it stopped.');
+      default: return words(
+        'De taak kon niet worden afgerond. Er is nog geen uitleg voor deze fout. Laat de beheerder deze poging nakijken.',
+        'The task stopped without a clear reason. Ask the administrator to investigate this attempt.');
     }
-    return '';
   }
+
 
   function failureDetails(info) {
     const lines = [];
@@ -57,13 +119,12 @@
     if (Number.isInteger(info?.count)) facts.push(info.count === 1
       ? words('1 onbevestigde actie', '1 unconfirmed action')
       : words(`${info.count} onbevestigde acties`, `${info.count} unconfirmed actions`));
-    if (Number.isInteger(info?.exit)) facts.push(words('Foutcode ', 'Exit code ') + info.exit);
     if (Number.isInteger(info?.streak)) facts.push(words(
-      `${info.streak} mislukte runs op rij`, `${info.streak} consecutive failed runs`));
+      `${info.streak} keer achter elkaar mislukt`, `Failed ${info.streak} times in a row`));
     const inventory = !failed && run.review?.next_inventory;
     const next = new Date(inventory || run.next_run || '');
     if (Number.isFinite(next.getTime())) {
-      const label = inventory ? words('Volgende inhoudscontrole', 'Next content check') : words('Volgende run', 'Next run');
+      const label = inventory ? words('Volgende inhoudscontrole', 'Next content check') : (failed ? words('Volgende poging', 'Next attempt') : words('Volgende keer', 'Next run'));
       facts.push(label + ' · ' + next.toLocaleString(en() ? 'en-GB' : 'nl-NL',
         {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}));
     }
@@ -106,7 +167,7 @@
     const summary = !failed && successReason(run.review);
     if (deliveryFailed) {
       details = [failureDetails(run.failure), body].filter(Boolean).join('\n\n');
-      body = words('De taak is uitgevoerd. Het versturen van de uitkomst is mislukt. Controleer de bestemming voordat je opnieuw verstuurt.', 'The task ran, but the result could not be delivered. Check the destination before resending.');
+      body = failureReason({reason:'delivery'});
     } else if (failed) {
       details = [failureDetails(run.failure), body].filter(Boolean).join('\n\n');
       const capacity = body.match(/^Scheduled task "[^\n]*" could not run\. ([^\n]+)/);
@@ -134,9 +195,7 @@
         );
         incident += words(' Controleer de publicatiestatus in Buffer.', ' Check the publishing status in Buffer.');
       }
-      body = capacity?.[1] || incident || failureReason(run.failure) || words(
-        'De taak kon niet worden afgerond. Er is geen specifieke oorzaak beschikbaar in deze melding. Bekijk de uitvoer in Geplande taken.',
-        'The task could not finish. This notification has no specific cause. Check the run output in Scheduled tasks.');
+      body = capacity?.[1] || incident || failureReason(run.failure);
     } else if (summary) {
       details = body;
       body = summary;

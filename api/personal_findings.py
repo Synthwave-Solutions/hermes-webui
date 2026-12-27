@@ -139,11 +139,11 @@ def _task_notice(job, home, fields, popup, ledger):
 
 
 def _add_run_details(row, job, home, popup):
-    row.update(cron_notifications.notice_context(
-        job, success=row["status"] == "ok", output_dir=Path(home) / "cron" / "output"))
+    output_dir = Path(home) / "cron" / "output"
+    row.update(cron_notifications.notice_context(job, success=row["status"] == "ok", output_dir=output_dir))
     if row["status"] == "error":
         row["failure"] = cron_notifications.failure_info(
-            job, delivery_failed=cron_notifications._run_succeeded({"status": job.get("last_status")})
+            job, output_dir=output_dir, delivery_failed=cron_notifications._run_succeeded({"status": job.get("last_status")})
         )
         if not popup[True]:
             row["failure"]["only_failures"] = True

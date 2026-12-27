@@ -64,14 +64,16 @@ test('open a failed task without a linked chat from the real popup', async t=>{
       await SPOrgUpdates.notify([{...row,completed_at:row.at}],()=>{throw Error('missing result');},()=>true);
     },run);
     assert.match(await p.locator('.sp-bot-bubble').innerText(),/Buffer/);
-    const code=lang==='nl'?/Foutcode 1/:/Exit code 1/;
-    assert.match(await p.locator('.sp-bot-bubble').innerText(),code);
+    const code=lang==='nl'?/Foutcode/:/Exit code/;
+    assert.doesNotMatch(await p.locator('.sp-bot-bubble').innerText(),code);
+    assert.match(await p.locator('.sp-bot-bubble').innerText(),lang==='nl'?/4 keer/:/4 times/);
     await p.click('[data-read]');
     const dialog=p.locator('dialog');
     assert.match(await dialog.innerText(),/Google Chat/);
-    assert.match(await dialog.innerText(),code);
+    assert.doesNotMatch(await dialog.innerText(),code);
     await dialog.locator('summary').click();
     assert.match(await dialog.locator('pre').innerText(),/4/);
+    assert.match(await dialog.locator('pre').innerText(),code);
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
     await dialog.locator('[data-reader-close]').click();
     await p.evaluate(async ()=>{
@@ -99,7 +101,7 @@ test('successful checks show their actual result, group unchanged ticks and repo
     review:{next_inventory:'2026-12-27T21:40:00+01:00'}};
   assert.match(view.result('',success).body,/no outstanding/i);
   assert.match(view.statusText(success,'fallback'),/no outstanding/i);
-  assert.match(view.statusText(run,'fallback'),/exit code 1/i);
+  assert.match(view.statusText(run,'fallback'),/Google Chat/i);
   assert.equal(view.repeatedAlert(success,10),false);
   assert.equal(view.repeatedAlert(success,20),true);
   assert.equal(view.repeatedAlert(run,30),false);
@@ -109,4 +111,27 @@ test('successful checks show their actual result, group unchanged ticks and repo
   assert.match(view.result('',{...success,review:{posts:2,channels:1,eligible:1}}).body,/2 posts across 1 channel/);
   assert.equal(view.repeatedAlert({job_id:'other',status:'ok'},70),false);
   assert.equal(view.repeatedAlert({job_id:'other',status:'ok'},80),false);
+});
+
+test('plain-language cause and next step agree in the small notice and reader',()=>{
+  const view=reports('nl');
+  for(const [reason,expected] of [
+    ['projects_paused',/projecten.*Lovable.*pauze/i],
+    ['booking_changed',/geen afspraak.*prijs.*controleer/i],
+    ['missing_folder',/map.*ontbreekt.*beheerder/i],
+    ['domain_suspended',/blog.*domeinnaam.*geschorst/i],
+    ['review_chat_timeout',/Google Chat.*op tijd.*herinnering.*controleer/i],
+    ['review_change',/Buffer.*wijziging.*controleer/i],
+    ['inbox_credits',/inbox.*tegoed/i],
+    ['exit',/geen uitleg/i],
+    ['unknown',/geen uitleg/i]
+  ]){
+    const row={...run,name:'Test',failure:{reason,exit:1}};
+    const result=view.result('Traceback: confidential',row);
+    assert.match(result.body,expected);
+    assert.ok(view.statusText(row,'failed').includes(result.body));
+    assert.doesNotMatch(view.statusText(row,'failed'),/foutcode|traceback|confidential/i);
+    assert.match(result.details,/Foutcode/);
+    assert.doesNotMatch(reports('en').result('',row).body,/geen uitleg|no specific cause|script stopped|task could not finish/i);
+  }
 });
