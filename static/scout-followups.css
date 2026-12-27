@@ -1,0 +1,20 @@
+.sf .wp-card-head,.sf-info,.sf-top,.sf-goal,.sf-actions,.sf form,.sf fieldset{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sf .wp-card-head,.sf-info,.sf-top{justify-content:space-between}
+.sf{padding-bottom:16px;overflow-wrap:anywhere}
+.sf-info,.sf-item,.sf-goal,.sf>details,.sf>[role=status]:not(:empty),.sf>p{padding:10px 22px}
+.sf-item,.sf-goal{border-top:1px solid var(--border)}
+.sf-item strong,.sf-goal strong{color:var(--strong,var(--text))}
+.sf-status,.sf summary,.sf a{color:var(--accent-text,var(--accent))}
+.sf-info,.sf-meta,.sf-status,.sf>[role=status]{font-size:13px;line-height:1.55}
+.sf-info,.sf-meta{color:var(--muted)}
+.sf-actions,.sf form,.sf-status{margin-top:8px}
+.sf summary{cursor:pointer;padding:9px 0;font-weight:600;font-size:13px}
+.sf.sf[aria-busy=true] button{opacity:.55;cursor:progress}
+.sf form,.sf fieldset{align-items:flex-end}
+.sf fieldset{border:0;padding:0;min-width:0}
+.sf fieldset[hidden],.sf[hidden]{display:none}
+.sf label{display:grid;gap:6px;max-width:100%;font-size:13px;color:var(--text)}
+.sf input,.sf select{min-width:0;max-width:100%;padding:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit}
+.sf progress{max-width:100%;accent-color:var(--success)}
+.sf>button{margin-inline-start:22px}
+@media(max-width:640px){.sf-info,.sf-item,.sf-goal,.sf>details,.sf>p{padding-inline:16px}.sf button,.sf summary{min-height:44px}.sf label,.sf form{width:100%}}

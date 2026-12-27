@@ -13882,6 +13882,10 @@ def handle_get(handler, parsed) -> bool:
         from api import watch_push
         return watch_push.handle(handler)
 
+    if parsed.path == "/api/scout/followups":
+        from api.scout_followups import handle
+        return handle(handler, parsed)
+
     if parsed.path == "/api/me/findings":
         from api.personal_findings import handle
         query = parse_qs(parsed.query)
@@ -16940,6 +16944,10 @@ def handle_post(handler, parsed) -> bool:
         except (ValueError,OSError) as exc:
             return bad(handler,str(exc),400)
 
+    if parsed.path == "/api/scout/followups":
+        from api.scout_followups import handle
+        return handle(handler, parsed, body)
+
     if parsed.path == "/api/bots/scout":
         return _handle_bot_scout(handler, body)
 
@@ -18101,6 +18109,9 @@ def handle_patch(handler, parsed) -> bool:
     body = read_body(handler)
     if not _guard_request_session_visibility(handler, parsed, body=body, method="PATCH"):
         return True
+    if parsed.path.startswith("/api/scout/followups/"):
+        from api.scout_followups import handle
+        return handle(handler, parsed, body)
     if parsed.path.startswith("/api/mcp/servers/"):
         name = parsed.path[len("/api/mcp/servers/"):]
         return _handle_mcp_server_toggle(handler, name, body)

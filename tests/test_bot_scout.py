@@ -34,6 +34,7 @@ def scout_env(monkeypatch, tmp_path):
     src.mkdir(parents=True)
     (src / "scout_collect.py").write_text("print('{\"wakeAgent\": false}')\n")
     (src / "scout_ledger.py").write_text("print('ledger')\n")
+    (src / "scout_followups.py").write_text("# personal tracker")
     (src / "prompt.md").write_text("Eigen Scout prompt.\n")
     monkeypatch.setattr(profiles, "_DEFAULT_HERMES_HOME", root)
     monkeypatch.setattr(profiles, "_is_isolated_profile_mode", lambda: False)

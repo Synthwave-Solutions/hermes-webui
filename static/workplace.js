@@ -791,6 +791,7 @@
     body.innerHTML = `<div class="wp" data-tour="studio-home">${heroHtml(c)}
       <div data-sp-today></div>
       ${findingsSection()}
+      ${lens === 'mine' && allowed('chat') ? '<div data-wp-followups hidden></div>' : ''}
       <div data-wp-setup>${Wp.setup}</div>
       ${Partners.teamHtml(false)}${hoursHtml(Wp.hours)}
       <div class="wp-bar">${barHtml(c, 'home', Wp.data, lens)}${groupSeg}</div>
@@ -802,6 +803,7 @@
       <div data-st-launch>${window.SPStudio?.launchHtml?.() || ''}</div>
       ${activity(rows)}${main}</div>`;
     window.SPToday?.mount(body.querySelector('[data-sp-today]'));
+    window.SPFollowups?.mount(body.querySelector('[data-wp-followups]'));
   }
   async function render(body, opts){
     Wp.body = body; Wp.setup = (opts && opts.setup) || '';

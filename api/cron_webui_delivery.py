@@ -537,6 +537,7 @@ def build_external_failure_text(job: dict, delivery_error: str) -> str:
 
 def deliver_update_to_session(
     session_id: str, text: str, job: dict, *, profile: str | None = None,
+    followup_keys: list[str] | None = None,
 ) -> tuple[bool, str | None]:
     """Append one assistant update to the WebUI session and notify open tabs.
 
@@ -563,6 +564,7 @@ def deliver_update_to_session(
                 "cron_delivery": {
                     "job_id": job.get("id"),
                     "job_name": job.get("name"),
+                    **({"followup_keys": followup_keys} if followup_keys else {}),
                     **({"kind": "scout"} if job.get("managed_by") == "scout" else {}),
                     "run_at": job.get("last_run_at"),
                     "profile": profile,
@@ -1105,6 +1107,11 @@ def _bridge_loop() -> None:
             process_jobs_once()
         except Exception:
             logger.debug("cron delivery bridge tick failed", exc_info=True)
+        try:
+            from api.scout_followups import schedule_flush
+            schedule_flush()
+        except Exception:
+            logger.debug("Scout follow-ups deferred", exc_info=True)
         try:
             from api.watch_push import flush
             flush()

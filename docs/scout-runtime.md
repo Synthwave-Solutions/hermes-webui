@@ -132,3 +132,49 @@ Regression coverage: `tests/test_bot_scout.py` checks idempotent enrollment and
 that a host which does not serve the bot cannot leave an enabled job behind.
 `tests/test_cron_manual_native_lifecycle.py` exercises native receipt recovery,
 one completion and one delivery, including a crashed child and a lost reply.
+
+## Personal quote follow-ups
+
+A single opt-in pilot is selected by a private, operator-owned file
+`STATE_DIR/scout-followups.json` with `profile`, `owner`, `job` (the existing
+personal Scout job ID) and `mode` (`shadow` or `live`). Install all three Python
+runner files in the WebUI checkout, shared Scout source and the selected bot.
+Keep that bot's own prompt. The collector and WebUI must resolve the same
+state directory and personal ledger. The worker requires the existing Gmail
+CLI with mailbox-bound read access, an enabled local Scout and an existing
+private, non-project job chat. Never expand grants to activate the pilot.
+
+Shadow evaluates the inbox selection in memory and records only timestamp
+and counts in ledger metadata. Live proposes matching mail with a short
+subject and opaque Gmail identifiers. No message bodies or recall results
+are copied into follow-up storage. Open the personal workplace lens to
+confirm a date, choose a later check time in Europe/Amsterdam, optionally
+set a decision-count goal and choose chat, hourly grouping or dashboard only.
+The optional recent-quotes picker searches up to eight messages in 90 days.
+Unconfirmed proposals expire after seven days. The confirmed deadline is
+end of the selected date. Checks follow the existing job schedule.
+
+The collector polls at most ten threads per round, with a fifteen-second
+budget. A new message, including the owner's reply, requires review.
+Snoozing that review acknowledges the latest observed message as the new
+baseline. Only explicit completion counts as a decision. A stopped item does
+not count. Repeated confirmations fail on stale revision. Pausing a goal
+invalidates claims and pending notices. Delivery rechecks thread metadata,
+access and revision, honors job mutes and the shared daily chat limit,
+and recovers receipts by message keys. Mnemosyne can influence the draft's
+form of address via a private read. A timeout uses the neutral template.
+The worker has no automatic sending or memory write operation.
+
+For rollback remove the opt-in file first, let in-flight checks finish and
+inspect pending receipts before resuming the prior collector. No destructive
+migration is required. Pending data stays private and dormant when disabled.
+Closed, unlinked records and closed observation history expire after 30 days.
+Goal-linked records persist for progress until explicitly deleted. Forget
+removes the item and related observation and outbox rows, not existing chat
+messages or the underlying email.
+
+Validate with `./scripts/test.sh -q tests/test_scout_followups.py` and
+`node tests/scout_followups_browser.cjs`. Before expanding to additional
+people or enabling any handoff between bots, compare a full workweek of
+real opt-in outcomes against the previous behaviour, including missed
+urgent items, false reminders and costs. Synthetic replay is not a field trial.

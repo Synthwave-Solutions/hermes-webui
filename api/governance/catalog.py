@@ -172,6 +172,7 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/me/watch-answer", "", "chat:use", match="exact"),
     RouteRule("/api/me/watch-center", "sessions:read", "sessions:read", match="exact"),
     RouteRule("/api/me/watch-push", "sessions:read", "sessions:read", match="exact"),
+    RouteRule("/api/scout/followups", "sessions:read", "sessions:write"),
     RouteRule("/api/me/findings", "sessions:read", match="exact"),
     RouteRule("/api/me/sidebar-organization", "sessions:read", "sessions:read", match="exact"),
     RouteRule("/api/me/avatar",           "sessions:read", "sessions:read", match="exact"),
