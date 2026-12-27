@@ -41,7 +41,9 @@
     function draw() {
       const row = rows[index];
       bubble.innerHTML = `<header>${view.author(row)}<button type="button" data-close aria-label="${esc(w('findings_close'))}">${li('x',17)}</button></header>
-        <div class="sp-bot-message"><small>${esc(row.job_name || w(row.kind === 'scout' ? 'job_scout' : 'job_task'))}</small>${view.brief(row.body)}</div>
+        <div class="sp-bot-message"><small>${esc(row.job_name || w(row.kind === 'scout' ? 'job_scout' : 'job_task'))}${row.failed || row.status === 'ok' ? ' · '+esc(w(row.failed ? 'job_failed' : 's_done')) : ''}</small>
+          ${row.failed ? '<p class="wp-finding-preview">'+esc(row.body)+'</p>' : view.brief(row.body)}
+          ${view.facts(row)}</div>
         <footer>${view.scoutControl(row)}<button type="button" class="om-link" data-read>${esc(w('findings_read'))}</button>
         <button type="button" class="sm-btn" data-chat>${esc(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>
         ${rows.length > 1 ? `<nav><button type="button" data-step="-1" aria-label="${esc(w('bubble_prev'))}" ${index === 0 ? 'disabled' : ''}>${li('chevron-left',16)}</button><span aria-live="polite">${index + 1} / ${rows.length}</span><button type="button" data-step="1" aria-label="${esc(w('bubble_next'))}" ${index === rows.length - 1 ? 'disabled' : ''}>${li('chevron-right',16)}</button></nav>` : ''}`;

@@ -388,12 +388,63 @@ def _latest_run_output_is_silent(job: dict, *, output_dir: Path | None = None) -
     return silent
 
 
+def _completion_output_dir(job):
+    # Recent completions include other bots. Never look for their [SILENT]
+    # marker or result in the profile currently open in the browser.
+    owner = job.get("owner_profile")
+    if not owner:
+        return _cron_output_dir()
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", str(owner)):
+        return None
+    from api import cron_bots
+
+    return cron_bots.home_for_profile(owner) / "cron" / "output"
+
+
+def notice_context(job, *, success, output_dir=None):
+    """Public run metadata only. No raw script output, drafts, paths or prompts."""
+    from api import cron_webui_delivery as bridge
+
+    context = {}
+    stamp = bridge.parse_run_at(job.get("last_run_at"))
+    following = bridge.parse_run_at(job.get("next_run_at"))
+    if following and stamp and following > stamp and job.get("enabled") is not False:
+        context["next_run"] = following.isoformat()
+    job_id = str(job.get("id") or "")
+    if not (success and stamp and job.get("script") == "buffer-prepublication/run.sh"
+            and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", job_id) and output_dir):
+        return context
+    try:
+        # A newer run may already be writing its file. The no-agent runner
+        # records local time to the second just before storing last_run_at.
+        text = bridge.latest_output_text(output_dir / job_id, stamp) or ""
+        header, _, body = text.partition("\n---\n")
+        when = re.search(r"^\*\*Run Time:\*\* (.+)$", header, re.M)
+        if (not when or f"**Job ID:** {job_id}" not in header.splitlines()
+                or "**Mode:** no_agent (script)" not in header.splitlines()
+                or abs((datetime.fromisoformat(when[1]) - stamp.replace(tzinfo=None)).total_seconds()) > 3):
+            return context
+        data = json.loads(body)
+        if (not isinstance(data, dict) or data.get("live") is not True
+                or data.get("reconciliation_required") != 0):
+            return context
+        next_check = bridge.parse_run_at(data.get("next_inventory"))
+        counts = ("posts", "channels", "eligible")
+        if all(type(data.get(k)) is int and 0 <= data[k] <= 1000000 for k in counts):
+            context["review"] = {k: data[k] for k in counts}
+        elif next_check and next_check > stamp:
+            context["review"] = {"next_inventory": next_check.isoformat()}
+    except (OSError, ValueError, TypeError):
+        logger.debug("Review summary unavailable")
+    return context
+
+
 def _completion_is_silent(completion: dict, job: dict, success: bool) -> bool:
     if not success:
         return False
     if str((completion or {}).get("delivery_status") or "") == "silent":
         return True
-    return _latest_run_output_is_silent(job)
+    return _latest_run_output_is_silent(job, output_dir=_completion_output_dir(job))
 
 
 def in_app_flags_for(job: dict, *, success: bool, silent: bool, viewer: str | None = None) -> dict:
@@ -476,6 +527,8 @@ def decorate_completion(completion: dict, job: dict, viewer: str | None = None) 
     out.update(flags)
     out["silent"] = silent
     out["toast_notifications"] = flags["toast"]
+    if flags["toast"] or flags["desktop"]:
+        out.update(notice_context(job, success=success, output_dir=_completion_output_dir(job)))
     if not success:
         failure = failure_info(job, delivery_failed=out.get("status_detail") == "delivery_failed")
         out["failure"] = failure

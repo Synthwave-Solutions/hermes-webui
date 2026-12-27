@@ -7,6 +7,7 @@
   // Only display fixed explanations. Logs and provider responses stay out of popups.
   function failureReason(info) {
     switch (info?.reason) {
+      case 'delivery': return words('De taak is uitgevoerd, maar het afleveren is mislukt. Controleer de bestemming.', 'The task ran but delivery failed. Check the destination.');
       case 'review_pending': return words(
         'Buffer mist een bevestiging van een eerdere controle. Controleer de publicatiestatus in Buffer en de bijbehorende melding in Google Chat voordat je iets opnieuw verstuurt.',
         'Buffer is missing confirmation for an earlier check. Check the post status in Buffer and the related Google Chat message before resending anything.');
@@ -38,29 +39,61 @@
     return lines.join('\n');
   }
 
+  function successReason(review) {
+    if (Number.isInteger(review?.posts) && Number.isInteger(review.channels) && Number.isInteger(review.eligible)) {
+      return words(
+        `Buffer controleerde ${review.posts} ${review.posts === 1 ? 'bericht' : 'berichten'} op ${review.channels} ${review.channels === 1 ? 'kanaal' : 'kanalen'}. Gepland binnen 24 uur · ${review.eligible}.`,
+        `Buffer checked ${review.posts} ${review.posts === 1 ? 'post' : 'posts'} across ${review.channels} ${review.channels === 1 ? 'channel' : 'channels'}. Scheduled within 24 hours · ${review.eligible}.`);
+    }
+    if (review?.next_inventory) return words(
+      'Buffer-controle gelukt. Er staan geen bevestigingen open.',
+      'Buffer check completed. There are no outstanding confirmations.');
+    return '';
+  }
+
+  function runFacts(run, failed) {
+    const facts = [];
+    const info = failed && run.failure;
+    if (Number.isInteger(info?.count)) facts.push(info.count === 1
+      ? words('1 onbevestigde actie', '1 unconfirmed action')
+      : words(`${info.count} onbevestigde acties`, `${info.count} unconfirmed actions`));
+    if (Number.isInteger(info?.exit)) facts.push(words('Foutcode ', 'Exit code ') + info.exit);
+    if (Number.isInteger(info?.streak)) facts.push(words(
+      `${info.streak} mislukte runs op rij`, `${info.streak} consecutive failed runs`));
+    const inventory = !failed && run.review?.next_inventory;
+    const next = new Date(inventory || run.next_run || '');
+    if (Number.isFinite(next.getTime())) {
+      const label = inventory ? words('Volgende inhoudscontrole', 'Next content check') : words('Volgende run', 'Next run');
+      facts.push(label + ' · ' + next.toLocaleString(en() ? 'en-GB' : 'nl-NL',
+        {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}));
+    }
+    return facts;
+  }
+
   // Group only repeated popups within this tab. The task, badges and run history stay visible.
   const alerts = new Map();
   function repeatedAlert(run, now = Date.now()) {
     const key = JSON.stringify([window.__GOV_ME__?.email,
       run.owner_profile || (typeof S !== 'undefined' && S.activeProfile) || 'default', run.job_id]);
-    if (run.status !== 'error' || !run.failure_key || !run.job_id) {
+    const inventory = run.status === 'ok' && run.review?.next_inventory;
+    const cause = inventory ? 'review:' + inventory : run.status === 'error' && run.failure_key;
+    if (!cause || !run.job_id) {
       alerts.delete(key);
       return false;
     }
     for (const [id, entry] of alerts) if (now >= entry.until) alerts.delete(id);
     const previous = alerts.get(key);
-    if (previous?.cause === run.failure_key && run.failure?.streak > 1
-        && run.failure.streak >= previous.streak) return true;
-    alerts.set(key, {cause:run.failure_key, streak:run.failure?.streak || 1, until:now + 3600000});
+    if (previous?.cause === cause && (inventory ||
+        (run.failure?.streak > 1 && run.failure.streak >= previous.streak))) return true;
+    alerts.set(key, {cause, streak:run.failure?.streak || 1, until:now + 3600000});
     return false;
   }
 
   function statusText(run, fallback) {
-    if (run.status !== 'error' || !run.failure) return fallback;
-    const hint = run.failure.reason === 'delivery'
-      ? words('De taak is uitgevoerd, maar het afleveren is mislukt. Controleer de bestemming.', 'The task ran but delivery failed. Check the destination.')
-      : failureReason(run.failure);
-    return hint ? run.name + ' · ' + hint : fallback;
+    const failed = run.status === 'error';
+    const hint = failed ? failureReason(run.failure) : successReason(run.review);
+    const message = hint ? [run.name, hint].filter(Boolean).join(' · ') : fallback;
+    return [message, ...runFacts(run, failed)].filter(Boolean).join(' · ');
   }
 
   function result(text, run = {}) {
@@ -70,6 +103,7 @@
     let details = '';
     const deliveryFailed = run.delivery_failed || run.status_detail === 'delivery_failed' || run.failure?.reason === 'delivery' || /^🗓️ [^\n]* is uitgevoerd, maar het versturen naar /.test(body);
     const failed = deliveryFailed || /^🗓️ [^\n]* is mislukt bij de run/.test(body) || (run.status && !['ok','success','completed'].includes(String(run.status).toLowerCase()));
+    const summary = !failed && successReason(run.review);
     if (deliveryFailed) {
       details = [failureDetails(run.failure), body].filter(Boolean).join('\n\n');
       body = words('De taak is uitgevoerd. Het versturen van de uitkomst is mislukt. Controleer de bestemming voordat je opnieuw verstuurt.', 'The task ran, but the result could not be delivered. Check the destination before resending.');
@@ -103,6 +137,9 @@
       body = capacity?.[1] || incident || failureReason(run.failure) || words(
         'De taak kon niet worden afgerond. Er is geen specifieke oorzaak beschikbaar in deze melding. Bekijk de uitvoer in Geplande taken.',
         'The task could not finish. This notification has no specific cause. Check the run output in Scheduled tasks.');
+    } else if (summary) {
+      details = body;
+      body = summary;
     } else if (/^🗓️ [^\n]*maar er is geen uitkomst bewaard\./.test(body)) {
       body = words('De taak is afgerond zonder bewaarde uitkomst.', 'The task finished without a saved result.');
     } else {
@@ -114,13 +151,13 @@
       }
       if (/^(?:\{|\[\s*[{"]|Traceback \(most recent call last\)|(?:\d{4}-\d\d-\d\d[ T][\d:.+-]+ )?\[?(?:INFO|DEBUG|ERROR|WARN(?:ING)?)\b)/.test(body)) {
         details = body;
-        let summary;
-        try { summary = JSON.parse(body).summary; } catch (_) {}
-        body = typeof summary === 'string' ? summary.trim() : '';
+        let outputSummary;
+        try { outputSummary = JSON.parse(body).summary; } catch (_) {}
+        body = typeof outputSummary === 'string' ? outputSummary.trim() : '';
       }
       if (!body) body = words('De taak is afgerond.', 'The task finished.');
     }
-    return {body, details, failed: Boolean(failed)};
+    return {body, details, failed: Boolean(failed), facts:runFacts(run, failed)};
   }
 
   function message(msg, session = {}) {

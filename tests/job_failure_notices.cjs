@@ -64,12 +64,49 @@ test('open a failed task without a linked chat from the real popup', async t=>{
       await SPOrgUpdates.notify([{...row,completed_at:row.at}],()=>{throw Error('missing result');},()=>true);
     },run);
     assert.match(await p.locator('.sp-bot-bubble').innerText(),/Buffer/);
+    const code=lang==='nl'?/Foutcode 1/:/Exit code 1/;
+    assert.match(await p.locator('.sp-bot-bubble').innerText(),code);
     await p.click('[data-read]');
     const dialog=p.locator('dialog');
     assert.match(await dialog.innerText(),/Google Chat/);
+    assert.match(await dialog.innerText(),code);
     await dialog.locator('summary').click();
     assert.match(await dialog.locator('pre').innerText(),/4/);
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await dialog.locator('[data-reader-close]').click();
+    await p.evaluate(async ()=>{
+      const row={store:'test',responsible:'test',job_id:'quick',job_name:'Content quickcheck',
+        bot:'Monitor',body:'',session_id:'',kind:'task',at:1800000060,status:'ok',
+        review:{next_inventory:'2027-01-15T08:30:00Z'}};
+      window.api=async()=>({findings:[row]});
+      await SPOrgUpdates.notify([{...row,completed_at:row.at}],()=>{throw Error('missing result');},()=>true);
+    });
+    const bubble=p.locator('.sp-bot-bubble');
+    const text=await bubble.innerText();
+    assert.match(text,lang==='nl'?/geen bevestigingen open/i:/no outstanding/i);
+    assert.match(text,lang==='nl'?/volgende inhoudscontrole/i:/next content check/i);
+    assert.doesNotMatch(text,code);
+    assert.ok(await bubble.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await bubble.locator('[data-read]').click();
+    assert.match(await dialog.innerText(),lang==='nl'?/Afgerond/:/Completed/);
     await p.close();
   }
+});
+
+test('successful checks show their actual result, group unchanged ticks and report recovery',()=>{
+  const view=reports('en');
+  const success={job_id:'quick',name:'Review',status:'ok',next_run:'2026-12-27T21:16:00+01:00',
+    review:{next_inventory:'2026-12-27T21:40:00+01:00'}};
+  assert.match(view.result('',success).body,/no outstanding/i);
+  assert.match(view.statusText(success,'fallback'),/no outstanding/i);
+  assert.match(view.statusText(run,'fallback'),/exit code 1/i);
+  assert.equal(view.repeatedAlert(success,10),false);
+  assert.equal(view.repeatedAlert(success,20),true);
+  assert.equal(view.repeatedAlert(run,30),false);
+  assert.equal(view.repeatedAlert(success,40),false);
+  assert.equal(view.repeatedAlert({...success,review:{next_inventory:'2026-12-27T22:10:00+01:00'}},50),false);
+  assert.equal(view.repeatedAlert({...success,review:{posts:2,channels:1,eligible:1}},60),false);
+  assert.match(view.result('',{...success,review:{posts:2,channels:1,eligible:1}}).body,/2 posts across 1 channel/);
+  assert.equal(view.repeatedAlert({job_id:'other',status:'ok'},70),false);
+  assert.equal(view.repeatedAlert({job_id:'other',status:'ok'},80),false);
 });

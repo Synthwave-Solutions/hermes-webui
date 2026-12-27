@@ -537,7 +537,12 @@
 
   function reportLabel(row) {
     const kind = w(row.kind === 'scout' ? 'job_scout' : 'job_task');
-    return row.failed ? kind + ' · ' + w('job_failed') : kind;
+    if (row.failed) return kind + ' · ' + w('job_failed');
+    return row.status === 'ok' ? kind + ' · ' + w('s_done') : kind;
+  }
+  function reportFacts(row) {
+    if (!row.facts?.length) return '';
+    return '<div class="sp-run-facts">'+row.facts.map(value => '<span>'+H(value)+'</span>').join('')+'</div>';
   }
   function reportHeading(row) {
     return `<div class="sp-report-heading"><small>${H(reportLabel(row))}</small>${row.job_name ? `<strong>${H(row.job_name)}</strong>` : ''}</div>`;
@@ -581,7 +586,7 @@
   function findingCard(row, index) {
     return `<article class="wp-finding" data-finding-index="${index}"${!row.responsible && index >= 3 && !showEarlier ? ' hidden' : ''}>
       <header>${findingAuthor(row)}</header>${row.responsible ? reportHeading(row) : ''}
-      <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>
+      <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>${reportFacts(row)}
       <div class="wp-finding-actions">${scoutControl(row)}<button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
       <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
   }
@@ -612,6 +617,7 @@
       dialog.querySelector('header>div').innerHTML = findingAuthor(row, true);
       body.innerHTML = row.responsible ? reportHeading(row) : '';
       body.append(findingDocument(row.body));
+      body.insertAdjacentHTML('beforeend', reportFacts(row));
       if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
       body.scrollTop = 0;
       footer.innerHTML = `${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>`;
@@ -976,6 +982,6 @@
     const setup = Wp.body?.querySelector('[data-wp-setup]');
     if (setup) setup.innerHTML = html;
   }
-  window.SPReportView = {selectedScoutContext, scoutControl, listenFinding, author:findingAuthor, brief:findingBrief, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
+  window.SPReportView = {selectedScoutContext, scoutControl, listenFinding, author:findingAuthor, brief:findingBrief, facts:reportFacts, card:findingCard, read:readFinding, discuss:discussFinding, chatHtml:chatReportHtml, openDetails:openReportDetails, label:w};
   window.SPWorkplace = { render, updateSetup, refreshRecent, title: () => w('title'), invalidate: () => { Wp.at = 0; ctxAt = 0; } };
 })();

@@ -303,3 +303,42 @@ def test_status_only_failure_explains_the_run_without_leaking_logs(tmp_path, mon
     assert feed._task_notice(*args)["failure"] == {"reason":"delivery"}
     assert notify.failure_info({"last_error":"line 403, in main"}) == {"reason":"unknown"}
     assert notify.failure_info({"last_error":"HTTP 403"}) == {"reason":"access"}
+
+
+def test_success_summary_bound_to_exact_job_and_run(tmp_path, monkeypatch):
+    from api import cron_notifications as notify
+    monkeypatch.setattr(delivery, "delivery_state_for_job", lambda *_: ("muted", None))
+    job = dict(id="test", last_run_at="2026-10-01T12:00:00+02:00", next_run_at="2026-10-01T12:01:00+02:00",
+               last_status="ok", script="buffer-prepublication/run.sh")
+    args = (job, tmp_path, {"store":"sales"}, {True:True, False:True}, {})
+    text = ('# Cron Job: Check\n**Job ID:** test\n**Run Time:** 2026-10-01 12:00:00\n'
+            '**Mode:** no_agent (script)\n\n---\n\n{"live":true,"reconciliation_required":0,'
+            '"next_inventory":"2026-10-01T11:00:00Z","private":"hidden"}')
+    monkeypatch.setattr(delivery, "latest_output_text", lambda *a: text)
+    row = feed._task_notice(*args)
+    assert row["review"]["next_inventory"] == "2026-10-01T11:00:00+00:00"
+    assert row["next_run"] == job["next_run_at"]
+    assert row["status"] == "ok" and "hidden" not in repr(row)
+    monkeypatch.setattr(notify, "_cron_output_dir", lambda: tmp_path/"cron/output")
+    recent = notify.decorate_completion({"status":"ok"}, job)
+    assert recent["review"] == row["review"]
+    text = text.replace("12:00:00", "11:59:00")
+    assert "review" not in feed._task_notice(*args)
+    text = text.replace("11:59:00", "12:00:00").replace("ID:** test","ID:** other")
+    assert "review" not in feed._task_notice(*args)
+    args[3][True] = False
+    assert feed._task_notice(*args) is None
+
+
+def test_recent_uses_owning_bot_for_silent_success(tmp_path, monkeypatch):
+    from api import cron_notifications as notify
+    monkeypatch.setattr(cron_bots, "home_for_profile", lambda profile: tmp_path / profile)
+    monkeypatch.setattr(notify, "_cron_output_dir", lambda: tmp_path / "other" / "cron/output")
+    def output(folder, stamp):
+        return "[SILENT]" if folder == tmp_path / "sales/cron/output/abc" else "new result"
+    monkeypatch.setattr(delivery, "latest_output_text", output)
+    job = dict(id="abc", owner_profile="sales", last_run_at="2026-10-12T10:00:00Z",
+               notify={"in_app":"all", "delivery":"off"})
+    recent = notify.decorate_completion({"status":"ok"}, job)
+    assert recent["silent"] and not recent["toast"]
+    assert notify.decorate_completion({"status":"error"}, job)["toast"]
