@@ -117,7 +117,7 @@ def _personal_results(email, allowed_profile, *, org=False):
 
 def _task_notice(job, home, fields, popup, ledger):
     # A completion can notify in-app even when output delivery went elsewhere.
-    # Its task status is sufficient here. Full output uses the normal task route.
+    # Expose only classified reasons here. Full output uses the normal task route.
     at = delivery.parse_run_at(job.get("last_run_at"))
     if not at or not is_safe_session_id(job["id"]) or not job.get("last_status"):
         return None
@@ -130,10 +130,15 @@ def _task_notice(job, home, fields, popup, ledger):
         job, output_dir=Path(home) / "cron" / "output"
     ):
         return None
-    return {**fields, "session_id":"", "profile":fields["store"], "body":"",
+    row = {**fields, "session_id":"", "profile":fields["store"], "body":"",
             "kind":"scout" if job.get("managed_by") == "scout" else "task",
             "run_at":job["last_run_at"], "at":at.timestamp(), "delivery_failed":delivery_failed,
             "status":"ok" if success and not delivery_failed else "error"}
+    if row["status"] == "error":
+        row["failure"] = cron_notifications.failure_info(job, delivery_failed=delivery_failed)
+        if not popup[True]:
+            row["failure"]["only_failures"] = True
+    return row
 
 
 def _notification_results(email, allowed_profile, *, org=False, can_read_job=None):
@@ -192,6 +197,12 @@ def _notification_results(email, allowed_profile, *, org=False, can_read_job=Non
                     for row in _results(session, link, popup, org_fields=fields):
                         if row["run_at"] == job.get("last_run_at"):
                             need_notice = False
+                            if org and row.get("status") == "error" and can_read_job and can_read_job(profile, job):
+                                row["failure"] = cron_notifications.failure_info(
+                                    job, delivery_failed=cron_notifications._run_succeeded({"status": job.get("last_status")})
+                                )
+                                if not popup[True]:
+                                    row["failure"]["only_failures"] = True
                         yield row
                     # A persisted but filtered (e.g. silent) update is still
                     # accounted for. Do not reintroduce it as a status card.

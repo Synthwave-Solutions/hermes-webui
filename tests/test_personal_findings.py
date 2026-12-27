@@ -272,3 +272,34 @@ def test_recent_pages_stable_across_ties_new_runs_and_revocations(registry, monk
     sales.archived = True
     assert [r["body"] for r in feed.handle(None, before=first["next_before"])[1]["findings"]] == ["Also second"]
     assert feed.handle(None, before="invalid")[0] == 400
+
+
+def test_status_only_failure_explains_the_run_without_leaking_logs(tmp_path, monkeypatch):
+    from api import cron_notifications as notify
+    monkeypatch.setattr(delivery, "delivery_state_for_job", lambda *_: ("muted", None))
+    job = dict(id="test", name="Preflight", last_run_at="2026-10-01T12:00:00Z",
+               last_status="error", failure_streak=12, script="buffer-prepublication/run.sh",
+               last_error='Script exited with code 1\nstderr:\nTransportError: Unresolved operation in ledger\n'
+                          'stdout:\n{"reconciliation_required": 1, "token":"sensitive-data"}')
+    args = (job, tmp_path, {"store":"sales"}, {True:False, False:True}, {})
+    row = feed._task_notice(*args)
+    assert row["body"] == ""
+    assert row["failure"] == {"reason":"review_pending", "count":1, "exit":1, "streak":12, "only_failures":True}
+    assert "sensitive-data" not in repr(row)
+    data = notify.decorate_completion({"status":"error"}, job)
+    assert dict(data["failure"], only_failures=True) == row["failure"]
+    assert "sensitive-data" not in repr(data)
+    assert notify.decorate_completion({"status":"error"}, job)["failure_key"] == data["failure_key"]
+    job["last_error"] = 'FileNotFoundError: /private/sensitive-data'
+    other = notify.decorate_completion({"status":"error"}, job)
+    assert other["failure_key"] != data["failure_key"]
+    assert other["failure"]["reason"] == "missing_file"
+    assert "sensitive-data" not in repr(other)
+    job["last_status"] = "ok"
+    assert "failure" not in notify.decorate_completion({"status":"ok"}, job)
+    monkeypatch.setattr(delivery, "delivery_state_for_job", lambda *_: ("failed", "error"))
+    assert feed._task_notice(*args)["failure"] == {"reason":"delivery", "only_failures":True}
+    args[3][True] = True
+    assert feed._task_notice(*args)["failure"] == {"reason":"delivery"}
+    assert notify.failure_info({"last_error":"line 403, in main"}) == {"reason":"unknown"}
+    assert notify.failure_info({"last_error":"HTTP 403"}) == {"reason":"access"}

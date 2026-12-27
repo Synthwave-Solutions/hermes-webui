@@ -447,6 +447,30 @@ test('the poller follows toast, badge, desktop and silent (stubbed /api/crons/re
   assert.equal(x.calls.badge, 1);
 });
 
+test('repeating technical failures keep their badge without burying successful tasks', async () => {
+  const failed = { job_id:'j', name:'Monitor', status:'error', failure:{reason:'missing_file', streak:2},
+    failure_key:'one', toast:true, badge:true, desktop:true, completed_at:11 };
+  const x = scene({ routes: {
+    '/api/crons/recent?since=10':{completions:[failed]},
+    '/api/crons/recent?since=11':{completions:[{...failed, completed_at:12},
+      {job_id:'other', name:'Report', completed_at:13, status:'ok', toast:true, badge:true}]},
+    '/api/crons/recent?since=13':{completions:[{...failed,completed_at:14,failure_key:'two'}]},
+  }});
+  x.document.documentElement={lang:'en'};
+  x.run(fs.readFileSync(path.join(ROOT,'static/job-reports.js'),'utf8'));
+  x.startCronPolling();
+  await x.__tick();
+  x._cronNewJobIds.clear();
+  await x.__tick();
+  assert.equal(x.calls.toasts.length,2);
+  assert.match(x.calls.toasts[0][0],/file or folder/);
+  assert.match(x.calls.toasts[1][0],/Report.*completed/);
+  assert.equal(x.calls.desktop.length,1);
+  assert.deepEqual([...x._cronNewJobIds],['j','other']);
+  await x.__tick();
+  assert.equal(x.calls.desktop.length,2);
+});
+
 test('a hidden tab polls only for the desktop notifications the viewer turned on', async () => {
   const x = scene({ routes: { '/api/crons/recent?since=10': { completions: [] } } });
   x.document.hidden = true;

@@ -36,11 +36,13 @@ central error feed: those do not go through these seams.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import inspect
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -405,6 +407,57 @@ def in_app_flags_for(job: dict, *, success: bool, silent: bool, viewer: str | No
     return {key: bool(flags.get(key)) for key in ("toast", "badge", "desktop")}
 
 
+# Opaque per-process fingerprints distinguish two errors of the same kind
+# without exposing provider responses, paths, command arguments or tokens.
+_FAILURE_SALT = os.urandom(16)
+
+
+def failure_info(job, *, delivery_failed=False):
+    """Fixed diagnostic codes and counters only. A task notice is not a log viewer."""
+    if delivery_failed:
+        return {"reason": "delivery"}
+    error = str(job.get("last_error") or "")[:16384]
+    stderr = error.partition("\nstdout:")[0]
+    info = {}
+    code = re.search(r"Script exited with code (-?\d{1,5})\b", stderr)
+    if code:
+        info["exit"] = int(code[1])
+    streak = job.get("failure_streak")
+    if type(streak) is int and 1 < streak < 10**9:
+        info["streak"] = streak
+
+    if (job.get("script") == "buffer-prepublication/run.sh"
+            and "Unresolved operation in ledger" in stderr):
+        reason = "review_pending"
+        count = re.search(r'"reconciliation_required"\s*:\s*([1-9]\d{0,5})\b', error)
+        if count:
+            info["count"] = int(count[1])
+    elif "FileNotFoundError:" in stderr or "No such file or directory" in stderr:
+        reason = "missing_file"
+    elif "No space left on device" in stderr:
+        reason = "storage"
+    elif "database_paused" in stderr:
+        reason = "database_paused"
+    elif "JSONDecodeError:" in stderr:
+        reason = "invalid_json"
+    elif re.search(r"\b(TimeoutExpired|TimeoutError|ReadTimeout|timed out|deadline exceeded)\b", stderr, re.I):
+        reason = "timeout"
+    elif re.search(r"\b(HTTP(?: status)?[: ]+40[13]|40[13] (?:Client Error|Unauthorized|Forbidden)|PermissionError|Permission denied|invalid_grant|unauthorized|forbidden)\b", stderr, re.I):
+        reason = "access"
+    elif re.search(r"\b(HTTP(?: status)?[: ]+429|Too many requests|rate limit exceeded)\b", stderr, re.I):
+        reason = "rate_limit"
+    elif re.search(r"\b(ConnectionError|Connection refused|Connection reset|NameResolutionError)\b", stderr):
+        reason = "connection"
+    elif re.search(r"\bJob for [\w@.-]+\.service failed\b", stderr):
+        reason = "service"
+    elif "exit" in info:
+        reason = "exit"
+    else:
+        reason = "unknown"
+    info["reason"] = reason
+    return info
+
+
 def decorate_completion(completion: dict, job: dict, viewer: str | None = None) -> dict:
     """Add the in-app flags to one ``GET /api/crons/recent`` completion.
 
@@ -423,6 +476,17 @@ def decorate_completion(completion: dict, job: dict, viewer: str | None = None) 
     out.update(flags)
     out["silent"] = silent
     out["toast_notifications"] = flags["toast"]
+    if not success:
+        failure = failure_info(job, delivery_failed=out.get("status_detail") == "delivery_failed")
+        out["failure"] = failure
+        if failure["reason"] not in {"unknown", "delivery", "exit"}:
+            cause = str(job.get("last_error") or "")
+            if failure["reason"] == "review_pending":
+                # The inventory clock changes every round, independently of the incident.
+                cause = cause.partition("\nstdout:")[0] + str(failure.get("count"))
+            out["failure_key"] = hashlib.blake2s(
+                cause.encode("utf-8", "replace"), key=_FAILURE_SALT, digest_size=12
+            ).hexdigest()
     return out
 
 

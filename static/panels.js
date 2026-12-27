@@ -15324,8 +15324,13 @@ function startCronPolling(){
       if(typeof data.checked_until==='number'&&data.checked_until>_cronPollSince) _cronPollSince=data.checked_until;
       if(data.completions&&data.completions.length>0){
         const popups=[];
+        const reports=typeof window!=='undefined' && window.SPJobReports;
+        const describe=c=>{
+          const standard=t('cron_completion_status', c.name, c.status==='error' ? t('status_failed') : t('status_completed'));
+          return reports?.statusText?.(c,standard) || standard;
+        };
         const fallback=c=>{
-          const msg=t('cron_completion_status', c.name, c.status==='error' ? t('status_failed') : t('status_completed'));
+          const msg=describe(c);
           if(c.chat_session_id) _cronToastWithChat(msg, c.chat_session_id, c.owner_profile);
           else showToast(msg,4000);
         };
@@ -15334,7 +15339,11 @@ function startCronPolling(){
           // markers), desktop and silent; _cronCompletionFlags falls back to
           // toast_notifications when a server does not send them.
           const flags=_cronCompletionFlags(c);
-          const statusText=t('cron_completion_status', c.name, c.status==='error' ? t('status_failed') : t('status_completed'));
+          const statusText=describe(c);
+          if((flags.toast || flags.desktop || c.status!=='error') && reports?.repeatedAlert?.(c)){
+            flags.toast=false;
+            flags.desktop=false;
+          }
           // The chat the result was posted into (the job's own chat, or the
           // chat it was made in) is where a click on the notice leads.
           const chatSid=c.chat_session_id||'';
@@ -15361,7 +15370,7 @@ function startCronPolling(){
           }
         }
         if(popups.length){
-          if(window.SPOrgUpdates?.notify) void window.SPOrgUpdates.notify(popups, fallback, ()=>pollGeneration===_cronPollGeneration);
+          if(typeof window!=='undefined' && window.SPOrgUpdates?.notify) void window.SPOrgUpdates.notify(popups, fallback, ()=>pollGeneration===_cronPollGeneration);
           else popups.forEach(fallback);
         }
         // _cronUnreadCount is derived from _cronNewJobIds.size in updateCronBadge.

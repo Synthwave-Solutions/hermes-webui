@@ -356,8 +356,9 @@ def test_cron_polling_uses_flags_with_toast_notifications_fallback():
     assert "const flags=_cronCompletionFlags(c);" in body
     # A hidden tab polls only for desktop notifications the viewer turned on.
     assert "if(document.hidden && !(typeof window!=='undefined' && window._notificationsEnabled)) return;" in body
-    assert "if(flags.toast){" in body
-    assert "showToast(statusText,4000);" in body
+    assert "if(flags.toast) popups.push(c);" in body
+    assert "showToast(msg,4000);" in body
+    assert "reports?.repeatedAlert?.(c)" in body
     assert "t('cron_completion_status', c.name" in body
     assert "if(flags.desktop && typeof sendBrowserNotification==='function')" in body
     assert "if(!flags.badge) continue;" in body
