@@ -14,11 +14,13 @@ other byte of the policy (comments, wrapping, nulls) stays as it is.
     python3 scripts/governance_add_studio_routes.py --apply    (backup next to the policy)
 """
 import argparse
+import fcntl
 import os
 import re
 import shutil
 import sys
 import time
+from pathlib import Path
 
 import yaml
 
@@ -28,6 +30,7 @@ ROUTES = ["/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/a
           "/api/studio/playbook", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
           "/api/studio/prompts", "/api/studio/profile", "/api/studio/summary",
           "/api/studio/roadmap", "/api/studio/roadmap/options", "/api/studio/hours",
+          "/api/studio/process", "/api/studio/playbook/estimate", "/api/studio/delivery-projects", "/api/studio/tasks",
           "/api/org/structure/me", "/api/org/structure", "/api/org/chart",
           "/api/management/overview", "/api/management/job", "/api/management/pricing",
           "/api/value/job", "/api/value/chat", "/api/value/collect"]
@@ -49,10 +52,10 @@ def insert(text: str, kind: str, name: str, missing: list[str]) -> str:
     lines = text.split("\n")
     top = next(i for i, l in enumerate(lines) if l == f"{kind}:")
     end_top = _block(lines, top, 0)
-    entry = next(i for i in range(top + 1, end_top) if re.fullmatch(rf"\s+{re.escape(name)}:\s*", lines[i]))
+    entry = next(i for i in range(top + 1, end_top) if re.fullmatch(rf"\s+{re.escape(name)}:\s*(#.*)?", lines[i]))
     e_indent = len(lines[entry]) - len(lines[entry].lstrip(" "))
     end_entry = _block(lines, entry, e_indent)
-    routes = next(i for i in range(entry + 1, end_entry) if re.fullmatch(r"\s+routes:(\s+&\S+)?\s*", lines[i]))
+    routes = next(i for i in range(entry + 1, end_entry) if re.fullmatch(r"\s+routes:(\s+&\S+)?\s*(#.*)?", lines[i]))
     r_indent = len(lines[routes]) - len(lines[routes].lstrip(" "))
     last = routes
     item_prefix = None
@@ -76,6 +79,13 @@ def main() -> int:
     g.add_argument("--plan", action="store_true")
     g.add_argument("--apply", action="store_true")
     args = ap.parse_args()
+    # The app takes the same lock when it saves an approval or a rule, so neither overwrites the other.
+    with Path(POLICY).with_suffix(".mutation.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return run(args.apply)
+
+
+def run(apply: bool) -> int:
     text = open(POLICY, encoding="utf-8").read()
     data = yaml.safe_load(text)
     changes = []
@@ -99,18 +109,19 @@ def main() -> int:
     if not changes:
         print("nothing to add")
         return 0
-    if args.apply:
-        new = text
-        for kind, name, missing in changes:
-            new = insert(new, kind, name, missing)
-        check = yaml.safe_load(new)
-        for kind, name, missing in changes:
-            assert set(missing) <= set(check[kind][name]["grants"]["routes"]), (kind, name)
+    new = text          # also for --plan: a plan that prints without an error can be applied
+    for kind, name, missing in changes:
+        new = insert(new, kind, name, missing)
+    check = yaml.safe_load(new)
+    for kind, name, missing in changes:
+        assert set(missing) <= set(check[kind][name]["grants"]["routes"]), (kind, name)
+    if apply:
         backup = f"{POLICY}.bak-studio-routes-{time.strftime('%Y%m%d-%H%M%S')}"
         shutil.copy2(POLICY, backup)
         tmp = POLICY + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(new)
+        shutil.copymode(POLICY, tmp)
         os.replace(tmp, POLICY)
         print("applied; backup", backup)
     return 0

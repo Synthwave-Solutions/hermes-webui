@@ -133,6 +133,7 @@
     if(!el) return;
     if(!workers.length||!currentSid){
       if(!el.hidden){ el.hidden=true; el.innerHTML=''; }
+      root.document.getElementById('spTeamWave')?.sync?.(el);
       lastSignature='';
       return;
     }
@@ -162,6 +163,7 @@
       </button>
       <div class="sp-subagent-list"${folded?' hidden':''}>${ordered.map(cardHtml).join('')}</div>
     </div>`;
+    root.document.getElementById('spTeamWave')?.sync?.(el);
   }
 
   // Open the worker's own conversation (state.db child session, view-only) the

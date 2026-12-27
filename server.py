@@ -307,6 +307,8 @@ def _set_owner_context(handler) -> None:
         set_request_context(handler)
         from api.automation_token import reset_ctx
         reset_ctx(handler)
+        from api.device_token import reset_ctx as reset_device_ctx
+        reset_device_ctx(handler)
     except Exception:
         pass
 
@@ -391,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             'ts': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             'remote': remote,
             'method': getattr(self, 'command', None) or '-',
-            'path': getattr(self, 'path', None) or '-',
+            'path': _redact_log_path(getattr(self, 'path', None) or '-'),
             'status': int(code) if str(code).isdigit() else code,
             'ms': duration_ms,
         }
@@ -485,10 +487,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        # HTTP/1.1 keep-alive: without an explicit empty body length the client
+        # waits for a body that never comes and the follow-up request stalls.
+        self.send_header("Content-Length", "0")
+        self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
     def do_DELETE(self) -> None:
         self._handle_write(handle_delete)
+
+
+def _redact_log_path(path: str) -> str:
+    """Keep one-time phone pairing codes out of the access log."""
+    if path.startswith("/api/phone/pair/"):
+        return "/api/phone/pair/[redacted]"
+    return path
 
 
 def _raise_fd_soft_limit(target: int = 4096) -> dict:
@@ -588,6 +601,19 @@ def _abort_if_already_serving(host: str, port: int) -> None:
         pass
 
 
+def _configure_thread_interval() -> None:
+    """Let busy threaded deployments shorten waits between SQLite row reads."""
+    value = os.getenv("HERMES_WEBUI_THREAD_SWITCH_US", "").strip()
+    if not value:
+        return
+    try:
+        micros = int(value)
+    except ValueError:
+        return
+    if 250 <= micros <= 5000:
+        sys.setswitchinterval(micros / 1_000_000)
+
+
 def main() -> None:
     from api.config import print_startup_config, verify_hermes_imports, _HERMES_FOUND
 
@@ -596,6 +622,7 @@ def main() -> None:
     # handler-thread exception during startup or serving produces a diagnostic
     # instead of a silent death. The paired memory root-cause is #4765.
     install_crash_visibility()
+    _configure_thread_interval()
 
     print_startup_config()
 

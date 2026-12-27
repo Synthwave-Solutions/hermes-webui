@@ -1,0 +1,183 @@
+/* Only the SynthPulse skin replaces the second mark in a blank Super Agent chat.
+   Leave the existing logo in place if the component or poster fails to load. */
+sp-surfer {
+    display: none;
+    position: relative;
+    flex: none;
+    width: min(96%, clamp(192px, 35vh, 336px));
+    aspect-ratio: 21 / 10;
+    isolation: isolate;
+    &:not([ready]) { visibility: hidden; }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 -4% -4%;
+      background: radial-gradient(ellipse 49% 42% at 50% 58%, var(--accent-bg-strong), transparent);
+      z-index: -1;
+    }
+}
+.ic-log > sp-surfer + .ic-row { margin-top: auto; }
+:root:is(:not([data-skin]),[data-skin="synthpulse"]) {
+  #studioSurfer:defined,
+  #chatModeHeader:has(#chatModeSuper[aria-pressed="true"]) ~ #mainChat
+    #emptyState.no-welcome:not([style*="display: none"],[style*="display:none"],[hidden]) + sp-surfer[solo]:defined,
+  .ic-log > sp-surfer:defined,
+  #chatModeHeader:has(#chatModeSuper[aria-pressed="true"]) ~ #mainChat #emptyState > sp-surfer:defined {
+    display: block;
+    & + .synthpulse-empty-logo { display: none; }
+  }
+  .ic-log > sp-surfer:defined {
+    margin: auto;
+    & + .ic-row { margin-top: 0; }
+    width: min(92%, clamp(146px, 44vh, 400px));
+  }
+  @media (max-width: 640px) and (max-height: 780px) {
+    #chatModeHeader:has(#chatModeSuper[aria-pressed="true"]) ~ #mainChat #emptyState {
+      padding-block: 10px;
+      gap: 8px;
+      & > h2 { font-size: clamp(18px, 5.5vw, 22px); line-height: 1.25; }
+      & > .suggestion-grid { margin-top: 2px; }
+      & .suggestion { width: auto; }
+    }
+  }
+  #emptyState:has(.ic-starters) > sp-surfer:defined { max-width: 175px; }
+  /* The compact chat keeps the composer pinned and the welcome text hidden. */
+  #mainChat sp-surfer[solo]:defined {
+    width: min(91%, clamp(225px, 52vh, 550px));
+    margin: auto;
+  }
+  @media (max-height: 490px) {
+    #mainChat sp-surfer[solo]:defined { max-width: 32vh; }
+  }
+  .sp-today-ask { container-type: inline-size; }
+  .sp-surfer-question {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #spTodayAskTitle { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  #studioSurfer:defined {
+    width: clamp(90px, 100cqi - 307px, 184px);
+    margin: -14px -14px -9px 0;
+  }
+  @container (max-width: 360px) {
+    .sp-surfer-question #spTodayAskTitle { font-size: 17px !important; }
+    #studioSurfer:defined { width: 36cqi; margin-right: -9px; }
+  }
+}
+sp-surfer > :is(img,button,canvas) {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+sp-surfer > button {
+  appearance: none;
+  border: 0;
+  border-radius: var(--sp-radius, 16px);
+  background: transparent;
+  padding: 0;
+}
+sp-surfer > button:disabled { display: none; }
+sp-surfer > button:enabled { pointer-events: auto; cursor: pointer; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  sp-surfer:not([playing]) > button:enabled:hover {
+    background: radial-gradient(ellipse 10% 5% at var(--glint, 50%) 79%,
+      white, #83eaffaa 14%, transparent 95%);
+  }
+}
+sp-surfer > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+sp-surfer:not([playing]) canvas, sp-surfer[playing] img { visibility: hidden; }
+/* Leave room for the bottom of the wave above the welcome heading. */
+#emptyState > sp-surfer:defined {
+  width: min(94%, clamp(215px, 49vh, 532px));
+  margin-bottom: clamp(6px, 1.2vh, 14px);
+}
+@media (max-width: 640px), (max-height: 740px) {
+  #emptyState > sp-surfer:defined { max-width: min(68vw, 29vh); margin-bottom: 4px; }
+  .ic-log > sp-surfer:defined { max-width: min(74vw, 30vh); }
+}
+@media (min-width: 641px) and (max-width: 1060px) and (max-height: 820px) {
+  #emptyState > sp-surfer:defined { max-width: 168px; }
+}
+@media (max-height: 540px) {
+  #emptyState > sp-surfer:defined { max-width: 120px; }
+  .ic-log > sp-surfer:defined { max-width: 140px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  sp-surfer[playing]:not([cruise])::before { animation: sp-wave-light 1.15s ease-out both; }
+  sp-surfer[welcome][playing]::before { animation-duration: 1.5s; }
+  sp-surfer:not([playing]):has(button:enabled:is(:hover, :focus-visible)) img {
+    filter: drop-shadow(0 3px 9px var(--focus-ring));
+  }
+}
+@keyframes sp-wave-light {
+  0% { opacity: .4; transform: scale(.65); }
+  52% { opacity: 1; transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+
+/* Surfers follow the same live helper cards, including their fold state. */
+sp-team-wave { display:none; }
+:root:is(:not([data-skin]),[data-skin="synthpulse"])
+  #chatModeHeader:has(#chatModeSuper[aria-pressed="true"]) ~ #mainChat sp-team-wave:defined:not([hidden]) {
+  display:flex;
+  flex:none;
+  position:relative;
+  margin:8px auto;
+  width:min(94%, 610px);
+  isolation:isolate;
+}
+sp-team-wave::before {
+  content:"";
+  position:absolute;
+  inset:18% 12% 35%;
+  border-radius:50%;
+  border-top:1px solid var(--focus-ring);
+  background:radial-gradient(ellipse at 50% 10%,var(--accent-bg),transparent 72%);
+  z-index:-1;
+}
+sp-team-wave > button {
+  position:relative;
+  flex:1 1 0;
+  min-width:0;
+  padding:0;
+  color:var(--muted);
+  cursor:pointer;
+  border:0;
+  background:none;
+  font:500 12px var(--font-ui);
+}
+sp-team-wave > button > span {
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+sp-team-wave > button:is(:hover,:focus-visible,[aria-expanded=true]) { color:var(--accent-text); }
+sp-team-wave > button:is(:focus-visible,[aria-expanded=true]) { outline:2px solid var(--accent); border-radius:10px; }
+sp-team-wave sp-surfer[worker] { display:block; margin:auto; width:min(100%, 186px); pointer-events:none; }
+sp-team-wave [data-state="done"] span::before { content:"✓ "; }
+sp-team-wave :is([data-state="failed"],[data-state="stopped"],[data-state="last_seen"]) {
+  color:var(--warning,#ffb54d);
+  & sp-surfer { opacity:.5; }
+}
+sp-team-wave[data-phase="return"] {
+  pointer-events:none;
+  &::before, & span { opacity:0; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  sp-team-wave[data-phase="split"] > button { animation:sp-team-split 980ms cubic-bezier(.33,0,.2,1) both; }
+  sp-team-wave[data-phase="split"] span { animation:sp-team-label 360ms 520ms both; }
+  sp-team-wave[data-phase="return"] > button { animation:sp-team-split 980ms cubic-bezier(.33,0,.2,1) reverse both; }
+}
+@keyframes sp-team-split {
+  from { transform:translateX(var(--shift)); }
+  52% { transform:translate(calc(.24 * var(--shift)), -9%); }
+  to { transform:none; }
+}
+@keyframes sp-team-label { from { opacity:0; } to { opacity:1; } }

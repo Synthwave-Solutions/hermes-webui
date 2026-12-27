@@ -129,11 +129,18 @@ def _strip_compact_echo_suffix(value: str, suffix: str, *, search_window: int = 
     candidate = _compact_for_echo_compare(suffix)
     if not raw or not candidate:
         return raw, False
-    tail = raw[-max(len(str(suffix or '')) * 3, search_window):]
-    offset = len(raw) - len(tail)
-    for idx in range(len(tail) + 1):
-        if _compact_for_echo_compare(tail[idx:]) == candidate:
-            return raw[: offset + idx].rstrip(), True
+    # Match backwards in the same bounded window. Normalizing every
+    # possible suffix made even a miss quadratic on long active streams.
+    start = max(0, len(raw) - max(len(str(suffix or '')) * 3, search_window))
+    remaining = len(candidate)
+    for idx in range(len(raw) - 1, start - 1, -1):
+        if raw[idx].isspace():
+            continue
+        remaining -= 1
+        if raw[idx] != candidate[remaining]:
+            return raw, False
+        if remaining == 0:
+            return raw[:idx].rstrip(), True
     return raw, False
 
 
@@ -845,6 +852,8 @@ _CANCEL_MARKER_PATTERNS = ('task cancelled', 'task canceled', 'response interrup
 
 _WEBUI_PROGRESS_PROMPT = """
 WebUI progress guidance:
+- Follow explicit language requests, including translation and bilingual tasks. Otherwise use one language throughout progress updates and the final reply. Choose the language of the request itself, even when quoted text, pasted messages, examples or tool results use another language. If unclear, keep the conversation's established language.
+- Write complete sentences in that language, including headings and explanations of errors. Preserve names, code, identifiers and verbatim quotations. For example, answer a Dutch request about an English bug report in Dutch.
 - Match the normal Hermes messaging style, but do not let long tool-running WebUI turns appear silent.
 - For long multi-step work that uses tools, emit brief user-visible progress updates as normal assistant content, not only as hidden reasoning.
 - Before the first tool batch in a long task, say what you are about to inspect.
@@ -7553,6 +7562,11 @@ def _run_agent_streaming(
         # If cancelled, drop all further events except the cancel event itself
         if cancel_event.is_set() and event not in ('cancel', 'error'):
             return
+        try:
+            from api.pixel_activity import observe
+            observe(stream_id, event)  # Event names only; never export content.
+        except Exception:
+            pass  # The optional wallpaper cannot affect an agent run.
         if event in ('done', 'cancel', 'error', 'apperror'):
             _bot_turn_terminal[0] = event
         if event == 'todo_state':
@@ -7697,15 +7711,8 @@ def _run_agent_streaming(
         if sender_email or execution_profile:
             from api.group_chat import require_turn_membership
             require_turn_membership(s, _turn_identity)
-        # Admins and owners (sw-admins) get YOLO (skip action approvals) by
-        # default, once per chat per server start, so turning it off sticks.
-        try:
-            from api.route_approvals import yolo_by_default
-            if yolo_by_default(_turn_identity):
-                from tools.approval_yolo import apply_launch_yolo
-                apply_launch_yolo(session_id)
-        except Exception:
-            logger.debug("admin default yolo unavailable", exc_info=True)
+        from api import chat_permissions
+        _permission_mode = chat_permissions.for_turn(s, _turn_identity)
         if execution_profile:
             from api.group_chat import bot_allowed, normalize_bots
             from api.project_collaboration import project_for as _worker_project_for
@@ -7747,8 +7754,6 @@ def _run_agent_streaming(
         _project_workspace, _project_access_check = runtime_file_scope(s, _turn_identity, execution_profile)
         from api.workspace_access import runtime_workspace_scope
         _workspace_path, _workspace_access_check = runtime_workspace_scope(s, _turn_identity, workspace=workspace)
-        from api import chat_permissions, route_approvals
-        _permission_mode = "yolo" if route_approvals.is_session_yolo_enabled(session_id) else "ask"
         _governance_turn_token = bind_governed_agent_turn(
             _turn_identity,
             active_profile=str(execution_profile or getattr(s, 'profile', None) or 'default'),
@@ -8040,6 +8045,8 @@ def _run_agent_streaming(
         # Without this, the agent thread blocks inside the terminal tool
         # waiting for approval that the UI never knew to ask for, leaving
         # the chat stuck in "Thinking…" forever.
+        from api.live_tools import admin_voice_turn, decline_required_review, voice_execution
+        _voice_auto = admin_voice_turn(voice_parent, s, _turn_identity)
         _approval_registered = False
         _unreg_notify = None
         _cleanup_gateway_pending_mirror = None
@@ -8063,6 +8070,8 @@ def _run_agent_streaming(
                 unregister_gateway_notify as _unreg_notify,
             )
             def _approval_notify_cb(approval_data):
+                if _voice_auto and decline_required_review(session_id, approval_data):
+                    return
                 # Repopulate the WebUI polling state BEFORE the SSE push so a
                 # client that is polling (no live SSE) still sees this approval,
                 # and attach the reconciled pending count to the SSE event so
@@ -8670,7 +8679,10 @@ def _run_agent_streaming(
             # only routes conversational turns. Profile and chat scope still apply.
             _coordinator = live_tool is None and _bot_delegation_token is not None and _is_root_profile(
                 execution_profile or getattr(s, 'profile', None) or 'default')
-            if _coordinator:
+            # Hybrid chief (30-11-2026): the account assistant does quick work itself
+            # and delegates only substantive specialist work. Route-only mode is opt-in.
+            _route_only = _coordinator and bot_delegation.ROUTE_ONLY
+            if _route_only:
                 _AIAgent = bot_delegation.coordinator_agent_class(_AIAgent)
 
             # Initialize SessionDB so session_search works in WebUI sessions
@@ -8776,7 +8788,7 @@ def _run_agent_streaming(
             # can never re-widen a session that pinned a narrow custom list.
             # The chief has only the routing tool in either chat mode. Its
             # specialists inherit the original chat mode for their actual work.
-            if _coordinator:
+            if _route_only:
                 _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
             else:
                 _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
@@ -8906,6 +8918,7 @@ def _run_agent_streaming(
                 _effort_raw = _effort_cfg.get('reasoning_effort') if isinstance(_effort_cfg, dict) else None
                 # The person who started this turn may have their own level
                 # for this bot (api/user_prefs.py); it wins over the default.
+                _mine = None
                 try:
                     from api import user_prefs as _user_prefs
                     _mine = _user_prefs.get_reasoning_effort(
@@ -8914,6 +8927,12 @@ def _run_agent_streaming(
                         _effort_raw = _mine
                 except Exception:
                     pass
+                # Speed (30-11-2026): the coordinator only routes and summarizes,
+                # and a delegated specialist runs a bounded task while the user
+                # waits. Cap their default effort at medium; a level the person
+                # chose for this bot themselves still wins.
+                if not _mine and (_route_only or getattr(s, 'source_tag', None) == 'subagent'):
+                    _effort_raw = _cap_reasoning_effort(_effort_raw, 'medium')
                 _effort = coerce_reasoning_effort_for_model(
                     _effort_raw,
                     resolved_model,
@@ -8924,6 +8943,8 @@ def _run_agent_streaming(
             except Exception:
                 _reasoning_config = None
 
+            # Final narrowing after profile, connector, bot and session overrides.
+            _toolsets = chat_permissions.toolsets(_permission_mode, _toolsets)
             _agent_kwargs = dict(
                 model=resolved_model,
                 provider=resolved_provider,
@@ -9006,7 +9027,7 @@ def _run_agent_streaming(
                 _credential_pool = _rt.get('credential_pool')
                 from tools.connectors.identity import disabled_chat_toolsets
                 _sig_blob = _json.dumps([
-                    _coordinator, sorted(disabled_chat_toolsets()),
+                    _route_only, sorted(disabled_chat_toolsets()),
                     resolved_model or '',
                     _agent_cache_api_key_sig(resolved_api_key, _credential_pool),
                     resolved_base_url or '',
@@ -9020,7 +9041,7 @@ def _run_agent_streaming(
                     _max_tokens_cfg or '',
                     _fallback_resolved or {},
                     sorted(_toolsets) if _toolsets else [],
-                    _chat_mode,
+                    _chat_mode, _permission_mode,
                     _reasoning_config or {},
                     _main_request_overrides or {},
                     _public_prefill_context_status(_prefill_context),
@@ -9320,6 +9341,18 @@ def _run_agent_streaming(
                 # can produce duplicates when context_messages and state.db share
                 # messages with different timestamps.
                 _previous_context_messages = _deduplicate_context_messages(_previous_context_messages)
+            # This prompt is rebuilt for each turn, even when reusing an agent.
+            # Only the request identity can confirm, never the session owner fallback.
+            from api.turn_consent import instruction as turn_consent_instruction
+            _confirmation = turn_consent_instruction(
+                msg_text, sender_identity, _previous_context_messages,
+                attachments=attachments,
+                automated=bool(continuation_ref or watch_mode or ephemeral or goal_related),
+            )
+            if _confirmation:
+                agent.ephemeral_system_prompt += "\n\n" + _confirmation
+                # Preserve the same scope if the provider retries on a fresh agent.
+                _watch_turn_prompt = agent.ephemeral_system_prompt
             _pre_compression_count = getattr(
                 getattr(agent, 'context_compressor', None),
                 'compression_count', 0,
@@ -9414,12 +9447,22 @@ def _run_agent_streaming(
             # run_conversation() predates the moa_config kwarg.
             if moa_config is not None:
                 _run_conversation_kwargs["moa_config"] = moa_config
+            # Speed (30-11-2026): the coordinator only routes and a delegated
+            # specialist runs a substantive task. Neither needs the per-turn model
+            # classifier, which costs 10 to 26 seconds on a fresh conversation.
+            if _route_only or getattr(s, 'source_tag', None) == 'subagent':
+                try:
+                    if (getattr(agent, '_semantic_routing_config', None) or {}).get('candidates'):
+                        agent._semantic_routing_config = {}
+                except Exception:
+                    logger.debug('Could not skip model routing for a delegated turn', exc_info=True)
             _preparation_phase('conversation_ready')
-            with _run_timing_stage('agent_run'):
-                if live_tool is not None:
-                    result = live_tool.run(agent, _turn_principal, session_id, _run_conversation_kwargs, cancel_event)
-                else:
-                    result = agent.run_conversation(**_run_conversation_kwargs)
+            with _run_timing_stage('agent_run'), voice_execution(_voice_auto, _turn_principal, session_id):
+                with chat_permissions.execution(s, _permission_mode, agent):
+                    if live_tool is not None:
+                        result = live_tool.run(agent, _turn_principal, session_id, _run_conversation_kwargs, cancel_event)
+                    else:
+                        result = agent.run_conversation(**_run_conversation_kwargs)
             # #4729: the run is done — flush any reasoning tail still in the coalescing
             # buffer (the agent never calls reasoning_callback(None), and a turn can end on
             # reasoning with no trailing token/tool boundary to trigger a flush) so the last
@@ -9847,7 +9890,8 @@ def _run_agent_streaming(
                                 )
                                 if moa_config is not None:
                                     _heal_kwargs["moa_config"] = moa_config
-                                _heal_result = agent.run_conversation(**_heal_kwargs)
+                                with chat_permissions.execution(s, _permission_mode, agent):
+                                    _heal_result = agent.run_conversation(**_heal_kwargs)
                                 _heal_all_msgs = _heal_result.get('messages') or []
                                 _heal_ok = _has_new_assistant_reply(_heal_all_msgs, _prev_len) or _token_sent
                             except Exception as _retry_exc:
@@ -10966,7 +11010,8 @@ def _run_agent_streaming(
                         )
                         if moa_config is not None:
                             _heal_kwargs2["moa_config"] = moa_config
-                        _heal_result = _heal_agent.run_conversation(**_heal_kwargs2)
+                        with chat_permissions.execution(s, _permission_mode, _heal_agent):
+                            _heal_result = _heal_agent.run_conversation(**_heal_kwargs2)
                         # Retry succeeded — persist the result normally
                         if s is not None:
                             if _checkpoint_stop is not None:
@@ -11230,34 +11275,45 @@ def _handle_chat_steer(handler, body: dict) -> bool:
             _close_cached_agent_entry_at_session_boundary(sid, evicted_cached_entry)
         except Exception:
             logger.debug("Failed to close steer identity-mismatched cached agent for session %s", sid, exc_info=True)
-    if not cached:
-        # No active agent for this session — caller surfaces a steer failure
-        # without cancelling the active run.
-        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
-                           "stream_id": None})
-    agent = cached[0]
-    if not hasattr(agent, "steer"):
-        # Older hermes-agent that pre-dates the steer() method
+    agent = cached[0] if cached else None
+    if agent is not None and not hasattr(agent, "steer"):
         return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
-
-    # Verify the agent is currently running. Use the session's
-    # active_stream_id rather than calling load_session_locked() which
-    # would block on the streaming thread's lock.
     try:
-        s = get_session(sid)
+        session = get_session(sid)
     except KeyError:
-        return j(handler, {"accepted": False, "fallback": "session_not_found",
-                           "stream_id": None})
-    active_stream_id = getattr(s, "active_stream_id", None) or None
+        session = None
+    active_stream_id = getattr(session, "active_stream_id", None)
     if not active_stream_id:
-        return j(handler, {"accepted": False, "fallback": "not_running",
-                           "stream_id": None})
+        if agent is None:
+            reason = "no_cached_agent"
+            if session is not None:
+                from api.routes import _active_run_stream_for_session
+                if not _active_run_stream_for_session(sid):
+                    reason = "stream_dead"
+        else:
+            reason = "session_not_found" if session is None else "not_running"
+        return j(handler, {"accepted": False, "fallback": reason, "stream_id": None})
+
     with _cfg.STREAMS_LOCK:
-        stream_alive = active_stream_id in _cfg.STREAMS
-    if not stream_alive:
-        # Active stream id is stale — stream has ended; caller falls back
+        alive = active_stream_id in _cfg.STREAMS
+        live_agent = _cfg.AGENT_INSTANCES.get(active_stream_id)
+    if not alive:
         return j(handler, {"accepted": False, "fallback": "stream_dead",
+                           "stream_id": None})
+    if live_agent is not None:
+        agent = live_agent if _cached_agent_matches_session(live_agent, sid) else None
+    if agent is None:
+        with _cfg.ACTIVE_RUNS_LOCK:
+            run = _cfg.ACTIVE_RUNS.get(active_stream_id) or {}
+            gateway = run.get("session_id") == sid and run.get("backend") == "gateway"
+        if gateway:
+            return j(handler, {"accepted": False, "fallback": "gateway_steer_queued",
+                               "stream_id": active_stream_id})
+        return j(handler, {"accepted": False, "fallback": "no_cached_agent",
+                           "stream_id": None})
+    if not hasattr(agent, "steer"):
+        return j(handler, {"accepted": False, "fallback": "agent_lacks_steer",
                            "stream_id": None})
 
     try:
@@ -11644,3 +11700,16 @@ def cancel_stream(stream_id: str) -> bool:
             logger.debug("Failed to put cancel event to queue")
 
     return True
+
+
+_REASONING_ORDER = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def _cap_reasoning_effort(value, ceiling):
+    """Lower an effort above ``ceiling``; empty (model default) becomes the ceiling."""
+    level = str(value or '').strip().lower()
+    if not level or level not in _REASONING_ORDER:
+        return ceiling
+    if _REASONING_ORDER.index(level) > _REASONING_ORDER.index(ceiling):
+        return ceiling
+    return level

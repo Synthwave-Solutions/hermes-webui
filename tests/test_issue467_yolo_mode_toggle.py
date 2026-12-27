@@ -3,7 +3,7 @@
 Covers:
 - GET /api/session/yolo — query YOLO state for a session
 - POST /api/session/yolo — enable/disable YOLO for a session
-- /yolo slash command registration in commands.js
+- /bypass slash command registration in commands.js
 - YOLO pill HTML element presence in index.html
 - Skip-all button presence in approval card
 - CSS classes for .yolo-pill and .approval-btn.yolo
@@ -156,10 +156,10 @@ class TestYoloEndpointPost:
 # ── Frontend JS tests (static file analysis — no server needed) ──
 
 class TestYoloCommandRegistration:
-    """/yolo slash command should be registered in commands.js."""
+    """/bypass slash command should be registered in commands.js."""
 
     def test_yolo_command_in_array(self, commands_js):
-        assert "'yolo'" in commands_js or '"yolo"' in commands_js
+        assert re.search(r"name:\s*'bypass'[^}]*fn:\s*cmdYolo", commands_js)
 
     def test_yolo_uses_cmdYolo(self, commands_js):
         assert "cmdYolo" in commands_js
@@ -172,7 +172,7 @@ class TestYoloCommandRegistration:
 
 
 class TestYoloBusySendPath:
-    """/yolo should be recognized by the busy-send command intercept."""
+    """/bypass should be recognized by the busy-send command intercept."""
 
     def test_yolo_in_busy_send_allowlist(self, messages_js):
         send_idx = messages_js.find("async function send(")
@@ -181,9 +181,9 @@ class TestYoloBusySendPath:
         assert busy_start >= 0, "busy block not found in send()"
         intercept_start = messages_js.find("if(text.startsWith('/')", busy_start)
         assert intercept_start >= 0, "busy slash intercept block not found in send()"
-        intercept_idx = messages_js.find("'steer','interrupt','queue','terminal','goal','yolo'", intercept_start)
+        intercept_idx = messages_js.find("'steer','interrupt','queue','terminal','goal','bypass'", intercept_start)
         busymode_idx = messages_js.find("_defaultMessageMode||'steer'", busy_start)
-        assert intercept_idx >= 0, "Busy-path slash allowlist must include yolo in the mid-turn branch"
+        assert intercept_idx >= 0, "Busy-path slash allowlist must include bypass in the mid-turn branch"
         assert intercept_idx < busymode_idx, "Busy-path intercept must run before busyMode routing"
 
         intercept_block = messages_js[intercept_idx:busymode_idx]
@@ -206,7 +206,10 @@ class TestYoloPillHTML:
         assert 'id="yoloPill"' in index_html
 
     def test_yolo_pill_has_onclick(self, index_html):
-        assert 'onclick="cmdYolo()"' in index_html
+        button = re.search(r'<button[^>]*id="yoloPill"[^>]*>', index_html)
+        assert button and 'onclick="window.ChatPermissions.open(this)"' in button.group()
+        assert 'aria-haspopup="dialog"' in button.group()
+        assert '/api/session/yolo' in _read_static_file('chat-permissions.js')
 
     def test_yolo_pill_hidden_by_default(self, index_html):
         pill_match = re.search(r'<button[^>]*id="yoloPill"[^>]*>', index_html)

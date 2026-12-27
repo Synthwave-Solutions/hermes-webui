@@ -520,6 +520,42 @@ def test_native_calendar_returns_result_once(controller, monkeypatch):
     assert any("Demo project" in e.get("item", {}).get("output", "") for e in controller.socket.events)
 
 
+def test_voice_calendar_card_is_transient_and_scoped(controller, monkeypatch):
+    from api import live_tools
+    controller.direct_tools = True
+    bridge = controller.bridge
+    bridge.work_session = lambda title, direct: ("child", {})
+    def request(method, path, body=None):
+        if method == "POST":
+            with live_tools.claim(body["live_ticket"], body["session_id"], bridge.actor):
+                live_tools.current_turn.get().output = json.dumps({"items":[
+                    {"summary":"Demo", "start":{"date":"2026-12-19"}, "end":{"date":"2026-12-20"}}]})
+        return {"session": {}}
+    bridge.request = request
+    monkeypatch.setattr(controller.closed, "wait", lambda *_: False)
+    controller._live_event({"type":"session.input_transcript.delta","delta":"Wat staat er in mijn agenda?"})
+    controller._live_event({"type":"response.event","event":{"type":"response.output_item.done",
+        "item":tool("cal","read_calendar",start_day="today",days=1,query="")}})
+    snap = controller.snapshot()
+    assert snap["display_card"]["events"][0]["title"] == "Demo"
+    assert "display_card" not in controller._snapshot()
+    assert snap["tasks"][0]["result"] == ""
+    bridge.request = lambda *a: (_ for _ in ()).throw(PermissionError())
+    assert "display_card" not in controller.snapshot()
+
+
+def test_voice_overview_needs_speech_and_does_not_dispatch(controller):
+    args = {"title":"Werk", "labels":["Taak","Status"], "rows":[["Review","Open"]]}
+    with pytest.raises(PermissionError):
+        controller._direct_tool("show_overview", args)
+    controller.transcript.append({"role":"user","id":"u","text":"Toon mijn taken"})
+    assert controller._direct_tool("show_overview", args)["displayed"]
+    assert controller.snapshot()["display_card"]["rows"] == args["rows"]
+    assert not controller.bridge.dispatched
+    controller.close()
+    assert controller.display_card is None
+
+
 def test_private_voice_background_ticket_only_for_admin_default(monkeypatch):
     from api import live_tools, chat_connectors
     bridge = make_bridge()
@@ -549,3 +585,78 @@ def test_private_voice_background_ticket_only_for_admin_default(monkeypatch):
         parent.update(change)
         bridge.dispatch("Agenda", "background")
         assert "live_ticket" not in calls[-1]
+
+
+def test_watch_agent_requires_fresh_spoken_target_and_private_tools(controller, monkeypatch):
+    from api import live_tools, watch_agents
+    import shlex
+    calls = []
+    bridge = controller.bridge
+    controller.direct_tools = True
+    monkeypatch.setattr(watch_agents, "allowed", lambda actor: actor == bridge.actor)
+    bridge.work_session = lambda title, direct: ("child", {}) if direct else pytest.fail()
+
+    def request(method, path, body=None):
+        if method == "POST":
+            with live_tools.claim(body["live_ticket"], body["session_id"], bridge.actor):
+                turn = live_tools.current_turn.get()
+                calls.append((turn.name, shlex.split(turn.arguments["command"])))
+                turn.output = "VPS returned 42"
+        return {"session": {}}
+
+    bridge.request = request
+    monkeypatch.setattr(controller.closed, "wait", lambda *_: False)
+
+    def send(key, target, **extra):
+        item = tool(key, "ask_vps_agent", agent=target, **extra)
+        controller._live_event({"type": "response.event", "event": {"type": "response.output_item.done", "item": item}})
+        return json.loads(controller.socket.events[-2]["item"]["output"])
+
+    bridge.watch = True
+    assert "error" in send("silent", "claude")
+    speech = "Vraag Claude Code hoeveel zes keer zeven is."
+    controller._live_event({"type": "session.input_transcript.delta", "delta": speech})
+    bridge.watch = False
+    assert "error" in send("notwatch", "claude")
+    bridge.watch = True
+    assert "error" in send("wrong", "codex")
+    assert "error" in send("injected", "claude", task="different task")
+    assert send("first", "claude")["output"] == "VPS returned 42"
+    assert "error" in send("replayed", "claude")
+    controller._live_event({"type": "session.output_transcript.delta", "delta": "42"})
+    controller._live_event({"type": "session.input_transcript.delta", "delta": "Codex, tel er één bij."})
+    assert send("next", "codex")["output"] == "VPS returned 42"
+    assert calls == [("terminal", [str(watch_agents.runner()), "claude", speech]),
+                     ("terminal", [str(watch_agents.runner()), "codex", "Codex, tel er één bij."])]
+
+
+@pytest.mark.parametrize("change", [{"participants": ["others"]}, {"project_shared": True},
+                                    {"bot_participants": ["bot"]}, {"read_only": True},
+                                    {"is_cli_session": True}, {"owner_email": "other@example.test"}])
+def test_watch_agent_rechecks_private_context_on_existing_chat(controller, monkeypatch, change):
+    from api import watch_agents
+    controller.direct_tools = controller.bridge.watch = True
+    controller.tool_session = "existing-private-child"
+    controller.transcript.append({"role": "user", "id": "u1", "text": "Codex, check de status."})
+    monkeypatch.setattr(watch_agents, "allowed", lambda actor: True)
+    controller.bridge.check = lambda: {"session_id": "parent", **change}
+    controller.bridge.request = lambda *a: pytest.fail("A shared session started a VPS task")
+    with pytest.raises(PermissionError):
+        controller._direct_tool(watch_agents.NAME, {"agent": "codex"})
+
+
+def test_watch_agent_refuses_shared_child_before_sending_speech(controller, monkeypatch):
+    from api import watch_agents
+    controller.direct_tools = controller.bridge.watch = True
+    controller.tool_session = "reused"
+    controller.transcript.append({"role": "user", "id": "u1", "text": "Codex, check de status."})
+    monkeypatch.setattr(watch_agents, "allowed", lambda actor: True)
+
+    def request(method, path, body=None):
+        assert method == "GET" and "session_id=reused" in path and "messages=0" in path
+        return {"session": {"participants": ["other@example.test"]}}
+
+    controller.bridge.request = request
+    with pytest.raises(PermissionError):
+        controller._direct_tool(watch_agents.NAME, {"agent": "codex"})
+    assert not controller.tasks

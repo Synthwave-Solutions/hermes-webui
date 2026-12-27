@@ -121,6 +121,7 @@ def main() -> int:
             # 1. offered once at first sign-in
             page.wait_for_selector(".ic-overlay [data-ic-start]", timeout=15000)
             assert page.locator(".ic-agent").count() == 3 and "Super Agent" in page.locator(".ic-agent").first.inner_text()
+            page.wait_for_selector(".ic-log sp-surfer img")
             page.screenshot(path=str(art / "01-welcome.png"))
             page.keyboard.press("Escape")
             page.wait_for_selector(".ic-overlay", state="detached", timeout=5000)
@@ -136,6 +137,7 @@ def main() -> int:
             page.evaluate("() => window.SPIntakeChat.open()")
             page.locator(".ic-overlay [data-ic-start]").click()
             page.wait_for_selector("[data-ic-input]", timeout=5000)
+            assert not page.locator(".ic-log sp-surfer").count()
             assert page.locator(".ic-progress i").count() == 8 and page.locator(".ic-progress i.now").count() == 1
             page.locator("[data-ic-input]").fill("Debiteurenbeheerder")
             page.keyboard.press("Enter")
@@ -218,6 +220,46 @@ def main() -> int:
             page.wait_for_timeout(2500)
             assert not page.locator(".ic-starters").count() and not page.locator(".ic-overlay").count()
             ok("the first tasks stay on the empty chat until the person hides them")
+
+            # The surfer follows the existing chat mode and motion preference.
+            page.evaluate("async () => { await switchPanel('chat'); }")
+            surfer = page.locator("#emptyState sp-surfer")
+            surfer.locator("button").wait_for(state="visible", timeout=10000)
+            surfer.locator("button").click()
+            canvas = surfer.locator("canvas")
+            canvas.wait_for(state="visible", timeout=3000)
+            paused = canvas.bounding_box()["y"]
+            page.wait_for_timeout(300)
+            assert canvas.bounding_box()["y"] == paused
+            surfer.locator("button").click()
+            page.wait_for_function(
+                "y => document.querySelector('#emptyState sp-surfer canvas').getBoundingClientRect().y !== y",
+                arg=paused, timeout=3000,
+            )
+            page.locator("#chatModeNormal").click()
+            page.wait_for_selector("#emptyState .synthpulse-empty-logo", timeout=5000)
+            assert not surfer.is_visible()
+            page.emulate_media(reduced_motion="reduce")
+            page.locator("#chatModeSuper").click()
+            surfer.locator("img").wait_for(state="visible", timeout=5000)
+            assert not surfer.locator("button").is_visible()
+            assert not surfer.locator("canvas").is_visible()
+            page.emulate_media(reduced_motion="no-preference")
+            ok("the Super Agent pauses and resumes, respects reduced motion and leaves ordinary chat unchanged")
+
+            # A hidden welcome panel must keep the title and suggestions out of
+            # view. The solo rider belongs only to an empty Super Agent chat.
+            page.evaluate("() => {window._hideEmptyStatePanel = true; applyEmptyStatePanelPref()}")
+            solo = page.locator("sp-surfer[solo]")
+            solo.locator("img").wait_for(state="visible", timeout=5000)
+            assert not page.locator("#emptyState").is_visible()
+            page.locator("#chatModeNormal").click()
+            solo.wait_for(state="hidden", timeout=5000)
+            page.locator("#chatModeSuper").click()
+            solo.wait_for(state="visible", timeout=5000)
+            page.evaluate("() => {window._hideEmptyStatePanel = false; applyEmptyStatePanelPref()}")
+            assert not solo.is_visible() and surfer.is_visible()
+            ok("compact mode shows the Super Agent independently of the welcome panel")
 
             # 6. narrow, and the entry from Studio
             page.set_viewport_size({"width": 390, "height": 844})

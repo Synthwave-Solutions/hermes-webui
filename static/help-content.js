@@ -268,6 +268,12 @@ window.SynthPulseHelpContent = {
               "body": "Choose who hears about a run: always, only when it fails, or never. The output is always kept here.",
               "target": "[data-tour='tasks-notify']",
               "dynamic": true
+            },
+            {
+              "id": "belongs",
+              "title": "Belongs to",
+              "body": "An open task shows at Belongs to which playbook or use case it carries out. You can link and unlink it there. That changes nothing about the task itself.",
+              "target": "#taskDetailBody"
             }
           ],
           "related": [
@@ -753,6 +759,34 @@ window.SynthPulseHelpContent = {
               "body": "About you: six steps to tell the agent who you are, your work and your preferences; a short summary goes into your user profile. The organisation intake fills the organisation profile.",
               "target": "[data-tour='studio-intake']",
               "dynamic": true
+            },
+            {
+              "id": "attention",
+              "title": "Tasks that keep failing",
+              "body": "Your own tasks that failed three times or more in a row are under Waiting on you. Choose Repair to ask the bot about it, or Work out in Studio to make a use case of it.",
+              "target": "[data-tour='studio-home']",
+              "dynamic": true
+            },
+            {
+              "id": "proposals",
+              "title": "Proposals for you",
+              "body": "Studio finds ideas in your own recurring work. They are below this field and only you see them, until you choose Keep.",
+              "target": "[data-tour='studio-backlog-add']",
+              "dynamic": true
+            },
+            {
+              "id": "measure",
+              "title": "What it gives back",
+              "body": "The last step, Measure, counts how often the linked tasks really worked in the last 28 days and how much time that saved.",
+              "target": "[data-tour='studio-steps']",
+              "dynamic": true
+            },
+            {
+              "id": "jobs",
+              "title": "Scheduled tasks",
+              "body": "Scheduled tasks shows which task belongs to which playbook or use case and suggests links that you approve. With Schedule this on a playbook you prepare a new task. It stays off until you switch it on.",
+              "target": "#studioHubNav",
+              "dynamic": true
             }
           ],
           "related": [
@@ -1200,6 +1234,12 @@ window.SynthPulseHelpContent = {
               "body": "Kies wie over een uitvoering hoort: altijd, alleen als het misgaat of nooit. De uitkomst blijft hier altijd bewaard.",
               "target": "[data-tour='tasks-notify']",
               "dynamic": true
+            },
+            {
+              "id": "belongs",
+              "title": "Hoort bij",
+              "body": "Bij een open taak staat onder Hoort bij welk playbook of welke use case hij uitvoert. Daar kun je hem koppelen en loskoppelen. Dat verandert niets aan de taak zelf.",
+              "target": "#taskDetailBody"
             }
           ],
           "related": [
@@ -1684,6 +1724,34 @@ window.SynthPulseHelpContent = {
               "title": "Intakes",
               "body": "Over jou: zes stappen waarin je de agent vertelt wie je bent, je werk en je voorkeuren; een korte samenvatting komt in je gebruikersprofiel. De organisatie-intake vult het organisatieprofiel.",
               "target": "[data-tour='studio-intake']",
+              "dynamic": true
+            },
+            {
+              "id": "attention",
+              "title": "Taken die steeds mislukken",
+              "body": "Je eigen taken die drie keer of vaker achter elkaar mislukten, staan bij Wacht op jou. Kies Herstellen om het aan de bot te vragen, of Uitwerken in Studio om er een use case van te maken.",
+              "target": "[data-tour='studio-home']",
+              "dynamic": true
+            },
+            {
+              "id": "proposals",
+              "title": "Voorstellen voor jou",
+              "body": "Studio vindt ideeën in je eigen terugkerende werk. Ze staan onder dit veld en alleen jij ziet ze, totdat je Bewaren kiest.",
+              "target": "[data-tour='studio-backlog-add']",
+              "dynamic": true
+            },
+            {
+              "id": "measure",
+              "title": "Wat het oplevert",
+              "body": "De laatste stap, Meten, telt hoe vaak de gekoppelde taken de laatste 28 dagen echt werkten en hoeveel tijd dat bespaarde.",
+              "target": "[data-tour='studio-steps']",
+              "dynamic": true
+            },
+            {
+              "id": "jobs",
+              "title": "Geplande taken",
+              "body": "Geplande taken laat zien welke taak bij welk playbook of welke use case hoort en stelt koppelingen voor die jij goedkeurt. Met Plan dit in op een playbook zet je een nieuwe taak klaar. Die blijft uit tot jij hem aanzet.",
+              "target": "#studioHubNav",
               "dynamic": true
             }
           ],

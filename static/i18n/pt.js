@@ -550,7 +550,7 @@ window.__registerHermesLocale('pt', {
     composer_control_reasoning: 'Reasoning',
     composer_control_context: 'Context',
     composer_control_voice_mode: 'Voice mode',
-    composer_control_yolo: 'YOLO',
+    composer_control_yolo: 'Bypass',
     composer_control_bg_badge: 'Background badge',
     composer_control_mobile_config: 'Mobile config',
     composer_control_quota_chip: 'Quota chip',

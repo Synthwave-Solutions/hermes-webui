@@ -84,7 +84,7 @@
     };
   }
 })()</script>
-<link rel="stylesheet" href="static/style.css?v=__WEBUI_VERSION__-emoji-edb7af4">
+<link rel="stylesheet" href="static/style.css?v=__WEBUI_VERSION__-motion-9e7b67f5b4a-requests2-emoji-edb7af4">
 <link rel="stylesheet" href="static/personal-memories.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/chat-bots.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/cron-notify.css?v=__WEBUI_VERSION__">
@@ -140,19 +140,25 @@
 <link rel="stylesheet" href="static/msp.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/orgmgmt.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/studio.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/studio_playbooks.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/studio_tasks.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/studio_proposals.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/workplace.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/premium.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/today.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/modules.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/workspace-clarity.css?v=__WEBUI_VERSION__">
-<link rel="stylesheet" href="static/workspace-shell.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/workspace-shell.css?v=__WEBUI_VERSION__-smooth-51643ab98697">
 <link rel="stylesheet" href="static/bot-workbench.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/conversation-workbench.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/workspace-navigation.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/chat-workspace.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/voice-wave.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/voice-display.css?v=__WEBUI_VERSION__">
+<script defer src="static/voice-display.js?v=__WEBUI_VERSION__"></script>
 <link rel="stylesheet" href="static/voice-workspace.css?v=__WEBUI_VERSION__">
-<link rel="stylesheet" href="static/work-steps.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/work-steps.css?v=__WEBUI_VERSION__-step-images-2a14f797aaf6">
+<link rel="stylesheet" href="static/chat-permissions.css?v=__WEBUI_VERSION__-permissions1-bypass1">
 </head>
 <body>
 <header class="app-titlebar" role="banner">
@@ -581,6 +587,7 @@
         aria-controls="outlinePanelWrapper">&#9776;</button>
     <div class="messages" id="messages">
       <div class="empty-state" id="emptyState">
+        <sp-surfer cruise></sp-surfer>
         <div class="empty-logo synthpulse-empty-logo"><img src="static/synthwave-symbol.png" alt="Synthwave Solutions" width="80" height="80"></div>
         <h2 data-i18n="empty_title">What can I help with?</h2>
         <p data-i18n="empty_subtitle">A question, an idea, a task. Start here.</p>
@@ -590,10 +597,12 @@
           <button class="suggestion" data-prompt-i18n="suggest_plan" data-i18n-title="chat_starter_hint" title="Add a starting point to your draft" data-msg="Help me plan a small project."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg> <span data-i18n="chat_starter_plan">Start a project</span></button>
         </div>
       </div>
+      <sp-surfer solo cruise></sp-surfer>
       <div class="messages-inner" id="msgInner"></div>
       <section id="chatScreenDock" hidden aria-label="Bot screen" data-i18n-aria-label="bot_screen">
         <header><strong data-i18n="bot_screen">Bot screen</strong><button type="button" id="chatScreenClose" aria-label="Close" data-i18n-aria-label="close">×</button></header>
       </section>
+      <sp-team-wave id="spTeamWave" hidden></sp-team-wave>
       <section class="sp-subagent-dock" id="spSubagentDock" aria-label="Subagents" hidden></section>
       <div id="liveRunStatus" hidden></div>
       <div id="a11yAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -661,9 +670,9 @@
               <span class="approval-btn-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
               <span class="approval-btn-label" data-i18n="approval_btn_deny">Deny</span>
             </button>
-            <button class="approval-btn yolo" id="approvalSkipAll" onclick="toggleYoloFromApproval()" title="Skip all approvals this session" data-i18n-title="approval_skip_all_title">
+            <button class="approval-btn yolo" id="approvalSkipAll" onclick="toggleYoloFromApproval()" title="Bypass optional approvals in this chat" data-i18n-title="approval_skip_all_title">
               <span class="approval-btn-icon" aria-hidden="true">⚡</span>
-              <span class="approval-btn-label" data-i18n="approval_skip_all">Skip all</span>
+              <span class="approval-btn-label" data-i18n="approval_skip_all">Bypass approvals</span>
             </button>
           </div>
         </div>
@@ -741,7 +750,7 @@
         <textarea id="msg" rows="1" placeholder="Ask the Super Agent…" data-tour="chat-composer"></textarea>
         <div class="composer-footer">
           <div class="composer-left">
-            <input type="file" id="fileInput" class="file-input-visually-hidden" multiple accept="image/*,text/*,application/pdf,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.md,.py,.js,.ts,.yaml,.yml,.toml,.csv,.sh,.txt,.log,.env,.xls,.xlsx,.doc,.docx,.zip,.tar,.gz,.tgz,.bz2,.xz">
+            <input type="file" id="fileInput" class="file-input-visually-hidden" multiple accept="image/*,text/*,application/pdf,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.md,.py,.js,.ts,.yaml,.yml,.toml,.csv,.sh,.txt,.log,.env,.xls,.xlsx,.doc,.docx,.zip,.tar,.gz,.tgz,.bz2,.xz,audio/*,.wav,.mp3,.m4a,.ogg,.opus,.flac,.aac">
             <button type="button" class="icon-btn has-tooltip" id="btnAttach" data-tooltip="Attach files" data-i18n-title="composer_control_attach" data-i18n-aria-label="composer_control_attach" aria-label="Attach files" data-tour="chat-attach">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
             </button>
@@ -770,10 +779,7 @@
               </svg>
             </button>
             <div class="composer-divider" aria-hidden="true"></div>
-            <button class="yolo-pill" id="yoloPill" type="button" onclick="cmdYolo()" style="display:none" title="YOLO mode — click to disable" data-i18n-title="yolo_pill_title_active">
-              <span class="yolo-pill-icon" aria-hidden="true">⚡</span>
-              <span class="yolo-pill-label" data-i18n="yolo_pill_label">YOLO</span>
-            </button>
+            <button class="yolo-pill" id="yoloPill" type="button" aria-haspopup="dialog" aria-expanded="false" onclick="window.ChatPermissions.open(this)" style="display:none"></button>
             <div id="profileChipWrap" class="composer-profile-wrap">
               <button class="composer-profile-chip profile-chip" id="profileChip" type="button" onclick="toggleProfileDropdown()" title="Choose which bot answers in this chat" data-tour="chat-bot">
                 <span class="composer-profile-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
@@ -907,7 +913,7 @@
           </div>
           <div class="ws-dropdown ws-dropdown-footer" id="composerWsDropdown" hidden aria-hidden="true" inert></div>
           <div class="composer-reasoning-dropdown" id="composerReasoningDropdown">
-            <div class="reasoning-option" data-effort="" data-i18n="reasoning_opt_default">Default</div>
+            <div class="reasoning-option" data-effort="" data-i18n="reasoning_opt_default">Bot default</div>
             <div class="reasoning-option" data-effort="auto" data-i18n="reasoning_opt_auto">Auto</div>
             <div class="reasoning-option" data-effort="none" data-i18n="reasoning_opt_none">None</div>
             <div class="reasoning-option" data-effort="minimal" data-i18n="reasoning_opt_minimal">Minimal</div>
@@ -2122,7 +2128,7 @@
         <button class="panel-icon-btn close-preview has-tooltip has-tooltip--bottom" id="btnClearPreview" data-tooltip="Close preview" data-i18n-title="workspace_close_preview" data-i18n-aria-label="workspace_close_preview" aria-label="Close preview"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     </div>
-    <input type="file" id="workspaceFileInput" class="file-input-visually-hidden" multiple accept="image/*,text/*,.pdf,.json,.csv,.md,.py,.js,.ts,.yaml,.yml,.toml,.zip,.tar,.gz,.tgz,.bz2,.xz">
+    <input type="file" id="workspaceFileInput" class="file-input-visually-hidden" multiple accept="image/*,text/*,.pdf,.json,.csv,.md,.py,.js,.ts,.yaml,.yml,.toml,.zip,.tar,.gz,.tgz,.bz2,.xz,audio/*,.wav,.mp3,.m4a,.ogg,.opus,.flac,.aac">
     <div class="workspace-panel-tabs" role="tablist" aria-label="Workspace panel views" data-i18n-aria-label="workspace_panel_views">
       <button class="workspace-panel-tab active" id="workspaceFilesTab" type="button" onclick="switchWorkspacePanelTab('files')" role="tab" aria-selected="true" data-i18n="workspace_files_tab" data-tour="workspace-files-tab">Files</button>
       <button class="workspace-panel-tab" id="workspaceArtifactsTab" type="button" onclick="switchWorkspacePanelTab('artifacts')" role="tab" aria-selected="false"><span data-i18n="workspace_artifacts_tab">Artifacts</span> <span id="workspaceArtifactsCount" class="workspace-artifacts-count">0</span></button>
@@ -2214,7 +2220,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<script src="static/i18n.js?v=__WEBUI_VERSION__-bot-editor2-gov1-emoji-edb7af4" defer></script>
+<script src="static/i18n.js?v=__WEBUI_VERSION__-bot-editor2-motion-9e7b67f5b4-gov1-emoji-edb7af4-permissions1-bypass1" defer></script>
 <script src="static/icons.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/assistant_turn_anchors.js?v=__WEBUI_VERSION__" defer></script>
 <link rel="stylesheet" href="static/skill_learning_activity.css?v=__WEBUI_VERSION__">
@@ -2232,20 +2238,21 @@
 <script src="static/artifacts.js?v=__WEBUI_VERSION__" defer></script>
 <link rel="stylesheet" href="static/svg_visuals.css?v=__WEBUI_VERSION__">
 <script src="static/svg_visuals.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/ui.js?v=__WEBUI_VERSION__-heartbeat-bed8c2109518" defer></script>
+<script src="static/ui.js?v=__WEBUI_VERSION__-mermaid-9bf5a3e910eb" defer></script>
 <script src="static/workspace.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/terminal.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/sidebar-organization.js?v=__WEBUI_VERSION__-emoji-edb7af4" defer></script>
-<script src="static/sessions.js?v=__WEBUI_VERSION__-emoji-edb7af4" defer></script>
-<script src="static/commands.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/chat-permissions.js?v=__WEBUI_VERSION__-permissions1-bypass1" defer></script>
+<script src="static/sessions.js?v=__WEBUI_VERSION__-answer-f8ed2d7f6ac1-emoji-edb7af4-permissions1" defer></script>
+<script src="static/commands.js?v=__WEBUI_VERSION__-permissions1-bypass1" defer></script>
 <script src="static/subagent-progress.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/connector-icons.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/tool-friendly.js?v=__WEBUI_VERSION__-chief-team-recovery" defer></script>
-<script src="static/subagent-threads.js?v=__WEBUI_VERSION__-chief-team-bot-cards" defer></script>
+<script src="static/connector-icons.js?v=__WEBUI_VERSION__-steps-f88369961966" defer></script>
+<script src="static/tool-friendly.js?v=__WEBUI_VERSION__-smooth-51643ab98697" defer></script>
+<script src="static/subagent-threads.js?v=__WEBUI_VERSION__-chief-team-wave" defer></script>
 <script src="static/sp-account.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/sp-ux.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/projects-folders.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/messages.js?v=__WEBUI_VERSION__-provider-recovery" defer></script>
+<script src="static/messages.js?v=__WEBUI_VERSION__-answer-f8ed2d7f6ac1-permissions1-bypass1" defer></script>
 <script src="static/extension_settings.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/sp-picker.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/personal-memories.js?v=__WEBUI_VERSION__" defer></script>
@@ -2253,8 +2260,10 @@
 <script src="static/memory_dashboard.js?v=__WEBUI_VERSION__" defer></script>
 <link rel="stylesheet" href="static/cron-agenda.css?v=__WEBUI_VERSION__">
 <link rel="stylesheet" href="static/synthwave-skin.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/super-agent/surfer.css?v=__WEBUI_VERSION__-surfer4">
+<script src="static/super-agent/surfer.js?v=__WEBUI_VERSION__-surfer3" defer></script>
 <script src="static/cron-agenda.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/panels.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/panels.js?v=__WEBUI_VERSION__-motion-9e7b67f5b4" defer></script>
 <script src="static/cron_scripts.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/nav_groups.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/premium.js?v=__WEBUI_VERSION__" defer></script>
@@ -2262,7 +2271,7 @@
 <script src="static/job-costs.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/msp.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/orgmgmt.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/today.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/today.js?v=__WEBUI_VERSION__-surfer2" defer></script>
 <script src="static/approval-simple.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/bottom-nav.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/job-reports.js?v=__WEBUI_VERSION__" defer></script>
@@ -2271,22 +2280,25 @@
 <script src="static/studio.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_delivery.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_processes.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/studio_playbook_view.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_library.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_roadmap.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_portfolio.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_plan.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_prompts.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/studio_intake.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/intake_chat.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/studio_tasks.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/studio_proposals.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/intake_chat.js?v=__WEBUI_VERSION__-surfer1" defer></script>
 <script src="static/apps.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/modules.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/interaction_preferences.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/chat-bots.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/chat-bots.js?v=__WEBUI_VERSION__-permissions1" defer></script>
 <script src="static/bot-knowledge.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/bot-screens-link.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/bot-builder.js?v=__WEBUI_VERSION__-bot-editor2" defer></script>
 <script src="static/governance-desk.js?v=__WEBUI_VERSION__-gov1" defer></script>
-<script src="static/governance.js?v=__WEBUI_VERSION__-gov1" defer></script>
+<script src="static/governance.js?v=__WEBUI_VERSION__-gov2" defer></script>
 <dialog id="chatConnectorsDialog" class="chat-connectors-dialog" aria-labelledby="chatConnectorsTitle">
   <header><h2 id="chatConnectorsTitle" data-i18n="chat_connect_title">Connectors</h2><button type="button" class="sm-btn" id="chatConnectorsClose" data-i18n="help_tour_close">Close</button></header>
   <p data-i18n="chat_connect_intro">Browse MCP servers, CLI tools and APIs for this chat. Changes to your chat selection apply from your next turn.</p>
@@ -2299,7 +2311,7 @@
   <div class="chat-connectors-search"><input type="search" id="chatConnectorsSearch" data-i18n-placeholder="chat_connect_search" data-i18n-aria-label="chat_connect_search" placeholder="Find a connector" aria-label="Find a connector"><button type="button" class="sm-btn" id="chatConnectorsRefresh" data-i18n="refresh">Refresh</button></div>
   <div id="chatConnectorsStatus" role="status"></div><ul id="chatConnectorsList"></ul>
 </dialog>
-<script src="static/chat-connectors.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/chat-connectors.js?v=__WEBUI_VERSION__-steps-f88369961966" defer></script>
 <script src="static/integrations.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/whatsapp_bridge.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/integration-hub.js?v=__WEBUI_VERSION__" defer></script>
@@ -2310,13 +2322,14 @@
 <script src="static/realtime_voice.js?v=__WEBUI_VERSION__" defer></script>
 <link rel="stylesheet" href="static/module-live.css?v=__WEBUI_VERSION__">
 <script src="static/module-live.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/work-steps.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/share-draft.js?v=__WEBUI_VERSION__-pixelshare1" defer></script>
+<script src="static/work-steps.js?v=__WEBUI_VERSION__-step-images-2a14f797aaf6" defer></script>
 <script src="static/vendor/guida/0.2.0/guida.umd.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/error-reporter.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/help-content.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/help-tour.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/help-guide-loader.js?v=__WEBUI_VERSION__" defer></script>
-<script src="static/boot.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/help-guide-loader.js?v=__WEBUI_VERSION__-bypass1" defer></script>
+<script src="static/boot.js?v=__WEBUI_VERSION__-smooth-51643ab98697-bypass1" defer></script>
 <script src="static/outline.js?v=__WEBUI_VERSION__" defer></script>
 
 <!-- Kanban: create/rename board modal — used for both flows. -->

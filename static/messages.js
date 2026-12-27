@@ -1470,14 +1470,14 @@ async function send(){
       if(!S.session){await newSession();}
       // Busy-control slash commands must be intercepted HERE, before the
       // defaultMessageMode routing block, so the user can always type /steer, /interrupt,
-      // /queue, /terminal, /goal, or /yolo while the agent is running and have
+      // /queue, /terminal, /goal, or /bypass while the agent is running and have
       // them execute immediately.
       // Without this intercept they fall through to the queue and execute after
       // the current turn ends — by which point there is no active stream and
       // cmdSteer / cmdInterrupt say "No active task to stop."
       if(text.startsWith('/')&&!literalSlash){
         const _pc=typeof parseCommand==='function'&&parseCommand(text);
-        if(_pc&&['steer','interrupt','queue','terminal','goal','yolo'].includes(_pc.name)){
+        if(_pc&&['steer','interrupt','queue','terminal','goal','bypass'].includes(_pc.name)){
           const _bc=COMMANDS.find(c=>c.name===_pc.name);
           if(_bc){
             $('msg').value='';autoResize();
@@ -2367,6 +2367,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     hideClarifyCard(true, reason||'terminal');
   }
   function _clearOwnerInflightState(){
+    delete _attachment.reconcileIdle;
     if(_isActiveSession() && S.activeStreamId!==streamId) return;
     delete INFLIGHT[activeSid];
     clearInflightState(activeSid);
@@ -7150,6 +7151,26 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     _setActivePaneIdleIfOwner();
   }
 
+  // A sidebar snapshot may overtake the last SSE frames, especially on replay.
+  // Keep the stream authoritative until done arrives or its saved turn is read.
+  let idleCheckPending=false;
+  _attachment.reconcileIdle=()=>{
+    if(!_isAttachmentCurrent()) return false;
+    if(idleCheckPending||_streamFinalized||_terminalStateReached||_pendingStreamEndRecovery) return true;
+    idleCheckPending=true;
+    setTimeout(async()=>{
+      try{
+        if(!_isAttachmentCurrent()||_streamFinalized||_terminalStateReached||_pendingStreamEndRecovery) return;
+        // A list count can already include the answer while the DOM still has
+        // only a local clarification echo. Use the same guarded restore as SSE.
+        await _restoreSettledSession(LIVE_STREAMS[activeSid]?.source, {status:true});
+      }finally{
+        idleCheckPending=false;
+      }
+    },400);
+    return true;
+  };
+
   (async()=>{
     // Reattach path can carry stale stream ids after server restart; preflight
     // status avoids opening a dead SSE URL that will 404 in the console.
@@ -7161,6 +7182,10 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
         if(!st.active&&st.replay_available){
           replayOnly=true;
         }else if(!st.active){
+          // The journal can expire before a background tab reconnects.
+          // Try the saved answer before retiring the live placeholder.
+          const restored=await _restoreSettledSession(null,{status:true});
+          if(restored==='restored'||!_isAttachmentCurrent()) return;
           _clearOwnerInflightState();
           _clearApprovalForOwner();
           _clearClarifyForOwner('terminal');
@@ -7282,37 +7307,14 @@ function scheduleComposerAutoResize(){
 }
 
 
-// ── YOLO mode state ──
-// Session-scoped; stored server-side in memory (tools/approval.py).
-// Lifecycle:
-//   • Page reload: state PERSISTS — _fetchYoloState() re-syncs from backend.
-//   • Cross-tab: state is SHARED — enabling YOLO in Tab A affects Tab B for
-//     the same session (both poll the same server-side flag).
-//   • Server restart: state is LOST — in-memory only, not persisted to disk.
-//   • Session switch: state resets — loadSession() clears _yoloEnabled and
-//     fetches the new session's state.
+// Keep legacy commands and approval cards in sync with the current chat.
 let _yoloEnabled = false;
-
 async function _fetchYoloState(sid) {
-  try {
-    const data = await api('/api/session/yolo?session_id=' + encodeURIComponent(sid));
-    _yoloEnabled = !!data.yolo_enabled;
-    _updateYoloPill();
-  } catch (_) { /* ignore */ }
+  if (sid === S.session?.session_id) return _updateYoloPill(true);
 }
 
-function _updateYoloPill() {
-  const pill = $('yoloPill');
-  if (!pill) return;
-  const shown = _yoloEnabled && !(typeof yoloHiddenForRole === 'function' && yoloHiddenForRole());
-  pill.style.display = shown ? '' : 'none';
-  // Update just this control without translating every panel on each switch.
-  if (shown) {
-    pill.setAttribute('data-i18n-title', 'yolo_pill_title_active');
-    const label=t('yolo_pill_title_active');
-    if(pill.hasAttribute('data-tooltip')) pill.setAttribute('data-tooltip',label);
-    else pill.title=label;
-  }
+function _updateYoloPill(refresh=false) {
+  if (typeof window !== 'undefined') return window.ChatPermissions?.sync(refresh);
 }
 
 async function toggleYoloFromApproval() {
@@ -7325,11 +7327,12 @@ async function toggleYoloFromApproval() {
       method: 'POST',
       body: JSON.stringify({ session_id: sid, enabled: true }),
     });
+    if (sid !== S.session?.session_id) return;
     _yoloEnabled = true;
-    _updateYoloPill();
+    _updateYoloPill(true);
     hideApprovalCard(true);
     showToast(t('yolo_enabled'));
-  } catch (e) { showToast('YOLO: ' + e.message); }
+  } catch (e) { showToast(t('chat_permissions') + ' · ' + e.message); }
 }
 
 // ── Approval polling ──

@@ -76,7 +76,8 @@ The engine audits the rule and turn without copying the command. Voice turns
 also require the originating private chat to permit automatic approvals.
 
 The check follows the active stream and its in-process Teamwork calls.
-Sharing the conversation or disabling Bypass withdraws it. Serialized continuations, bots, other accounts, cron jobs
+Sharing the conversation or disabling
+Bypass withdraws it. Serialized continuations, bots, other accounts, cron jobs
 and API tokens do not inherit it. Independent approvals, access restrictions,
 modified actions and explicit blocks still apply.
 

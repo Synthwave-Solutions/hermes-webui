@@ -329,6 +329,11 @@ _MONITOR_NO_CHANGE_RE = re.compile(r"^\*\*Status:\*\*\s*no_change\b", re.MULTILI
 
 def _silent_script_record(text: str) -> bool:
     lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    # The pre-check of an agent task found nothing, so the agent never ran.
+    if (len(lines) == 4 and lines[0].startswith("# Cron Job: ")
+            and lines[1].startswith("**Job ID:** ") and lines[2].startswith("**Run Time:** ")
+            and lines[3].startswith("Script gate returned `wakeAgent=false`")):
+        return True
     return (len(lines) == 5 and lines[0].startswith("# Cron Job: ")
             and lines[1].startswith("**Job ID:** ") and lines[2].startswith("**Run Time:** ")
             and lines[3] == "**Mode:** no_agent (script)"
@@ -825,6 +830,30 @@ def record_run_outcome(job: dict, outcome: str, *, error: str | None = None) -> 
         )
 
 
+def _scout_chat_counts(ledger, session_id, now):
+    """Called under the delivery lock. Count private chat posts across jobs and restarts."""
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("Europe/Amsterdam")
+    day = now.astimezone(zone).date()
+    if ledger.get("scout_day") != day.isoformat():
+        ledger.update(scout_day=day.isoformat(), scout_counts={})
+    counts = ledger.setdefault("scout_counts", {})
+    if session_id not in counts:
+        # Seed on deployment or recovery from the chat's persisted delivery metadata.
+        from api.models import get_session
+        session = get_session(session_id)
+        midnight = datetime(day.year, day.month, day.day, tzinfo=zone).timestamp()
+        end = datetime.combine(day + timedelta(days=1), datetime.min.time(), zone).timestamp()
+        counts[session_id] = sum(
+            1 for msg in getattr(session, "messages", []) if isinstance(msg, dict)
+            and isinstance(msg.get("cron_delivery"), dict)
+            and msg["cron_delivery"].get("kind") == "scout"
+            and isinstance(msg.get("timestamp"), (float, int))
+            and midnight <= msg["timestamp"] < end
+        )
+    return counts
+
+
 def _process_one_job(
     job: dict, ledger: dict, home: Path, now_dt: datetime, *,
     ledger_corrupt: bool = False, profile: str = "default",
@@ -953,9 +982,18 @@ def _process_one_job(
         # A crash between persist and deliver loses at most one notification,
         # which beats the deliver-then-persist alternative where a failed or
         # crashed ledger write re-posts the same update on every later tick.
+        counts = None
+        if job.get("managed_by") == "scout":
+            counts = _scout_chat_counts(ledger, session_id, now_dt)
+            if counts[session_id] >= 20:
+                _persist(OUTCOME_MUTED)
+                return _action(OUTCOME_MUTED)
+            counts[session_id] += 1
         _persist(outcome, error)
         ok, deliver_error = deliver_update_to_session(session_id, text, job, profile=profile)
         if not ok:
+            if counts is not None:
+                counts[session_id] -= 1
             outcome = OUTCOME_FAILED
             error = deliver_error
             logger.warning(
@@ -1072,6 +1110,11 @@ def _bridge_loop() -> None:
             flush()
         except Exception:
             logger.debug("watch notification delivery deferred")
+        try:
+            from api.watch_results import flush as flush_results
+            flush_results()
+        except Exception:
+            logger.debug("watch result delivery deferred")
         try:
             from api.watch_center import poll_followed
             poll_followed()

@@ -69,6 +69,34 @@ def test_deferred_search_by_spoken_name():
     assert json.loads(tools.search(catalog,"fruit-check MCP connector"))["names"] == [name]
 
 
+def test_calendar_card_projects_confirmed_events_and_preserves_exclusive_dates():
+    args = {"start_day": "2026-03-29", "days": 2, "query": "demo"}
+    events = [{"summary": "Overleg", "location": "private",
+               "start": {"dateTime": "2026-03-29T08:00:00Z"}, "end": {"dateTime": "2026-03-29T09:00:00Z"}},
+              {"start": {"date": "2026-03-30"}, "end": {"date": "2026-03-31"}},
+              {"status": "cancelled"}]
+    payload = json.dumps({"items": events, "nextPageToken": "secret"})
+    card = tools.calendar_card(json.dumps({"output":payload, "exit_code":0, "error":None}), args)
+    assert card["more"] and card["filtered"]
+    assert card["events"] == [
+        {"title":"Overleg", "start":"2026-03-29T10:00+02:00", "end":"2026-03-29T11:00+02:00"},
+        {"title":"", "start":"2026-03-30", "end":"2026-03-31"}]
+    assert "secret" not in json.dumps(card)
+    assert tools.calendar_card('{"items":[]}', args)["events"] == []
+    for invalid in ("{}", "truncated", '{"items":[{}]}', '{"error":"denied","items":[]}',
+                    json.dumps({"output":payload, "exit_code":1})):
+        assert tools.calendar_card(invalid, args) is None
+
+
+def test_overview_shape():
+    args = {"title":"Werk", "labels":["Taak","Status"], "rows":[["Review","Open"]]}
+    assert tools.parse("show_overview", args) == ("show_overview", args)
+    for extra in ({"rows":[]},{"rows":[["x"]]}, {"rows":args["rows"]*13}, {"labels":["a"]},
+                  {"title":"x"*81}, {"url":"x"}):
+        with pytest.raises(ValueError):
+            tools.parse("show_overview", {**args, **extra})
+
+
 def test_private_admin_approval_policy_rechecks_both_chats(monkeypatch):
     from api import models, route_approvals
     from api.governance import loader
@@ -83,11 +111,7 @@ def test_private_admin_approval_policy_rechecks_both_chats(monkeypatch):
     monkeypatch.setattr(route_approvals, "is_session_yolo_enabled", lambda sid: sid == "child")
     def active():
         return tools.admin_voice_turn("parent", child, identity)
-    monkeypatch.setattr(tools, "_parent_permits_default", lambda sid: sid == "parent")
     assert active()
-    with monkeypatch.context() as change:
-        change.setattr(tools, "_parent_permits_default", lambda sid: False)
-        assert not active()
     assert not tools.admin_voice_turn(None, child, identity)
     assert not tools.admin_voice_turn("parent", child, {"email":"other@example.test"})
     for chat in (parent, child):
@@ -102,3 +126,15 @@ def test_private_admin_approval_policy_rechecks_both_chats(monkeypatch):
     monkeypatch.setattr(route_approvals, "is_session_yolo_enabled", lambda _: True)
     policy.bootstrap_admins.clear()
     assert not active()
+
+
+def test_no_prompt_never_grants_a_required_review(monkeypatch):
+    from tools import approval
+    seen = []
+    def resolve(session, choice, **kwargs):
+        seen.append((session, choice, kwargs["request_id"]))
+        return 1
+    monkeypatch.setattr(approval, "resolve_gateway_approval", resolve)
+    assert not tools.decline_required_review("child", {})
+    assert tools.decline_required_review("child", {"request_id":"single", "governance_action":True})
+    assert seen == [("child","deny","single")]

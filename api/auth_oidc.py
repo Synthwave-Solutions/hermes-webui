@@ -88,6 +88,7 @@ def is_oidc_enabled() -> bool:
 def build_authorization_redirect(
     request_base_url: str,
     next_path: str | None = None,
+    *, app_challenge: str | None = None,
 ) -> str:
     cfg = _require_oidc_config()
     discovery = _get_discovery_document(cfg["issuer"])
@@ -95,6 +96,8 @@ def build_authorization_redirect(
     if not authorization_endpoint:
         raise OIDCConfigError("OIDC discovery document is missing authorization_endpoint")
     redirect_uri = _resolve_redirect_uri(cfg, request_base_url)
+    if app_challenge is not None and redirect_uri != request_base_url + "/api/auth/oidc/callback":
+        raise OIDCConfigError("App login requires a callback on this server")
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(48)
@@ -106,6 +109,7 @@ def build_authorization_redirect(
             "nonce": nonce,
             "code_verifier": verifier,
             "next_path": _safe_next_path(next_path),
+            "app": (request_base_url, app_challenge) if app_challenge else None,
         },
     )
     params = {
@@ -130,6 +134,8 @@ def complete_authorization_code_flow(
     pending = _consume_pending_flow(state)
     if pending is None:
         raise OIDCAuthError("Invalid OIDC state", status_code=401)
+    if pending.get("app") and pending["app"][0] != request_base_url:
+        raise OIDCAuthError("Invalid app origin", status_code=403)
     discovery = _get_discovery_document(cfg["issuer"])
     discovery_issuer = str(discovery.get("issuer") or "").strip()
     if discovery_issuer and discovery_issuer != cfg["issuer"]:
@@ -194,6 +200,7 @@ def complete_authorization_code_flow(
     _auth.stage_session_identity(identity)
     return {
         "next_path": pending["next_path"],
+        "app": pending.get("app"),
         "subject": str(claims.get("sub") or ""),
         "email": str(claims.get("email") or ""),
         "groups": list(identity["groups"]),

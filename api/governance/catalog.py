@@ -30,6 +30,7 @@ _ANON_ROUTES: frozenset[str] = frozenset({
     "/api/auth/status",
     "/api/auth/oidc/start",
     "/api/auth/oidc/callback",
+    "/api/auth/oidc/app",
     "/api/auth/passkey/options",
     "/api/auth/passkey/login",
     "/api/csp-report",
@@ -75,8 +76,8 @@ _SELF_ROUTES: frozenset[str] = frozenset({
     "/api/value/job", "/api/value/chat", "/api/value/collect",
     "/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/api/studio/delete",
     "/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbooks", "/api/studio/delivery-projects",
-    "/api/studio/playbook", "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
-    "/api/studio/prompts", "/api/studio/profile",
+    "/api/studio/playbook", "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/playbook/estimate", "/api/studio/media",
+    "/api/studio/prompts", "/api/studio/profile", "/api/studio/tasks",
     # Progress per use case (22 Nov 2026): the handler admits organisation
     # admins, department admins for their teams and assigned partners.
     "/api/studio/summary",
@@ -182,6 +183,8 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
 
     # chat execution (incl. SSE streams, approval/clarify, voice)
     RouteRule("/api/chat",                "chat:use", "chat:use"),
+    # Device-token phone shortcut: ask + status, the same right as chatting.
+    RouteRule("/api/phone",               "chat:use", "chat:use"),
     # Map places in chat answers (interactive answers): anyone who may chat.
     RouteRule("/api/map/resolve",         "chat:use", "chat:use", match="exact"),
     RouteRule("/api/btw",                 "chat:use", "chat:use", match="exact"),

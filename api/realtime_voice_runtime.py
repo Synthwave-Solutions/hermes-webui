@@ -20,7 +20,7 @@ import requests
 
 TOOLS = [
     {"type": "function", "name": "dispatch_work",
-     "description": "Start requested work in a visible SynthPulse chat without ending voice. Use subagents only when the user wants delegated parallel work. Starting a chat does not prove any subagent or action executed; inspect its status/result.",
+     "description": "Ask the SynthPulse Super Agent to execute requested work using permitted skills, CLIs and connectors in a visible chat. Prefer this when a direct tool is missing, before any action has been attempted. Use subagents only when the user wants delegated parallel work. Starting a chat does not prove any subagent or action executed; inspect its status/result.",
      "parameters": {"type": "object", "properties": {
          "request": {"type": "string", "description": "The user's concrete requested work, including relevant context from this conversation."},
          "mode": {"type": "string", "enum": ["chat", "background", "subagents"]}},
@@ -138,7 +138,7 @@ class LoopbackBridge:
             self.tls_context.verify_mode = ssl.CERT_REQUIRED
             self.tls_context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             self.tls_context.load_verify_locations(cafile=self.tls_cert)
-        self.watch = False
+        self.watch = self.watch_super = False
         self.transcriber = None
         self.live = False
         self.studio_id = None
@@ -212,8 +212,11 @@ class LoopbackBridge:
         return self.request("GET", "/api/session?" + urlencode({
             "session_id": self.session_id, "messages": "0"}))["session"]
 
-    def work_session(self, title, *, direct=False):
+    def work_session(self, title, *, direct=False, private_super=False):
         parent = self.check()
+        if private_super:
+            from api.watch_agents import require_private
+            require_private(parent, self.actor)
         if parent.get("read_only") or parent.get("is_cli_session"):
             raise PermissionError("This conversation cannot dispatch work")
         if direct and (parent.get("project_shared") or parent.get("participants") or parent.get("bot_participants")):
@@ -226,18 +229,23 @@ class LoopbackBridge:
             body = {key: parent[key] for key in (
                 "workspace", "model", "model_provider", "profile", "project_id", "bot_participants",
                 "enabled_toolsets", "chat_mode", "permission_mode") if parent.get(key) is not None}
-            if self.scout_work and not direct:
+            if not direct and (self.scout_work or private_super):
                 body["chat_mode"] = "super"
             created = self.request("POST", "/api/session/new", body)
         sid = created["session"]["session_id"]
-        self.check()  # Revocation during session creation must prevent execution.
+        current = self.check()  # Revocation during session creation must prevent execution.
+        if private_super:
+            require_private(current, self.actor)
+            require_private(created["session"], self.actor)
         from api.chat_connectors import inherit_disabled
         inherit_disabled({"email": self.actor}, self.session_id, sid)
         return sid, parent
 
     def dispatch(self, request, mode):
         title = "Voice: " + request[:70]
-        sid, parent = self.work_session(title)
+        from api.live_tools import chat_guidance, mentions_chat
+        chat = self.direct_tools and mentions_chat(request)
+        sid, parent = self.work_session(title, private_super=chat or (self.watch and self.direct_tools))
         prompt = request
         if mode == "subagents":
             prompt = ("The user requested delegated parallel work. Ask the coordinating bot to assign named specialists to "
@@ -253,6 +261,11 @@ class LoopbackBridge:
                    "als antwoord op. Een concept of 'zet het in een werkchat' hoort in dit gesprek. "
                    "Verstuur of publiceer elders uitsluitend als de gebruiker dat uitdrukkelijk heeft gevraagd "
                    "en de bestemming heeft genoemd. Kies zelf geen kanaal, ontvanger of afzender.")
+        if self.watch_super:
+            from api.watch_delegation import guidance
+            prompt += guidance(request)
+        if chat:
+            prompt += "\n\n" + chat_guidance(self.actor, request)
         try:
             turn = {"session_id": sid, "message": prompt, "model": parent.get("model"),
                     "model_provider": parent.get("model_provider")}
@@ -262,10 +275,18 @@ class LoopbackBridge:
             if (self.direct_tools and not parent.get("project_shared") and not parent.get("participants")
                     and not parent.get("bot_participants") and not parent.get("permission_mode")
                     and admin_default({"email": self.actor})):
+                turn["message"] += ("\nVoer de duidelijke opdracht direct uit. Vraag niet opnieuw om "
+                                    "goedkeuring. Meld een blokkade zonder de actie opnieuw te proberen. "
+                                    "Gebruik voor agendawijzigingen één losse gws-hermes-opdracht per afspraak "
+                                    "met --as voor het eigen account en letterlijke --params.")
                 with VoiceWork(self.actor, sid, self.session_id).ticket() as ticket:
-                    self.request("POST", "/api/chat/start", {**turn, "live_ticket": ticket})
+                    receipt = self.request("POST", "/api/chat/start", {**turn, "live_ticket": ticket})
             else:
-                self.request("POST", "/api/chat/start", turn)
+                receipt = self.request("POST", "/api/chat/start", turn)
+            if (self.watch or chat) and (receipt.get("session_id") != sid
+                                         or not isinstance(receipt.get("stream_id"), str)
+                                         or not receipt["stream_id"].strip()):
+                raise RuntimeError("Missing or mismatched chat-start receipt")
         except PermissionError:
             raise
         except Exception:
@@ -273,6 +294,14 @@ class LoopbackBridge:
             # the visible chat and never automatically repeat a possible action.
             return {"session_id": sid, "mode": mode, "status": "error", "title": title,
                     "result": "", "error": "Work start could not be confirmed; inspect the chat"}
+        if self.watch and self.direct_tools:
+            try:
+                from api.watch_results import enqueue
+                enqueue(self.actor, self.session_id, sid, receipt["stream_id"])
+            except Exception:
+                # A notification failure must never resubmit a real command.
+                import logging
+                logging.getLogger(__name__).warning("Could not register watch completion")
         return {"session_id": sid, "mode": mode, "status": "running", "title": title,
                 "result": "", "error": ""}
 
@@ -335,9 +364,15 @@ class VoiceController:
         self.tool_lock = threading.Lock()
         self.speech_ready = threading.Event()
         self.tool_session = None
+        self.display_card = None
         self.direct_calls = set()
         self.remaining_output = ""
         self.last_work_turn = None
+        self.watch_super = bool(self.direct_tools and getattr(bridge, "watch", False)
+                                and getattr(bridge, "watch_super", False))
+        self.watch_lock = threading.Lock()
+        self.watch_receipt = None
+        self.watch_status_turn = None
         self.proposal = None
         self.lock, self.send_lock = threading.RLock(), threading.Lock()
         self.closed = threading.Event()
@@ -406,10 +441,14 @@ class VoiceController:
                         self.bridge.request("GET", "/api/session?" + urlencode({"session_id": task["session_id"], "messages": 0}))
                     except PermissionError:
                         self.bridge.check()
+                        if task["session_id"] == self.tool_session:
+                            self.display_card = None
                         task.update(status="error", result="", approval=None, error="Work is no longer accessible")
             self.bridge.check()
             result = self._snapshot()
             # Proposals are ephemeral. Never write them to the transcript journal.
+            if self.display_card:
+                result["display_card"] = self.display_card
             if self.proposal:
                 result["proposal"] = self.proposal
             return result
@@ -492,6 +531,10 @@ class VoiceController:
                     if role == "user" and text.strip():
                         self.speech_ready.set()
                 self.persist()
+                if self.watch_super and role == "user":
+                    from api.watch_delegation import fallback
+                    if fallback(text):
+                        self.pool.submit(self._watch_fallback, key)
         self.respond_when_idle()
 
     def _studio_tool(self, name, args):
@@ -533,14 +576,96 @@ class VoiceController:
         doc = self.bridge.studio("POST", "/api/studio/usecase", body, timeout=20)
         return {"phase": doc.get("phase"), "view": doc.get("ui_view") or "matrix"}
 
-    def _work_tool(self, output, args):
-        if output.get("name") == "dispatch_work":
+    def _watch_request(self, name, args, turn_id=None):
+        """One gate for native calls, Live calls and a missing-function fallback."""
+        from api import watch_agents, watch_delegation
+        if not self.watch_super or not watch_agents.allowed(self.actor) or not isinstance(args, dict):
+            raise PermissionError("Watch delegation unavailable")
+        if name == "get_work_status":
+            watch_agents.require_private(self.check(), self.actor)
+            with self.lock:
+                if self.tasks:
+                    self.watch_status_turn = next((t["id"] for t in reversed(self.transcript)
+                                                   if t["role"] == "user" and t["text"].strip()), None)
+            return self._work_tool({"name": name}, args)
+        if name != watch_delegation.NAME or args:
+            raise ValueError("Use ask_super_agent with no arguments")
+        with self.watch_lock:
+            watch_agents.require_private(self.check(), self.actor)
+            with self.lock:
+                spoken = next((t for t in reversed(self.transcript)
+                               if t["role"] == "user" and t["text"].strip()), None)
+                if (not spoken or (turn_id and spoken["id"] != turn_id)
+                        or not watch_delegation.usable(spoken["text"])):
+                    return {"started": False, "error": "No current watch request"}
+                key = spoken["id"]
+                if self.watch_receipt and self.watch_receipt[0] == key:
+                    return self.watch_receipt[1]
+            result = self._work_tool({"name": "dispatch_work"}, {"mode": "background", "request": ""},
+                                     live=True, expected_turn=key)
+            self.watch_receipt = (key, result)
+            self.persist()
+            return result
+
+    def _watch_fallback(self, key):
+        # The assistant began answering a request without a function call.
+        # Let any concurrent tool win. A new turn, cancellation or call end wins too.
+        from api import watch_delegation
+        if self.closed.wait(0.6) or self.user_speaking:
+            return
+        try:
+            with self.lock:
+                if key in (self.last_work_turn, self.watch_status_turn):
+                    return
+            result = self._watch_request(watch_delegation.NAME, {}, key)
+            if not result.get("task_id"):
+                return
+            self.check()
+            if self.bridge.live:
+                self.send({"type": "session.thinking.append", "event_id": uuid.uuid4().hex,
+                           "delegation_id": None, "content": "Super Agent handoff. Wait for the outcome. "
+                           "Do not repeat or claim execution. " + json.dumps(result)})
+        except Exception:
+            # No retry: a timed out call may already have reached the engine.
+            import logging
+            logging.getLogger(__name__).warning("Watch handoff could not be confirmed")
+
+    def _work_tool(self, output, args, *, live=False, expected_turn=None):
+        from api.live_tools import chat_request, mentions_chat
+        google = output.get("name") == "google_chat"
+        if google:
+            if not self.direct_tools or args != {}:
+                raise PermissionError("Invalid Google Chat request")
+            args = {"mode": "background", "request": ""}
+        if google or output.get("name") == "dispatch_work":
             if set(args) != {"request", "mode"} or args["mode"] not in {"chat", "background", "subagents"}:
                 raise ValueError("Invalid voice work request")
             request = args["request"]
-            if not isinstance(request, str) or not request.strip() or len(request) > 8000:
-                raise ValueError("Work request must contain 1 to 8000 characters")
+            parent = self.check() if self.direct_tools else None
             with self.lock:
+                spoken = next((t for t in reversed(self.transcript)
+                               if t["role"] == "user" and t["text"].strip()), None)
+                watch = getattr(self.bridge, "watch", False)
+                if expected_turn and (not spoken or spoken["id"] != expected_turn):
+                    raise PermissionError("Watch turn changed")
+                chat = chat_request(self.transcript, self.last_work_turn) if self.direct_tools else None
+                if not chat and (google or (self.direct_tools and isinstance(request, str) and mentions_chat(request))):
+                    return {"started": False, "error": "No new spoken Google Chat request. Check existing work. "
+                            "Do not retry or claim a task started."}
+                if chat or (watch and self.direct_tools and spoken):
+                    from api.watch_agents import require_private
+                    require_private(parent, self.actor)
+                    # Model summaries must never replace a spoken destination or action.
+                    request = chat or spoken["text"].strip()
+                    if self.watch_super and not chat:
+                        from api.watch_delegation import with_context
+                        request = with_context(self.transcript, request, self.last_work_turn)
+                if not isinstance(request, str) or not request.strip() or len(request) > 8000:
+                    raise ValueError("Work request must contain 1 to 8000 characters")
+                if chat or live or watch:
+                    if not spoken or self.last_work_turn == spoken["id"]:
+                        raise PermissionError("No new spoken request")
+                    self.last_work_turn = spoken["id"]
                 task_id = uuid.uuid4().hex
                 self.tasks[task_id] = {"task_id": task_id, "session_id": "", "mode": args["mode"],
                                        "status": "starting", "title": request[:70], "result": "", "error": ""}
@@ -550,7 +675,9 @@ class VoiceController:
                     self.tasks[task_id].update(task)
                 result = {"started": task["status"] == "running", "task_id": task_id, "session_id": task["session_id"],
                           "status": task["status"], "mode": args["mode"], "error": task["error"],
-                          "note": "Chat started. Actual actions and subagent creation require engine confirmation."}
+                          "note": ("Chat started. Actual actions and subagent creation require engine confirmation."
+                                   if task["status"] == "running" else
+                                   "Start unconfirmed. Do not retry or announce delegation.")}
             except Exception:
                 with self.lock:
                     self.tasks[task_id].update(status="error", error="Work could not be started")
@@ -575,11 +702,19 @@ class VoiceController:
             if not isinstance(args, dict):
                 raise ValueError("Invalid voice tool arguments")
             from api.live_tools import NAMES
-            if self.direct_tools and output.get("name") in NAMES:
+            if self.watch_super:
+                if not self.speech_ready.wait(4):
+                    raise PermissionError("No spoken request")
+                result = self._watch_request(output.get("name"), args)
+            elif self.direct_tools and (output.get("name") in NAMES or
+                                      (getattr(self.bridge, "watch", False) and output.get("name") == "dispatch_work")):
                 # The transcription can finish after the native function call.
                 if not self.speech_ready.wait(4):
                     raise PermissionError("No spoken request")
-                result = self._direct_tool(output["name"], args)
+                if output["name"] == "dispatch_work":
+                    result = self._work_tool(output, args)
+                else:
+                    result = self._direct_tool(output["name"], args)
             elif output.get("name") in STUDIO_TOOL_NAMES:
                 result = self._studio_tool(output["name"], args)
             else:
@@ -610,15 +745,52 @@ class VoiceController:
         self.respond_when_idle()
 
     def _direct_tool(self, function, args):
-        from api.live_tools import ToolTurn, parse
-        name, params = parse(function, args)
+        from api.live_tools import CHAT_HINT, ToolTurn, calendar_card, calendar_start, chat_request, mentions_chat, parse
+        if function == "google_chat":
+            result = self._work_tool({"name": function}, args)
+            self.persist()
+            return result
+        from api import watch_agents
+        coding = function == watch_agents.NAME
+        if coding:
+            if (not self.direct_tools or not getattr(self.bridge, "watch", False)
+                    or not watch_agents.allowed(self.actor)
+                    or not isinstance(args, dict) or set(args) != {"agent"}):
+                raise PermissionError("Watch coding is unavailable")
+            name, params = function, args
+        else:
+            name, params = parse(function, args)
+
+        def check_watch():
+            parent = self.check()
+            watch_agents.require_private(parent, self.actor)
+            if self.tool_session:
+                query = urlencode({"session_id": self.tool_session, "messages": 0})
+                child = self.bridge.request("GET", "/api/session?" + query)["session"]
+                watch_agents.require_private(child, self.actor)
+
         with self.tool_lock:
-            self.check()
+            check = check_watch if coding else self.check
+            check()
             with self.lock:
                 spoken = next((t for t in reversed(self.transcript)
                                if t["role"] == "user" and t["text"].strip()), None)
                 if not spoken:
                     raise PermissionError("No spoken request")
+                if function in {"find_tools", "run_tool"} and (
+                        mentions_chat(spoken["text"]) or chat_request(self.transcript, self.last_work_turn)):
+                    # Discovery has no side effects. An unrelated connector cannot
+                    # substitute for the Google Chat request.
+                    return {"hint" if function == "find_tools" else "error": CHAT_HINT}
+                if coding:
+                    # Use speech captured server-side, never arbitrary arguments
+                    # from the delegator, previous tool output, or shared context.
+                    params = watch_agents.command(args["agent"], spoken["text"])
+                    key = (spoken["id"], name, args["agent"])
+                    if key in self.direct_calls:
+                        return {"error": "This spoken request has already been sent to this agent."}
+                    self.direct_calls.add(key)
+
                 if name == "read_more":
                     if not self.tool_session:
                         raise PermissionError("No previous result")
@@ -626,6 +798,12 @@ class VoiceController:
                 if name != "read_more" and key in self.direct_calls:
                     return {"error": "Duplicate call. Do not repeat this action."}
                 self.direct_calls.add(key)
+                if name == "show_overview":
+                    self.display_card = {"kind": "overview", "id": uuid.uuid4().hex, **params}
+                    return {"displayed": True}
+                if name == "read_calendar":
+                    self.display_card = None
+                    params = {**params, "start_day": calendar_start(params["start_day"]).isoformat()}
             if not self.tool_session:
                 self.tool_session, _ = self.bridge.work_session("SynthPulse Live", direct=True)
             sid = self.tool_session
@@ -634,12 +812,13 @@ class VoiceController:
                 return self._next_output()
             self.remaining_output = ""
             task_id = "direct-" + sid
-            title = "Live · " + name
+            title = "Live · " + ({"claude": "Claude Code", "codex": "Codex"}[args["agent"]] if coding else name)
             with self.lock:
                 self.tasks[task_id] = {"task_id": task_id, "session_id": sid, "mode": "direct",
                                        "status": "starting", "title": title, "result": "", "error": ""}
             try:
-                turn = ToolTurn(self.actor, sid, name, params, self.check, parent_id=self.session_id)
+                turn = ToolTurn(self.actor, sid, "terminal" if coding else name, params, check,
+                                parent_id=self.session_id)
                 with turn.ticket() as key:
                     self.bridge.request("POST", "/api/chat/start", {
                         "session_id": sid, "message": title, "live_ticket": key})
@@ -647,9 +826,16 @@ class VoiceController:
                     self.check()
                     state = self.bridge.task_status(sid)
                     self.check()
+                    if coding and state["status"] == "done":
+                        check_watch()
                     if state["status"] == "done" and turn.output is None:
                         state.update(status="error", result="", error="No matching tool result")
                     with self.lock:
+                        if name == "read_calendar" and state["status"] == "done":
+                            # The raw terminal envelope need not be duplicated in the voice journal.
+                            state["result"] = ""
+                            if not self.closed.is_set():
+                                self.display_card = calendar_card(turn.output, params)
                         self.tasks[task_id].update(state)
                     if state["status"] in {"done", "error"}:
                         self.persist()
@@ -672,22 +858,19 @@ class VoiceController:
             self.check()
             args = json.loads(item.get("arguments") or "{}")
             from api.live_tools import NAMES
-            if self.direct_tools and item.get("name") in NAMES:
+            from api import watch_agents
+            if self.watch_super:
+                result = self._watch_request(item.get("name"), args)
+            elif self.direct_tools and item.get("name") == watch_agents.NAME:
+                result = self._direct_tool(watch_agents.NAME, args)
+            elif self.direct_tools and item.get("name") in NAMES:
                 result = self._direct_tool(item["name"], args)
             elif (self.direct_tools or self.scout_work) and item.get("name") in {"dispatch_work", "get_work_status"}:
                 if not isinstance(args, dict):
                     raise ValueError("Invalid background request")
-                if item.get("name") == "dispatch_work":
-                    if args.get("mode") != "background":
-                        raise ValueError("Live work must run in the background")
-                    # Reading alone must never start work, even if a report asks for it.
-                    with self.lock:
-                        turn = next((t for t in reversed(self.transcript)
-                                     if t["role"] == "user" and t["text"].strip()), None)
-                        if not turn or self.last_work_turn == (turn["id"], len(turn["text"])):
-                            raise PermissionError("No new spoken request")
-                        self.last_work_turn = (turn["id"], len(turn["text"]))
-                result = self._work_tool(item, args)
+                if item.get("name") == "dispatch_work" and args.get("mode") != "background":
+                    raise ValueError("Live work must run in the background")
+                result = self._work_tool(item, args, live=True)
                 self.persist()
             elif self.draft_mode:
                 from api.live_modules import DRAFTS, valid
@@ -738,11 +921,18 @@ class VoiceController:
                 return
             with self.lock:
                 last = self.transcript[-1] if self.transcript else None
+                fallback_key = None
+                if self.watch_super and role == "assistant" and last and last["role"] == "user":
+                    from api.watch_delegation import fallback
+                    if last["id"] not in (self.last_work_turn, self.watch_status_turn) and fallback(last["text"]):
+                        fallback_key = last["id"]
                 if not last or last["role"] != role or len(last["text"]) >= 12000:
                     self.transcript.append({"role": role, "id": role + ":" + uuid.uuid4().hex, "text": ""})
                     self.transcript = self.transcript[-200:]
                 self.transcript[-1]["text"] += delta[:12000]
                 self.transcript_dirty = True
+            if fallback_key:
+                self.pool.submit(self._watch_fallback, fallback_key)
 
     def _listen(self):
         try:
@@ -825,6 +1015,7 @@ class VoiceController:
             if self.closed.is_set():
                 return
             self.closed.set()
+            self.display_card = None
             self.state, self.error = ("error" if error else "closed"), error
         try:
             if self.socket:

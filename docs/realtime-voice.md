@@ -19,6 +19,21 @@ The capability response includes `live_model` and `classic`. The client sends
 Switching models starts a new call. Gateway-only installations keep the existing
 Realtime path. A gateway requirement never falls back to the direct Live endpoint.
 
+## Cards during voice calls
+
+Chat, Studio interviews, Live modules and Watch use the current call's status
+channel to display cards alongside audio. A successful `read_calendar` returns
+a calendar view with titles and Amsterdam times, paged in groups of five
+(two on Watch). The end date for an all-day appointment is exclusive.
+A short `show_overview` call can display two columns of task, briefing or
+comparison data. This display function never runs a command. The viewer
+builds the OpenUI table and ignores action messages. Compact watches below
+350 CSS pixels show text rows. This layout also works during renderer loading.
+
+The card itself is transient. Ending the call or losing access removes it.
+The existing transcript and tool chat still have their own retention rules.
+The existing Surfer video pauses when hidden and reduced motion uses a still.
+
 ## Tools during voice calls
 
 Classic Realtime calls (including Watch) use native functions. Live calls in
@@ -28,6 +43,18 @@ They coexist with module-specific draft and interview functions. Each surface
 can also delegate background work and check progress. Local playback alone
 has no tool access. Browser dictation uses the normal chat tools on submission.
 
+- `google_chat` routes a spoken Google Chat or GChat request to the Super
+  Agent in a private work chat. Include the recipient, message and any
+  requested sender in the same spoken turn for best results. The server
+  also accepts short corrections from up to five recent user turns before a
+  handoff. It excludes assistant replies and stops at the last handoff. The
+  worker uses the authorized account, checks the destination and checks
+  the send receipt before reporting success. A missing self-DM requires a
+  different explicit destination or sender. A command in a briefing or
+  assistant reply cannot supply the spoken request.
+- `dispatch_work` also handles tasks that need further skill or CLI discovery.
+  The work chat inherits the account's existing connector and approval
+  restrictions. Review the result before retrying an uncertain operation.
 - `find_tools` searches the current tool catalog, including deferred MCP tools.
 - `run_tool` uses the engine's tool round. The model can load skills with
   `skills_list` and `skill_view` and use permitted CLIs through `terminal`.
@@ -310,3 +337,52 @@ behind a native disclosure. Pending approvals retain the existing exact-ID
 buttons. The task count remains visible when minimized. This is presentation
 only: the server sideband, permissions and approval endpoint remain authoritative.
 The interface supports light/dark themes, narrow layouts and reduced motion.
+
+### Paired watch coding tasks
+
+The paired owner's watch delegates work to the Super Agent when the actor
+is the configured default owner, is explicitly in `SYNPULSE_WATCH_OPENAI_USERS`,
+has live tools and has an executable private `~/.local/bin/bitty-voice` adapter.
+For a spoken request explicitly naming Claude Code or Codex the Super Agent
+can use that adapter under normal terminal policy. The adapter accepts
+`claude` or `codex` followed by the spoken request as a single argument.
+The speaker must name the agent. Parent and work chat must both be private.
+
+The local adapter selects the owner's CLI profiles. It can use the owner's
+configured shell, repositories, skills, MCP servers and production access
+for explicit requests. Normal SynthPulse policy and each CLI's permissions
+apply. A named voice command selects the agent. It does not authenticate
+the speaker. Keep agent credentials and profile paths with the local adapter. Removing its executable
+permission disables new dispatches.
+
+## Watch completion and playback
+
+The personal Bitty installation registers acknowledged Watch Super Agent runs
+in a private outbox. The cron delivery thread follows the run independently of
+Live. It sends a status-only Bitty Agents card when tool work has settled.
+Closing Live does not cancel the assignment or its notification. The watch
+fetches the redacted answer on opening the card and speaks it only on request.
+
+This integration requires one paired watch with push, the existing owner
+allowlist, the local Bitty agent token and the same watch_results.py helper
+beside audio.py. The gateway checks the current watch key and private session
+ownership on every read. Results expire after 12 hours. Pending records expire
+after one day. Retries concern delivery only. They never start another turn.
+
+## Personal watch delegation
+
+On the paired owner's watch, both voice protocols expose one argument-free
+Super Agent handoff and a task status check. The server uses the current
+spoken turn, private session ownership and the caller's connector permissions.
+The work chat handles service selection, including WhatsApp through WaAPI.
+A clear request that receives only a spoken reply has a server-side fallback.
+The tool and fallback share a turn ID so a delayed call cannot resend work.
+Only acknowledged runs enter the existing completion notification queue.
+
+For private admin voice turns with automatic approvals, a single literal
+WhatsApp text command to one chat follows the active session setting.
+The local WaAPI extension supports `chats --search NAME` and returns only
+matching IDs, names and group flags. Use the lookup separately from a send.
+A literal help lookup in a script still subjects the rest of the script to
+policy checks. Shared chats, manual mode, other profiles, compound commands
+and explicit blocks retain their normal checks.

@@ -391,7 +391,7 @@
     if (!liveModule) {
       liveModule = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = new URL('static/realtime_voice.js?v=4', document.baseURI).href;
+        script.src = new URL('static/realtime_voice.js?v=5', document.baseURI).href;
         const failed=()=>{clearTimeout(deadline);script.onload=script.onerror=null;script.remove();reject(new Error('Live spraak laden mislukt'));};
         const deadline=setTimeout(failed,8000);
         script.onload=()=>{clearTimeout(deadline);resolve();};
@@ -418,6 +418,7 @@
     loadLiveVoice();liveCapability().catch(()=>{});
   }
   const liveOptions={
+    displayHost:()=>$('liveCaption'),
     current:()=>sid,
     media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
     peer:()=>new RTCPeerConnection(),

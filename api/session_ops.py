@@ -12,6 +12,7 @@ from bisect import bisect_left
 from typing import Any
 
 from api.config import LOCK, _get_session_agent_lock
+from api.internal_notes import is_late_lsp_note
 from api.models import get_session, SESSIONS
 
 logger = logging.getLogger(__name__)
@@ -85,13 +86,17 @@ def mark_session_title_generated(session) -> None:
     session.manual_title = False
 
 
+def _last_user_index(history):
+    for i in range(len(history) - 1, -1, -1):
+        row = history[i]
+        if isinstance(row, dict) and row.get('role') == 'user' and not is_late_lsp_note(history, i):
+            return i
+    return None
+
+
 def _truncate_at_last_user(messages):
     history = messages or []
-    last_user_idx = None
-    for i in range(len(history) - 1, -1, -1):
-        if isinstance(history[i], dict) and history[i].get('role') == 'user':
-            last_user_idx = i
-            break
+    last_user_idx = _last_user_index(history)
     if last_user_idx is None:
         return None
     return history[:last_user_idx]
@@ -459,11 +464,7 @@ def retry_last(session_id: str) -> dict[str, Any]:
         with LOCK:
             s = SESSIONS.get(session_id, s)
             history = s.messages or []
-            last_user_idx = None
-            for i in range(len(history) - 1, -1, -1):
-                if history[i].get('role') == 'user':
-                    last_user_idx = i
-                    break
+            last_user_idx = _last_user_index(history)
             if last_user_idx is None:
                 raise ValueError('No previous message to retry.')
 
@@ -502,11 +503,7 @@ def undo_last(session_id: str) -> dict[str, Any]:
             # Stale-object guard — see retry_last for the rationale.
             s = SESSIONS.get(session_id, s)
             history = s.messages or []
-            last_user_idx = None
-            for i in range(len(history) - 1, -1, -1):
-                if history[i].get('role') == 'user':
-                    last_user_idx = i
-                    break
+            last_user_idx = _last_user_index(history)
             if last_user_idx is None:
                 raise ValueError('Nothing to undo.')
 

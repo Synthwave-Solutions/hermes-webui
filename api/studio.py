@@ -322,6 +322,15 @@ def clean_components(items) -> list:
     return out
 
 
+_JOB_ID = re.compile(r"[a-f0-9]{12}")
+
+
+def _built_task(row: dict) -> dict:
+    """The scheduled task a build step made; a name alone breaks when the task is renamed."""
+    job_id = str(row.get("job_id") or "")
+    return {"job_id": job_id, "store": _txt(row.get("store"), 64)} if _JOB_ID.fullmatch(job_id) else {}
+
+
 def update(view, body: dict, *, expected_revision=None, matrix_origin=None) -> dict:
     uc_id = str(body.get("id") or "")
     with _LOCK:
@@ -415,7 +424,8 @@ def update(view, body: dict, *, expected_revision=None, matrix_origin=None) -> d
         if "build_log" in body:
             doc["build_log"] = [{"key": _txt(b.get("key"), 48), "type": _txt(b.get("type"), 20),
                                  "status": b.get("status") if b.get("status") in ("ok", "failed", "skipped") else "failed",
-                                 "ref": _txt(b.get("ref"), 200), "error": _txt(b.get("error"), 300), "at": b.get("at") or time.time()}
+                                 "ref": _txt(b.get("ref"), 200), "error": _txt(b.get("error"), 300), "at": b.get("at") or time.time(),
+                                 **_built_task(b)}
                                 for b in (body.get("build_log") or [])[:40] if isinstance(b, dict)]
         return _save(doc)
 
@@ -800,7 +810,7 @@ def handle_get(handler, parsed) -> bool:
 def handle_post(handler, parsed, body) -> bool:
     path = parsed.path
     if path in ("/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",
-                "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
+                "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/playbook/estimate", "/api/studio/media",
                 "/api/studio/prompts", "/api/studio/profile"):
         from api import studio_library
         return studio_library.handle_post(handler, parsed, body)

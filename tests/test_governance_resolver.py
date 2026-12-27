@@ -147,3 +147,24 @@ def test_preview_explains_source_of_grant():
     denied = access.explain_permission("governance:write")
     assert denied.allowed is False
     assert denied.reason == "not_whitelisted"
+
+
+def test_bootstrap_blacklist_uses_personal_file_rules_with_sso():
+    from api.governance.loader import parse_governance_policy
+    from api.governance.models import GovernanceSubject
+    from api.governance.resolver import resolve_effective_access
+
+    email = "owner@example.test"
+    policy = parse_governance_policy({
+        "version": 1, "mode": "enforce", "bootstrap_admins": [email],
+        "groups": {"all": {"sso_groups": ["company"], "grants": {
+            "files": {"denied_globs": ["/internal/**"]}}}},
+        "users": {email: {"access_mode": "blacklist", "access_level": "admin",
+                          "grants": {"files": {"denied_globs": ["/internal/private/**"]}}}},
+    })
+    owner = resolve_effective_access(policy, GovernanceSubject(email=email, groups=("company",)))
+    member = resolve_effective_access(policy, GovernanceSubject(email="staff@example.test", groups=("company",)))
+    assert "all" in owner.groups
+    assert not owner.configuration_denies_file("/internal/report")
+    assert owner.configuration_denies_file("/internal/private/report")
+    assert member.configuration_denies_file("/internal/report")

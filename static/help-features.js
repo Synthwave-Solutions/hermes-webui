@@ -6255,30 +6255,30 @@ window.SynthPulseFeatureCatalog = {
       ],
       "locales": {
         "en": {
-          "title": "Skip approval prompts and YOLO mode",
-          "purpose": "Use an offered reduced-prompt mode subject to the installation’s policy.",
-          "when": "When access or approval scope needs to be inspected before an action proceeds.",
+          "title": "Bypass approvals",
+          "purpose": "Skip optional approval prompts in this chat.",
+          "when": "Use this for a trusted task when you want fewer interruptions.",
           "steps": [
-            "Read the scope and warning before using Skip all or YOLO.",
-            "Return to the normal approval mode when the scoped work is complete.",
-            "Composer shortcut: /yolo. Review any required arguments in the command suggestions."
+            "Open Chat permissions from the composer or conversation menu.",
+            "Select Bypass approvals and confirm with Enable bypass.",
+            "To switch back, choose Ask for approval. You can also toggle the mode with /bypass."
           ],
-          "permissions": "Management actions require the specific governance permission. A preview does not grant access.",
-          "limits": "Approval is scoped to the requested action. Do not approve commands you do not understand.",
-          "example": "Recognize that fewer prompts do not mean broader granted permissions."
+          "permissions": "The chat owner can enable bypass when admin policy allows it.",
+          "limits": "Mandatory approvals still apply. Bypass grants no extra access.",
+          "example": "After completing a trusted task, switch back to Ask for approval."
         },
         "nl": {
-          "title": "Goedkeuringsvragen overslaan en YOLO-modus",
-          "purpose": "Gebruik een aangeboden modus met minder vragen binnen het installatiebeleid.",
-          "when": "Wanneer toegang of goedkeuringsscope moet worden gecontroleerd voordat een actie doorgaat.",
+          "title": "Goedkeuringen overslaan",
+          "purpose": "Sla optionele goedkeuringsvragen in deze chat over.",
+          "when": "Gebruik dit als je een vertrouwde taak met minder onderbrekingen wilt uitvoeren.",
           "steps": [
-            "Lees scope en waarschuwing voordat je Alles overslaan of YOLO gebruikt.",
-            "Keer terug naar normale goedkeuring nadat het afgebakende werk gereed is.",
-            "Snelopdracht in het berichtveld: /yolo. Controleer eventuele argumenten in de opdrachtsuggesties."
+            "Open Chatrechten bij het berichtvak of via het menu van de chat.",
+            "Kies Goedkeuringen overslaan en bevestig met Bypass inschakelen.",
+            "Kies Eerst vragen om terug te schakelen. Je kunt ook wisselen met /bypass."
           ],
-          "permissions": "Beheeracties vereisen de specifieke beleidsrechten. Een voorbeeld geeft geen toegang.",
-          "limits": "Goedkeuring geldt binnen de scope van de gevraagde actie. Keur geen opdrachten goed die je niet begrijpt.",
-          "example": "Herken dat minder vragen geen ruimere verleende rechten betekenen."
+          "permissions": "De eigenaar van de chat kan Bypass inschakelen als de beheerdersregels dit toestaan.",
+          "limits": "Verplichte goedkeuringen blijven gelden. Je krijgt geen extra rechten.",
+          "example": "Schakel na een vertrouwde taak terug naar Eerst vragen."
         }
       }
     },
@@ -15639,8 +15639,8 @@ window.SynthPulseFeatureCatalog = {
         "#studioHubNav"
       ],
       "source_refs": [
-        "static/studio.js:162",
-        "static/studio.js:350",
+        "static/studio.js:164",
+        "static/studio.js:359",
         "api/studio.py:253"
       ],
       "related": [
@@ -15695,7 +15695,7 @@ window.SynthPulseFeatureCatalog = {
         "static/workplace.js:319",
         "api/org_structure.py",
         "static/index.html:152",
-        "static/workspace-shell.js:24"
+        "static/workspace-shell.js:27"
       ],
       "related": [
         "webui.studio.usecases",
@@ -15744,9 +15744,9 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-steps']"
       ],
       "source_refs": [
-        "static/studio.js:248",
-        "api/studio.py:308",
-        "static/studio.js:223"
+        "static/studio.js:251",
+        "api/studio.py:317",
+        "static/studio.js:226"
       ],
       "related": [
         "webui.studio.usecases",
@@ -15794,8 +15794,8 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-baseline']"
       ],
       "source_refs": [
-        "static/studio.js:268",
-        "api/studio.py:335",
+        "static/studio.js:271",
+        "api/studio.py:344",
         "api/studio.py:207"
       ],
       "related": [
@@ -15843,9 +15843,9 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-plan']"
       ],
       "source_refs": [
-        "static/studio.js:303",
-        "api/studio.py:362",
-        "static/studio.js:285"
+        "static/studio.js:306",
+        "api/studio.py:371",
+        "static/studio.js:288"
       ],
       "related": [
         "webui.studio.design",
@@ -15892,8 +15892,8 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-build']"
       ],
       "source_refs": [
-        "static/studio.js:318",
-        "static/studio.js:388"
+        "static/studio.js:326",
+        "static/studio.js:397"
       ],
       "related": [
         "webui.studio.plan",
@@ -15944,8 +15944,8 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-conversation']"
       ],
       "source_refs": [
-        "static/studio.js:180",
-        "static/studio.js:476",
+        "static/studio.js:182",
+        "static/studio.js:485",
         "api/realtime_voice_runtime.py:38"
       ],
       "related": [
@@ -16197,9 +16197,9 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-playbook-new']"
       ],
       "source_refs": [
-        "static/studio_library.js:143",
+        "static/studio_library.js:147",
         "static/studio_library.js:124",
-        "api/studio_library.py:263"
+        "api/studio_library.py:265"
       ],
       "related": [
         "webui.studio.playbook_edit",
@@ -16246,9 +16246,9 @@ window.SynthPulseFeatureCatalog = {
         "[data-tour='studio-playbook-steps']"
       ],
       "source_refs": [
-        "static/studio_library.js:208",
-        "static/studio_library.js:237",
-        "api/studio_library.py:367"
+        "static/studio_library.js:212",
+        "static/studio_library.js:241",
+        "api/studio_library.py:369"
       ],
       "related": [
         "webui.studio.playbooks",
@@ -16295,9 +16295,9 @@ window.SynthPulseFeatureCatalog = {
         "[data-pb-run]"
       ],
       "source_refs": [
-        "static/studio_library.js:165",
-        "static/studio_library.js:177",
-        "api/studio_library.py:342"
+        "static/studio_library.js:169",
+        "static/studio_library.js:181",
+        "api/studio_library.py:344"
       ],
       "related": [
         "webui.studio.playbook_edit",
@@ -16331,6 +16331,287 @@ window.SynthPulseFeatureCatalog = {
           "permissions": "Iedereen die het playbook kan zien, kan het uitvoeren.",
           "limits": "De klok meet de tijd tussen starten en Klaar; pauzes tellen mee.",
           "example": "Voer het playbook aanmaningen uit en zie dat het nu twaalf minuten kost."
+        }
+      }
+    },
+    {
+      "id": "webui.studio.tasks",
+      "area": "studio",
+      "status": "conditional",
+      "conditions": [
+        "scheduled-task-access"
+      ],
+      "anchors": [
+        "?help_feature=webui.studio.tasks",
+        ".stk-page-tiles",
+        ".stk-panel"
+      ],
+      "source_refs": [
+        "static/studio_tasks.js:784",
+        "static/studio_tasks.js:872",
+        "api/studio_tasks.py:435",
+        "api/studio_tasks.py:568"
+      ],
+      "related": [
+        "webui.studio.schedule",
+        "webui.studio.playbooks",
+        "webui.studio.return",
+        "webui.tasks.results"
+      ],
+      "locales": {
+        "en": {
+          "title": "Scheduled tasks in Studio",
+          "purpose": "See which scheduled task belongs to which playbook or use case, how its last run went and when it runs again. For tasks without a link Studio suggests a playbook. You approve every link yourself.",
+          "when": "When you want to know which tasks run for a process, or where a task belongs.",
+          "steps": [
+            "Open Studio and choose Scheduled tasks in the sidebar.",
+            "Look at a suggestion and choose Link or No. With Undo you take your choice back.",
+            "The first time, AI compares your tasks with the playbooks by itself. Choose Search again with AI to do that again later.",
+            "Under Not linked, find a task and choose Link to pick a playbook or use case yourself.",
+            "Open a task in the task screen: Belongs to shows its playbook. There you can also link and unlink it."
+          ],
+          "permissions": "You need access to scheduled tasks and see only tasks you may see. You can link a task that is yours, or link to a playbook or use case you may edit.",
+          "limits": "Linking changes nothing about the task itself. If a task belongs to a playbook but you may not see it, you only see a count. A suggestion comes from matching words or from AI and can be wrong.",
+          "example": "Link the task Draft reminders to the playbook Sending reminders and see on the playbook when it last ran."
+        },
+        "nl": {
+          "title": "Geplande taken in Studio",
+          "purpose": "Zie welke geplande taak bij welk playbook of welke use case hoort, hoe de laatste keer ging en wanneer de taak weer draait. Voor taken zonder koppeling stelt Studio een playbook voor. Elke koppeling keur je zelf goed.",
+          "when": "Als je wilt weten welke taken er voor een proces draaien, of waar een taak bij hoort.",
+          "steps": [
+            "Open Studio en kies Geplande taken in de zijbalk.",
+            "Bekijk een voorstel en kies Koppelen of Nee. Met Ongedaan maken draai je je keuze terug.",
+            "De eerste keer vergelijkt AI je taken vanzelf met de playbooks. Kies Zoek opnieuw met AI om dat later nog eens te doen.",
+            "Zoek onder Niet gekoppeld een taak en kies Koppel om zelf een playbook of use case te kiezen.",
+            "Open een taak in het takenscherm: bij Hoort bij staat het playbook. Daar kun je ook koppelen en loskoppelen."
+          ],
+          "permissions": "Je hebt toegang tot geplande taken nodig en ziet alleen taken die je mag zien. Je kunt een taak koppelen die van jou is, of koppelen aan een playbook of use case die je mag bewerken.",
+          "limits": "Koppelen verandert niets aan de taak zelf. Hoort er een taak bij een playbook die jij niet mag zien, dan zie je alleen het aantal. Een voorstel komt van dezelfde woorden of van AI en kan fout zijn.",
+          "example": "Koppel de taak Concept-aanmaningen aan het playbook Aanmaningen versturen en zie op het playbook wanneer hij het laatst draaide."
+        }
+      }
+    },
+    {
+      "id": "webui.studio.schedule",
+      "area": "studio",
+      "status": "conditional",
+      "conditions": [
+        "scheduled-task-access"
+      ],
+      "anchors": [
+        "?help_feature=webui.studio.schedule",
+        "[data-stk-act='schedule']"
+      ],
+      "source_refs": [
+        "static/studio_tasks.js:590",
+        "static/studio_tasks.js:606",
+        "static/studio_tasks.js:671",
+        "api/routes.py:16425"
+      ],
+      "related": [
+        "webui.studio.playbooks",
+        "webui.studio.tasks",
+        "webui.tasks.schedule",
+        "webui.value.task"
+      ],
+      "locales": {
+        "en": {
+          "title": "Scheduling a playbook",
+          "purpose": "Schedule this turns a playbook into a scheduled task. Studio writes the instruction from the steps, you choose the bot and the time. The task is prepared and stays off until you switch it on.",
+          "when": "When a playbook should run by itself at set times.",
+          "steps": [
+            "Open a playbook and choose Schedule this.",
+            "Check the name, choose the bot, how often and the time.",
+            "Read the instruction and change what is not right.",
+            "Choose Prepare. The task is linked to the playbook and is still off.",
+            "All correct? Choose Switch on. You can also do that later from the playbook."
+          ],
+          "permissions": "You need permission to create scheduled tasks. The new task is in your name.",
+          "limits": "A bot only prepares the steps that a person does. If you change the playbook later, the instruction of the task stays the same.",
+          "example": "Schedule Sending reminders with the Finance Bot, every Monday at 08:00."
+        },
+        "nl": {
+          "title": "Een playbook inplannen",
+          "purpose": "Met Plan dit in maak je van een playbook een geplande taak. Studio schrijft de opdracht uit de stappen, jij kiest de bot en de tijd. De taak wordt klaargezet en blijft uit tot jij hem aanzet.",
+          "when": "Als een playbook vanzelf op vaste momenten moet gebeuren.",
+          "steps": [
+            "Open een playbook en kies Plan dit in.",
+            "Controleer de naam en kies de bot, hoe vaak en hoe laat.",
+            "Lees de opdracht en pas aan wat niet klopt.",
+            "Kies Zet klaar. De taak is gekoppeld aan het playbook en staat nog uit.",
+            "Klopt alles? Kies Zet aan. Dat kan ook later, vanuit het playbook."
+          ],
+          "permissions": "Je mag geplande taken maken. De nieuwe taak staat op jouw naam.",
+          "limits": "Stappen voor een mens bereidt de bot alleen voor. Verander je het playbook later, dan blijft de opdracht van de taak hetzelfde.",
+          "example": "Plan Aanmaningen versturen in met de Finance Bot, elke maandag om 08:00."
+        }
+      }
+    },
+    {
+      "id": "webui.studio.attention",
+      "area": "studio",
+      "status": "conditional",
+      "conditions": [
+        "scheduled-task-access"
+      ],
+      "anchors": [
+        "?help_feature=webui.studio.attention",
+        ".sp-today-failing",
+        "[data-today-waiting]"
+      ],
+      "source_refs": [
+        "static/today.js:176",
+        "static/today.js:203",
+        "api/studio_tasks.py:501",
+        "api/studio_tasks.py:657",
+        "api/studio_tasks.py:670"
+      ],
+      "related": [
+        "webui.studio.overview",
+        "webui.studio.tasks",
+        "webui.tasks.results",
+        "webui.tasks.mute"
+      ],
+      "locales": {
+        "en": {
+          "title": "Tasks that keep failing",
+          "purpose": "The Studio home page shows your own scheduled tasks that failed three times or more in a row. For each task you can have the cause looked into, work the problem out as a use case or hide the task.",
+          "when": "When a task fails again and again and you want to do something about it.",
+          "steps": [
+            "Open Studio and look at Tasks that keep failing under Waiting on you.",
+            "Choose Repair. The task's chat opens with a question in the message box. Read it and send it yourself.",
+            "Choose Work out in Studio to make a use case of the problem. The task is linked to it.",
+            "Choose the cross to hide a task. With Undo it comes back."
+          ],
+          "permissions": "You only see tasks that are yours. For Repair you must also be allowed to use the bot of the task.",
+          "limits": "Nothing is sent or repaired by itself. A hidden task shows again when it worked in between and then keeps failing once more. Tasks you muted are not in this list.",
+          "example": "Booking bank transactions failed four times. Choose Repair and ask the bot what is wrong with the bank connection."
+        },
+        "nl": {
+          "title": "Taken die steeds mislukken",
+          "purpose": "Op de startpagina van Studio staan je eigen geplande taken die drie keer of vaker achter elkaar zijn mislukt. Per taak laat je de oorzaak uitzoeken, werk je het probleem uit als use case of verberg je de taak.",
+          "when": "Als een taak steeds weer mislukt en je er iets aan wilt doen.",
+          "steps": [
+            "Open Studio en kijk bij Wacht op jou naar Taken die steeds mislukken.",
+            "Kies Herstellen. De chat van de taak opent met een vraag in het berichtveld. Lees hem en verstuur hem zelf.",
+            "Kies Uitwerken in Studio om van het probleem een use case te maken. De taak wordt daaraan gekoppeld.",
+            "Kies het kruisje om een taak te verbergen. Met Ongedaan maken komt hij terug."
+          ],
+          "permissions": "Je ziet alleen taken die van jou zijn. Voor Herstellen moet je ook de bot van de taak mogen gebruiken.",
+          "limits": "Er wordt niets vanzelf verstuurd of hersteld. Een verborgen taak komt terug als hij tussendoor heeft gewerkt en daarna weer steeds mislukt. Taken die je hebt gedempt, staan niet in deze lijst.",
+          "example": "Bankmutaties boeken is vier keer mislukt. Kies Herstellen en vraag de bot wat er mis is met de koppeling met de bank."
+        }
+      }
+    },
+    {
+      "id": "webui.studio.proposals",
+      "area": "studio",
+      "status": "conditional",
+      "conditions": [
+        "scheduled-task-access"
+      ],
+      "anchors": [
+        "?help_feature=webui.studio.proposals",
+        ".stp-card",
+        "[data-stp-search]"
+      ],
+      "source_refs": [
+        "static/studio_proposals.js:96",
+        "static/studio_proposals.js:186",
+        "api/studio_proposals.py:66",
+        "api/studio_proposals.py:342"
+      ],
+      "related": [
+        "webui.studio.backlog",
+        "webui.studio.intake_me",
+        "webui.bots.scout"
+      ],
+      "locales": {
+        "en": {
+          "title": "Proposals for your backlog",
+          "purpose": "Studio looks for work that keeps coming back in your own chats, in the reports of your Scouts and in what you told in your intake. That gives ideas for the backlog. Only you see them, until you keep one.",
+          "when": "When you want ideas for the backlog without thinking them all up yourself.",
+          "steps": [
+            "Open Studio and choose Backlog. The proposals are above the list.",
+            "No search has been done yet? Choose Find ideas.",
+            "Read the idea and see where it comes from. If new proposals are ready while you read, choose Show.",
+            "Choose at Keep for who may see the idea, and then Keep.",
+            "Choose Not needed to take an idea away. With Undo it comes back."
+          ],
+          "permissions": "You need access to scheduled tasks. An idea you keep is visible to the team you chose or to the whole organisation.",
+          "limits": "An idea from chats comes from at least three of your own chats of the last 30 days. Studio searches again when the last search is a week old. An administrator can switch off the search in chats and reports.",
+          "example": "Keep Weekly report of open invoices for the Debtors team and have it worked out later."
+        },
+        "nl": {
+          "title": "Voorstellen voor je backlog",
+          "purpose": "Studio zoekt werk dat steeds terugkomt in je eigen gesprekken, in de rapporten van je Scouts en in wat je in je intake hebt verteld. Dat geeft ideeën voor de backlog. Alleen jij ziet ze, totdat je er één bewaart.",
+          "when": "Als je ideeën voor de backlog wilt zonder ze allemaal zelf te bedenken.",
+          "steps": [
+            "Open Studio en kies Backlog. De voorstellen staan boven de lijst.",
+            "Is er nog niet gezocht? Kies Zoek ideeën.",
+            "Lees het idee en kijk waar het vandaan komt. Staan er tijdens het lezen nieuwe voorstellen klaar? Kies Tonen.",
+            "Kies bij Bewaren voor wie het idee mag zien, en daarna Bewaren.",
+            "Kies Niet nodig om een idee weg te halen. Met Ongedaan maken komt het terug."
+          ],
+          "permissions": "Je hebt toegang tot geplande taken nodig. Een idee dat je bewaart, is zichtbaar voor het team dat je koos of voor de hele organisatie.",
+          "limits": "Een idee uit gesprekken komt uit minstens drie eigen gesprekken van de laatste 30 dagen. Studio zoekt opnieuw als de laatste keer een week geleden is. Een beheerder kan het zoeken in gesprekken en rapporten uitzetten.",
+          "example": "Bewaar Weekrapport openstaande facturen voor het team Debiteuren en laat het later uitwerken."
+        }
+      }
+    },
+    {
+      "id": "webui.studio.return",
+      "area": "studio",
+      "status": "conditional",
+      "conditions": [
+        "scheduled-task-access"
+      ],
+      "anchors": [
+        "?help_feature=webui.studio.return",
+        ".stk-tiles",
+        "[data-stk-panel='usecase']"
+      ],
+      "source_refs": [
+        "static/studio.js:552",
+        "static/studio_tasks.js:333",
+        "static/studio_tasks.js:269",
+        "api/studio_tasks.py:385",
+        "api/value_tracking.py:797"
+      ],
+      "related": [
+        "webui.studio.build",
+        "webui.studio.tasks",
+        "webui.value.task",
+        "webui.mgmt.overview"
+      ],
+      "locales": {
+        "en": {
+          "title": "What a use case gives back",
+          "purpose": "The Measure step counts what the linked tasks really did in the last 28 days: how often they worked, how much time that saved and how often they failed. A playbook with a task shows the same in one sentence.",
+          "when": "When you want to know whether a use case does what you built it for.",
+          "steps": [
+            "Open a use case and choose the Measure step.",
+            "No task yet? Choose Link an existing task.",
+            "Look at Times worked, Time saved and Failed.",
+            "Is the time an estimate? Choose Correct, Less or More."
+          ],
+          "permissions": "You see figures of tasks you may see. Only the owner of a task or an administrator of scheduled tasks can answer the estimate.",
+          "limits": "A run with nothing to do does not count as time saved. Neither does a run for which that is not known. If the time is not known or the estimate looks too high, it is left out and that is stated. Management counts every completed run, at the time value set back then, so its figure can differ.",
+          "example": "The reminders use case worked four times and saved about 3.3 hours."
+        },
+        "nl": {
+          "title": "Wat een use case oplevert",
+          "purpose": "De stap Meten telt wat de gekoppelde taken de laatste 28 dagen echt deden: hoe vaak ze werkten, hoeveel tijd dat bespaarde en hoe vaak ze mislukten. Een playbook met een taak laat hetzelfde zien in één zin.",
+          "when": "Als je wilt weten of een use case doet waarvoor je hem hebt gebouwd.",
+          "steps": [
+            "Open een use case en kies de stap Meten.",
+            "Is er nog geen taak? Kies Bestaande taak koppelen.",
+            "Kijk naar Keer gewerkt, Tijd bespaard en Mislukt.",
+            "Is de tijd een schatting? Kies Klopt, Minder of Meer."
+          ],
+          "permissions": "Je ziet cijfers van taken die je mag zien. Alleen de eigenaar van een taak of een beheerder van geplande taken kan antwoord geven op de schatting.",
+          "limits": "Een keer dat er niets te doen was, telt niet mee als bespaarde tijd. Een keer waarvan dat niet bekend is ook niet. Is de tijd niet bekend of lijkt de schatting te hoog, dan telt die niet mee en staat dat erbij. Management telt elke afgeronde uitvoering, met de tijd die toen was ingevuld, en kan dus anders uitkomen.",
+          "example": "De use case aanmaningen werkte vier keer en bespaarde ongeveer 3,3 uur."
         }
       }
     },
@@ -16654,7 +16935,7 @@ window.SynthPulseFeatureCatalog = {
       ],
       "source_refs": [
         "static/orgmgmt.js:804",
-        "api/value_tracking.py:585"
+        "api/value_tracking.py:701"
       ],
       "related": [
         "webui.mgmt.overview",
@@ -16703,7 +16984,7 @@ window.SynthPulseFeatureCatalog = {
       "source_refs": [
         "static/orgmgmt.js:936",
         "static/orgmgmt.js:1070",
-        "api/value_tracking.py:95"
+        "api/value_tracking.py:111"
       ],
       "related": [
         "webui.mgmt.overview",
@@ -16805,7 +17086,7 @@ window.SynthPulseFeatureCatalog = {
       ],
       "source_refs": [
         "static/orgmgmt.js:1103",
-        "api/value_tracking.py:486"
+        "api/value_tracking.py:602"
       ],
       "related": [
         "webui.value.bot_duty"
@@ -16853,7 +17134,7 @@ window.SynthPulseFeatureCatalog = {
       ],
       "source_refs": [
         "static/studio_prompts.js:115",
-        "api/studio_library.py:457",
+        "api/studio_library.py:459",
         "static/messages.js:824"
       ],
       "related": [
@@ -16905,8 +17186,8 @@ window.SynthPulseFeatureCatalog = {
       ],
       "source_refs": [
         "static/studio_prompts.js:159",
-        "api/studio_library.py:654",
-        "api/studio_library.py:550"
+        "api/studio_library.py:673",
+        "api/studio_library.py:552"
       ],
       "related": [
         "webui.studio.discover",
@@ -16957,8 +17238,8 @@ window.SynthPulseFeatureCatalog = {
       "source_refs": [
         "static/studio_intake.js:321",
         "static/intake_chat.js",
-        "api/studio_library.py:786",
-        "api/studio_library.py:752"
+        "api/studio_library.py:805",
+        "api/studio_library.py:771"
       ],
       "related": [
         "webui.studio.org_profile",
@@ -17010,8 +17291,8 @@ window.SynthPulseFeatureCatalog = {
       ],
       "source_refs": [
         "static/studio_intake.js:201",
-        "api/studio_library.py:539",
-        "api/studio_library.py:550"
+        "api/studio_library.py:541",
+        "api/studio_library.py:552"
       ],
       "related": [
         "webui.studio.org_profile",

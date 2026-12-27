@@ -81,6 +81,15 @@ ANSWERS["Schrijf een Playbook voor collega"] = {
               {"title": "Kijk na en verstuur", "actor": "jij", "text": "Controleer bedragen en verstuur."}]}
 
 
+ANSWERS["Koppel taken aan playbooks"] = {"tasks": [{"task": 1, "playbooks": [1]}]}
+
+
+ANSWERS["Haal verbeterideeen uit terugkerend werk"] = {"ideas": [
+    {"title": "Openstaande posten elke maandag klaarzetten", "pain": "De lijst wordt elke week met de hand gemaakt",
+     "why": "Dan staat hij klaar voor het werk begint", "goal": "Elke maandag een actuele lijst", "impact": 4, "effort": 2,
+     "building_block": "task", "sources": [1, 2, 3]}]}
+
+
 class FakeOmniRoute:
     def __init__(self):
         self.calls = []
@@ -162,35 +171,58 @@ def main() -> int:
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: console_errors.append("pageerror: " + str(e)))
             page.goto("/", wait_until="domcontentloaded")
-            page.wait_for_selector("#msg", state="visible", timeout=20000)
+            page.wait_for_selector('#studioHubNav [data-st-hub="home"][aria-current="true"]', timeout=20000)  # admins land in Studio
 
+            # the home page tiles and the sidebar name the same sections, each with an icon, and every tile opens its section
+            page.wait_for_selector('.wp-destinations + [data-st-launch] .st-launch-item[data-wp-studio="mgmt"]', timeout=20000)
+            assert page.locator(".st-launch").count() == 1 and not page.locator(".wp-destinations").evaluate("e => e.open")  # visible below the closed "All destinations"
+            page.wait_for_selector('.st-launch-item[data-wp-studio="jobs"]', timeout=20000)  # shows once the server said this person may see tasks
+            tiles = page.eval_on_selector_all(".st-launch-item", "els => els.map(e => e.dataset.wpStudio)")
+            side = page.eval_on_selector_all("#studioHubNav [data-st-hub]", "els => els.map(e => e.dataset.stHub)")
+            assert side == ["home", "me"] + tiles and len(tiles) == 10, (side, tiles)
+            assert page.evaluate("() => [...document.querySelectorAll('.st-launch-item, #studioHubNav [data-st-hub]')].every(e => e.querySelector('svg')?.childElementCount)")
+            for key in tiles:
+                hub(page, "home")
+                page.locator(f'.st-launch-item[data-wp-studio="{key}"]').click(timeout=15000)
+                page.wait_for_selector(f'#studioHubNav [data-st-hub="{key}"][aria-current="true"]', timeout=15000)
+            hub(page, "home")
+            page.wait_for_selector(".wp-kpi-icon svg", timeout=15000)
+            assert page.evaluate("""() => [...document.querySelectorAll('.wp-kpi')].every(k => {
+                const i = k.querySelector('.wp-kpi-icon svg'), a = k.getBoundingClientRect(), b = i && i.getBoundingClientRect();
+                return b && i.childElementCount && b.left > a.left && b.right < a.right && b.top > a.top && b.bottom < a.bottom; })"""), "every counter holds its own icon"
+            ok("the home page tiles open every Studio section; sidebar and tiles share order and icons")
+
+            blocks = page.evaluate("() => ['task','skill','bot','human','connection','custom','mic','stop','type','trash','play','spark'].filter(k => !/<(path|rect|circle)/.test(SPStudio.icon(k)))")
+            assert not blocks, blocks
             # 1. from the org chart into Studio for the team
             assert page.locator('.rail [data-panel="studio"]').is_visible()
             hub(page, "chart")
             page.locator('[data-om-team="finance/debiteuren"]').click()
             page.locator('[data-om-new-automation="finance/debiteuren"]').click()
             page.wait_for_selector("#mainStudio .st-stepper", timeout=15000)
-            assert page.locator("[data-st-team]").input_value() == "finance/debiteuren"
+            assert "Debiteuren" in page.locator(".ucp-scope").inner_text()
+            assert page.locator('#studioHubNav [aria-current="true"]').get_attribute("data-st-hub") != "home"
             assert page.locator(".st-guide").is_visible()
             page.screenshot(path=str(art / "01-studio-start.png"))
             ok("Organisation chart opens a new Studio use case for the team, with the guide cards")
 
             # 1b. live talking through the realtime voice agent (stubbed: no microphone in headless)
+            page.route("**/api/voice/realtime/capability", lambda route: route.fulfill(json={"available": True, "classic": True, "studio_live": False}))
             page.evaluate("""() => {
               window.__voice = {sid: null, stopped: false};
-              window.synPulseVoice = {d: {transcript: e => { window.__voice.orig = (window.__voice.orig || 0) + 1; }, tasks: () => {}},
-                async start(sid) { window.__voice.sid = sid; this.d.transcript([{role: 'user', text: 'Elke maandag bel ik facturen na'}, {role: 'assistant', text: 'Vertel meer'}]); },
-                stop() { window.__voice.stopped = true; }};
+              window.synPulseVoice = {state: 'off', muted: false, d: {status: () => {}, transcript: () => { window.__voice.orig = (window.__voice.orig || 0) + 1; }, tasks: () => {}},
+                async start(sid) { this.sid = sid; this.state = 'on'; window.__voice.sid = sid; this.d.status('on', false); this.d.transcript([{role: 'user', text: 'Elke maandag bel ik facturen na'}, {role: 'assistant', text: 'Vertel meer'}]); },
+                stop() { this.state = 'off'; window.__voice.stopped = true; }};
             }""")
             page.locator('[data-st-phase="discover"]').click()
             page.wait_for_selector("[data-st-live]", timeout=10000)
             page.locator("[data-st-live]").click()
-            page.wait_for_function("() => window.__voice.sid && /bel ik facturen/.test(document.querySelector('[data-st-send] textarea').value)", timeout=10000)
+            page.wait_for_function("() => window.__voice.sid && document.querySelector('[data-st-caption]')?.textContent.trim()", timeout=10000)
             assert page.evaluate("() => window.__voice.orig") == 1
             # The voice agent's Studio tool changes the use case on the server: the canvas follows by itself.
             uc_id = ctx.request.get("/api/studio/usecases").json()["usecases"][0]["id"]
             assert ctx.request.post("/api/studio/step", data={"id": uc_id, "step": "discover", "input": "Elke maandag bel ik facturen na"}).ok
-            page.wait_for_selector(".st-matrix .st-dot", timeout=10000)
+            page.wait_for_selector(".st-tree .st-tree-opp", timeout=10000)
             assert ctx.request.post("/api/studio/usecase", data={"id": uc_id, "ui_view": "tree"}).ok
             page.wait_for_selector(".st-tree .st-tree-opp", timeout=10000)
             page.evaluate("() => window.synPulseVoice.d.tasks([{task_id: 't1', title: 'Zoek voorbeelden van aanmaningen', status: 'running', session_id: 'abc123'}])")
@@ -211,6 +243,11 @@ def main() -> int:
                 page.locator("[data-st-topic]").first.click()
             page.locator("[data-st-send] textarea").fill("Elke maandag bel ik facturen na en schrijf ik aanmaningen, dat kost me twee uur.")
             page.locator("[data-st-send] button[type=submit]").click()
+            page.wait_for_selector(".st-tree .st-tree-opp, .st-matrix .st-dot", timeout=20000)
+            top = page.evaluate("() => document.querySelector('.st-canvas').getBoundingClientRect().top")
+            assert top < 480, top  # the result is on screen without scrolling
+            assert "Kies hierboven" in page.locator(".st-next").inner_text()
+            page.locator('[data-st-oppview="matrix"]').click()
             page.wait_for_selector(".st-matrix .st-dot", timeout=20000)
             assert page.locator(".st-dot").count() == 4 and page.locator(".st-goal").count() == 2
             assert "41 dagen" in page.locator(".st-goals").inner_text() and "Hoeveel van de drie uur" in page.locator(".st-notes").inner_text()
@@ -254,12 +291,26 @@ def main() -> int:
             page.wait_for_selector(".st-comp", timeout=20000)
             assert page.locator(".st-comp").count() == 5
             sched = page.locator('.st-comp [data-st-f="schedule"]').first
+            assert "maandag om 08:00" in page.locator("[data-st-cron]").first.inner_text()
+            sched.fill("0 9 * * 1")
+            assert "maandag om 09:00" in page.locator("[data-st-cron]").first.inner_text()
+            sched.fill("*/7 9 * * 1"); assert page.locator("[data-st-cron]").first.text_content() == ""
             sched.fill("0 9 * * 1")
             page.locator("[data-st-save-playbook]").click()
             page.wait_for_timeout(500)
             doc_id = page.evaluate("() => (document.querySelector('[data-st-title]') && window.SPStudio) ? null : null")
             page.screenshot(path=str(art / "04-playbook.png"), full_page=True)
             ok("Playbook components appear, an edit is saved as a new version")
+
+            # looking back at an earlier step keeps the later ones reachable
+            page.locator('[data-st-phase="discover"]').click()
+            page.wait_for_selector(".st-next", timeout=10000)
+            assert page.locator('[data-st-phase="build"]').is_enabled()
+            page.locator('[data-st-phase="playbook"]').click()
+            page.wait_for_selector(".st-comp", timeout=10000)
+            clipped = page.evaluate("() => [...document.querySelectorAll('#mainStudio .main-view-header button')].filter(b => b.getBoundingClientRect().right > innerWidth).length")
+            assert clipped == 0, clipped
+            ok("earlier steps never lock later ones; header buttons fit")
 
             # 5. dry run and build
             page.locator('[data-st-goto="build"]').click()
@@ -270,7 +321,8 @@ def main() -> int:
             page.locator("[data-st-build]").click()
             page.wait_for_selector('[data-st-nav="tasks"]', timeout=60000)
             canvas = page.locator(".st-canvas").inner_text()
-            assert canvas.count("Klaar") == 4 and "Overgeslagen" in canvas, canvas
+            assert page.locator(".st-canvas .om-badge.ok").count() == 4 and "Overgeslagen" in canvas, canvas
+            page.wait_for_selector('.st-canvas [data-stk-linked] .stk-row:has-text("Concept-aanmaningen maandag")', timeout=10000)
             page.screenshot(path=str(art / "06-built.png"), full_page=True)
             jobs = ctx.request.get("/api/crons").json().get("jobs") or []
             job = next(j for j in jobs if j.get("name") == "Concept-aanmaningen maandag")
@@ -304,6 +356,7 @@ def main() -> int:
             page.locator("[data-st-side-open]").first.click()
             page.wait_for_selector("[data-st-make-pb]", timeout=10000)
             page.locator("[data-st-make-pb]").click()
+            page.locator("[data-pb-edit]").first.click(timeout=20000)  # a playbook opens in its reading view
             page.wait_for_selector(".pb-step-title", timeout=20000)
             assert page.locator('[data-pb-f="title"]').input_value() == "Zo verwerk je aanmaningen met de Super Agent"
             png = state / "shot.png"
@@ -336,7 +389,7 @@ def main() -> int:
             page.locator('[data-pb-group="category"]').click()
             ok("Playbooks group by category or team in collapsible groups")
             page.locator('.pb-group[data-pb-gopen="category:Debiteurenbeheer"] [data-pb-open]').first.click()
-            page.wait_for_selector(".pb-step-title", timeout=10000)
+            page.wait_for_selector("[data-pb-edit]", timeout=10000)
             page.locator('[data-pb-save-prompt="0"]').first.click()
             page.wait_for_function("() => /prompts van het team/.test(document.body.innerText)", timeout=10000)
             shared = ctx.request.get("/api/studio/prompts").json()["prompts"]
@@ -358,6 +411,8 @@ def main() -> int:
             # backlog: reorder and let the agent make an idea
             hub(page, "backlog")
             page.wait_for_selector(".bl-item", timeout=10000)
+            narrow = page.evaluate("() => Math.min(...[...document.querySelectorAll('.bl-item .om-row-main')].map(e => e.getBoundingClientRect().width))")
+            assert narrow > 300 and page.locator("[data-bl-status]").nth(1).is_visible(), narrow
             first = page.locator(".bl-item").first.get_attribute("data-bl")
             page.locator(".bl-item").first.locator('[data-bl-move="1"]').click()
             page.wait_for_timeout(600)
@@ -377,7 +432,7 @@ def main() -> int:
                 page.locator('[data-om-team="finance/debiteuren"]').click()
             page.wait_for_selector(f'[data-om-open-pb="{pbrow["id"]}"]', timeout=10000)
             page.locator(f'[data-om-open-pb="{pbrow["id"]}"]').click()
-            page.wait_for_selector(".pb-step-title, .pb-read", timeout=10000)
+            page.wait_for_selector("[data-pb-edit]", timeout=10000)
             ok("the team's playbooks show in the organisation chart and open in Studio")
 
             # list view
@@ -387,6 +442,17 @@ def main() -> int:
             assert any("Debiteurenopvolging" in c and "4 gebouwd" in c for c in cards), cards
             page.screenshot(path=str(art / "07-list.png"))
             ok("use case list shows the use case with built parts")
+
+            # starting twice reopens the untouched quickscan instead of piling up empty ones
+            for _ in range(2):
+                hub(page, "usecases")
+                page.locator(".st-workshop-entry [data-st-new]").click()
+                page.wait_for_selector("[data-st-send]", timeout=10000)
+            untitled = [u for u in ctx.request.get("/api/studio/usecases").json()["usecases"] if not u["title"]]
+            assert len(untitled) == 1, untitled
+            hub(page, "usecases")
+            page.wait_for_selector(".st-card", timeout=10000)
+            ok("a second start reopens the empty quickscan")
 
             # help: the page explanation and the feature guide cover Studio, the org chart and Management
             page.locator("#btnPageHelp").click()

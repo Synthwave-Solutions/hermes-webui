@@ -18,7 +18,7 @@ test('Studio, report reader and bot directory start one scoped Scout conversatio
     const rows = ['A','B'].map((bot,i) => ({bot, body:bot.repeat(210)+' end', run_at:'2026-01-01', at:1767225600, session_id:'id'+i}));
     Object.assign(window, {
       S:{activeProfile:'test'}, __GOV_ME__:{email:'test@example.test'},
-      SYN:[], SPLive:{start:spec=>SYN.push(spec)}, SynthPulseWorkspace:{allowed:()=>true},
+      SYN:[], SPLive:{start:spec=>SYN.push(spec)}, SynthPulseWorkspace:{allowed:()=>true,permitted:()=>true},
       SynPulseFriendlyTools:{bots:{avatarHtml:()=>''}}, li:()=>'', t:x=>x, esc:x=>String(x),
       _kanbanRenderMarkdown:body=>'<p>'+body+'</p>',
       api:async url=>{

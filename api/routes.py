@@ -43,6 +43,7 @@ from api.agent_sessions import (
     read_session_lineage_report,
 )
 from api.compression_anchor import visible_messages_for_anchor
+from api.internal_notes import is_late_lsp_note, messages_for_client
 from api.session_events import (
     add_session_list_changed_listener,
     publish_session_list_changed,
@@ -2905,6 +2906,35 @@ def _build_session_list_cache_payload(
     if _reconcile_stale_stream_state_for_session_rows(webui_sessions):
         diag_stage("all_sessions_after_stale_stream_reconcile")
         webui_sessions = _all_sessions_for_sidebar()
+    from api.project_collaboration import session_access_checker, visible_with_project_access
+
+    personal = owner_scope is not None and str(owner_scope) != "all"
+    normalized_owner_scope = str(owner_scope).strip().lower()
+    project_access = session_access_checker(owner_scope)
+
+    def visible_to_owner(row):
+        return isinstance(row, dict) and visible_with_project_access(
+            row, normalized_owner_scope, project_access(row),
+        )
+
+    if personal and show_cli_sessions:
+        # Apply the same personal/group/project scope before scanning for
+        # imports. A different user's imported chat must not force a full
+        # state.db projection here. Recheck the merged list below as well.
+        webui_sessions = [row for row in webui_sessions if visible_to_owner(row)]
+
+    def needs_import_metadata(row):
+        # Native sidecars may lack source markers. all_sessions already
+        # applies state.db overrides for native rows. Keep the full merge
+        # for imports, including legacy, messaging and unknown sources.
+        return row.get("is_cli_session") or any(
+            _normalized_source_marker(row.get(field)) not in ("", "webui", "subagent")
+            for field in ("source", "source_tag", "raw_source", "session_source", "source_label")
+        )
+
+    native_only = personal and show_cli_sessions and not any(
+        needs_import_metadata(row) for row in webui_sessions
+    )
     diag_stage("normalize_cli_rows")
     show_cli_sessions = bool(show_cli_sessions)
     show_previous_messaging_sessions = bool(show_previous_messaging_sessions)
@@ -2913,7 +2943,12 @@ def _build_session_list_cache_payload(
     webui_sessions = [_normalize_sidebar_source_flags(s) for s in webui_sessions]
     if show_cli_sessions:
         diag_stage("get_cli_sessions")
-        if _callable_accepts_kwarg(get_cli_sessions, "include_claude_code"):
+        # Standalone CLI, cron and gateway projections have no owner,
+        # participants or project share. Only imported sidecars can make
+        # those rows relevant to a personal list.
+        if native_only:
+            cli = []
+        elif _callable_accepts_kwarg(get_cli_sessions, "include_claude_code"):
             cli = get_cli_sessions(
                 source_filter=source_filter,
                 all_profiles=all_profiles,
@@ -3080,19 +3115,9 @@ def _build_session_list_cache_payload(
     # 'all' (admins/identity-less/isolation-off) keeps every row; any other
     # scope keeps only rows stamped with that owner email. Unowned rows
     # (legacy chats, cron/CLI imports) are admin-only by construction.
-    from api.project_collaboration import session_access_checker, visible_with_project_access
-    _project_row_access = session_access_checker(owner_scope)
-    if owner_scope is not None and str(owner_scope) != "all":
+    if personal:
         diag_stage("ownership_scope")
-        normalized_owner_scope = str(owner_scope).strip().lower()
-        # Group conversations (29 Aug 2026): a row is also kept when this
-        # person was named in it. Ownership itself is unchanged, so a chat
-        # nobody was named in behaves exactly as before.
-        merged = [
-            s for s in merged
-            if isinstance(s, dict)
-            and visible_with_project_access(s, normalized_owner_scope, _project_row_access(s))
-        ]
+        merged = [row for row in merged if visible_to_owner(row)]
     # ── Profile scoping (#1611) ────────────────────────────────────────
     # Default: filter to the active profile. ?all_profiles=1 opts into
     # the aggregate view used by the "All profiles" sidebar toggle.
@@ -5310,7 +5335,7 @@ def _complete_hydrated_anchor_scene(messages, scene, message_index, *, message_o
     turn_start = -1
     for idx in range(local_final_idx - 1, -1, -1):
         message = messages[idx]
-        if isinstance(message, dict) and message.get("role") == "user":
+        if isinstance(message, dict) and message.get("role") == "user" and not is_late_lsp_note(messages, idx):
             turn_start = idx
             break
     message_final_answer = _anchor_scene_final_answer_text(final_message)
@@ -5967,6 +5992,7 @@ def _csrf_exempt_path(path: str) -> bool:
     return path in {
         "/api/auth/login",
         "/api/auth/cloud-session",
+        "/api/auth/oidc/app",
         "/api/auth/passkey/options",
         "/api/auth/passkey/login",
         "/api/csp-report",
@@ -6005,6 +6031,11 @@ def _check_csrf(handler) -> bool:
     """Reject cross-origin or tokenless authenticated browser unsafe requests."""
     from api import automation_token as _atok
 
+    from api import device_token as _dtok
+
+    if _dtok.get_ctx(handler):
+        # Device token (checked in check_auth): only the phone routes, no cookie.
+        return True
     if _atok.get_ctx(handler):
         # Bearer service token on an allowlisted route (checked in check_auth):
         # no cookie, so no CSRF. Cookie requests never reach this branch.
@@ -8767,11 +8798,16 @@ def _message_window_for_display(messages, msg_limit=None, msg_before=None, expan
         return [], 0
     if not msg_limit:
         return source, 0
+    # Never split an internal diagnostic from the verification answer that
+    # identifies it, or let the hidden row consume a visible message slot.
+    def renderable(index):
+        return _message_counts_as_renderable_for_window(source[index]) and not is_late_lsp_note(source, index)
+
     limit = max(1, int(msg_limit))
     end_idx = len(source)
     last_renderable_idx = None
     for idx in range(end_idx - 1, -1, -1):
-        if _message_counts_as_renderable_for_window(source[idx]):
+        if renderable(idx):
             last_renderable_idx = idx
             break
     if last_renderable_idx is None:
@@ -8787,9 +8823,7 @@ def _message_window_for_display(messages, msg_limit=None, msg_before=None, expan
     # skipped, preserving the visible-row budget. (#4070 ship-review)
     end_idx = last_renderable_idx + 1
     window_tool_call_ids = _tool_call_ids_in_messages(source[: last_renderable_idx + 1])
-    while end_idx < len(source) and not _message_counts_as_renderable_for_window(
-        source[end_idx]
-    ):
+    while end_idx < len(source) and not renderable(end_idx):
         if _tool_result_matches_call_ids(source[end_idx], window_tool_call_ids):
             end_idx += 1
         else:
@@ -8797,7 +8831,7 @@ def _message_window_for_display(messages, msg_limit=None, msg_before=None, expan
     start_idx = 0
     renderable_count = 0
     for idx in range(last_renderable_idx, -1, -1):
-        if not _message_counts_as_renderable_for_window(source[idx]):
+        if not renderable(idx):
             continue
         renderable_count += 1
         if renderable_count >= limit:
@@ -11712,6 +11746,12 @@ def _handle_health(handler, parsed):
         "uptime_seconds": round(time.time() - SERVER_START_TIME, 1),
         "accept_loop": _accept_loop_health(handler),
     }
+    try:
+        from api.pixel_activity import authorized, project
+        if authorized(handler):
+            payload["pixel_activity"] = project()
+    except Exception:
+        pass  # Optional private projection must not affect health.
     if "oldest_run_age_seconds" in run_check:
         payload["oldest_run_age_seconds"] = run_check["oldest_run_age_seconds"]
     if "idle_seconds_since_last_run" in run_check:
@@ -12427,6 +12467,9 @@ def handle_get(handler, parsed) -> bool:
     from api.share_routes import handle_public as handle_public_share
     if handle_public_share(handler, parsed) is not False:
         return True
+    from api.phone_public import handle as handle_phone_public
+    if handle_phone_public(handler, parsed) is not False:
+        return True
     from api.bot_builder import guard_profile_request
     if not guard_profile_request(handler, parsed, "GET"):
         return True
@@ -12464,6 +12507,10 @@ def handle_get(handler, parsed) -> bool:
                        "/api/studio/hours"):
         from api import studio
         return studio.handle_get(handler, parsed)
+
+    if parsed.path == "/api/studio/tasks":
+        from api import studio_tasks
+        return studio_tasks.handle_get(handler, parsed)
 
     if parsed.path in ("/api/org/chart", "/api/management/overview", "/api/management/job",
                        "/api/management/pricing", "/api/value/chat"):
@@ -12593,15 +12640,25 @@ def handle_get(handler, parsed) -> bool:
         next_path = _safe_login_redirect_path(
             parse_qs(parsed.query or "").get("next", [""])[0]
         )
+        origin = _request_base_url(handler)
+        app = parse_qs(parsed.query or "", keep_blank_values=True).get("app_challenge")
+        if app is not None:
+            from api.wrapper_sso import bind_browser, valid_request
+
+            if len(app) != 1 or not valid_request(origin, app[0]):
+                return j(handler, {"error": "Invalid app sign-in"}, status=400)
         try:
-            location = build_authorization_redirect(
-                _request_base_url(handler), next_path
-            )
+            if app:
+                location = build_authorization_redirect(origin, "/", app_challenge=app[0])
+            else:
+                location = build_authorization_redirect(origin, next_path)
         except OIDCConfigError as exc:
             return j(handler, {"error": str(exc)}, status=404)
         except OIDCAuthError as exc:
             return j(handler, {"error": str(exc)}, status=exc.status_code)
         handler.send_response(302)
+        if app:
+            bind_browser(handler)
         handler.send_header("Location", location)
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Content-Length", "0")
@@ -12628,14 +12685,17 @@ def handle_get(handler, parsed) -> bool:
         code = str(query.get("code", [""])[0] or "").strip()
         if not state or not code:
             return j(handler, {"error": "Missing OIDC callback state or code"}, status=400)
+        from api.wrapper_sso import browser_return, exchange_once
         try:
-            result = complete_authorization_code_flow(
-                _request_base_url(handler), state, code
+            result, app_return = exchange_once(
+                handler, _request_base_url(handler), state, code, complete_authorization_code_flow
             )
         except OIDCConfigError as exc:
             return j(handler, {"error": str(exc)}, status=404)
         except OIDCAuthError as exc:
             return j(handler, {"error": str(exc)}, status=exc.status_code)
+        if result is None:
+            return browser_return(handler, *app_return)
         # Auto-provision: a validated SSO identity gets its per-user Hermes
         # profile (skills/mcp/governance prompt) created or refreshed from
         # the governance policy in the background. Fail-safe: login never
@@ -12648,6 +12708,8 @@ def handle_get(handler, parsed) -> bool:
                 trigger_profile_sync(login_email, reason="login")
         except Exception:
             pass
+        if app_return:
+            return browser_return(handler, *app_return)
         # Two-step login (SSO first, then password): stash the validated SSO
         # identity in the pending store and bounce back to /login for the
         # password step. NO full session is created here.
@@ -13665,10 +13727,12 @@ def handle_get(handler, parsed) -> bool:
         return j(handler, {"session_id": sid, "subagents": workers, "active": active, "server_time": time.time()})
 
     if parsed.path == "/api/session/yolo":
-        sid = parse_qs(parsed.query).get("session_id", [""])[0]
-        if not sid:
-            return bad(handler, "Missing session_id")
-        return j(handler, {"yolo_enabled": is_session_yolo_enabled(sid)})
+        from api import chat_permissions
+        from api.governance.enforce import _request_identity as _permission_identity
+        params = parse_qs(parsed.query)
+        if params.get("draft") == ["1"] and "session_id" not in params:
+            return j(handler, chat_permissions.state(None, _permission_identity(handler)))
+        return chat_permissions.handle(handler, params.get("session_id", [""])[0])
 
     if parsed.path == "/api/session/usage":
         sid = parse_qs(parsed.query).get("session_id", [""])[0]
@@ -14128,6 +14192,20 @@ def handle_get(handler, parsed) -> bool:
         from api.updates import cached_update_status
 
         return j(handler, cached_update_status(include_agent=include_agent_updates))
+
+    if parsed.path.startswith("/api/phone/status/"):
+        from api import device_token as _dtok_status
+
+        if not _dtok_status.get_ctx(handler):
+            return bad(handler, "device token required", 403)
+        return _dtok_status.handle_status(handler, parsed)
+
+    if parsed.path == "/api/phone/current":
+        from api import device_token as _dtok_current
+
+        if not _dtok_current.get_ctx(handler):
+            return bad(handler, "device token required", 403)
+        return _dtok_current.handle_current(handler)
 
     if parsed.path == "/api/chat/stream/status":
         stream_id = parse_qs(parsed.query).get("stream_id", [""])[0]
@@ -14890,6 +14968,14 @@ def handle_post(handler, parsed) -> bool:
         from api.realtime_voice import handle_end
         return handle_end(handler)
 
+    if parsed.path == "/api/phone/ask-audio":
+        from api import device_token as _dtok_audio
+
+        if not _dtok_audio.get_ctx(handler):
+            handler.close_connection = True
+            return bad(handler, "device token required", 403)
+        return _dtok_audio.handle_ask_audio(handler, parsed)
+
     if parsed.path == "/api/transcribe":
         return handle_transcribe(handler)
 
@@ -14955,10 +15041,14 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path in ("/api/studio/usecase", "/api/studio/step", "/api/studio/delete", "/api/studio/backlog",
                        "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",
-                       "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
+                       "/api/studio/process", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/playbook/estimate", "/api/studio/media",
                        "/api/studio/prompts", "/api/studio/profile", "/api/studio/roadmap"):
         from api import studio
         return studio.handle_post(handler, parsed, body)
+
+    if parsed.path == "/api/studio/tasks":
+        from api import studio_tasks
+        return studio_tasks.handle_post(handler, parsed, body)
 
     if parsed.path in ("/api/management/pricing", "/api/value/job", "/api/value/chat", "/api/value/collect"):
         _ensure_agent_cron_import_path()
@@ -15187,6 +15277,15 @@ def handle_post(handler, parsed) -> bool:
         )
         if participants_error:
             return bad(handler, participants_error, status=400)
+        if "permission_mode" in body:
+            from api import chat_permissions
+            from api.governance.enforce import _request_identity as _permission_identity
+            try:
+                chat_permissions.validate(body["permission_mode"], _permission_identity(handler), "", bool(requested_participants))
+            except ValueError as exc:
+                return bad(handler, str(exc), 400)
+            except PermissionError as exc:
+                return bad(handler, str(exc), 403)
         from api.group_chat import validate_bots
         try:
             requested_bots = validate_bots(body.get('bot_participants'), _request_owner_email_for_new_session(handler))
@@ -15252,9 +15351,14 @@ def handle_post(handler, parsed) -> bool:
                 profile=getattr(s, "profile", None),
                 session_id=getattr(s, "session_id", None),
             )
+        if "permission_mode" in body:
+            try:
+                chat_permissions.choose(s, _permission_identity(handler), body["permission_mode"], persist=False)
+            except PermissionError as exc:
+                return bad(handler, str(exc), 403)
         # Persist authoritative identity/roster before the first turn or reload.
         s.save()
-        return j(handler, {"session": s.compact() | {"messages": s.messages}})
+        return j(handler, {"session": s.compact() | {"messages": messages_for_client(s.messages)}})
 
     if parsed.path == "/api/session/duplicate":
         try:
@@ -15348,7 +15452,7 @@ def handle_post(handler, parsed) -> bool:
                 session_id=getattr(copied_session, "session_id", None),
             )
 
-            return j(handler, {"session": copied_session.compact() | {"messages": copied_session.messages}})
+            return j(handler, {"session": copied_session.compact() | {"messages": messages_for_client(copied_session.messages)}})
         except Exception as e:
             return bad(handler, str(e))
 
@@ -15871,7 +15975,7 @@ def handle_post(handler, parsed) -> bool:
             except Exception:
                 logger.debug("Failed to close workspace terminal after workspace update")
         set_last_workspace(new_ws)
-        return j(handler, {"session": s.compact() | {"messages": s.messages}})
+        return j(handler, {"session": s.compact() | {"messages": messages_for_client(s.messages)}})
     if parsed.path == "/api/session/worktree/remove":
         sid = body.get("session_id", "")
         if not sid or not isinstance(sid, str) or not sid.strip():
@@ -16097,7 +16201,7 @@ def handle_post(handler, parsed) -> bool:
         from api.config import _evict_session_agent
         _evict_session_agent(body["session_id"])
         return j(
-            handler, {"ok": True, "session": s.compact() | {"messages": s.messages}}
+            handler, {"ok": True, "session": s.compact() | {"messages": messages_for_client(s.messages)}}
         )
 
     if parsed.path == "/api/session/branch":
@@ -16262,40 +16366,9 @@ def handle_post(handler, parsed) -> bool:
         except ValueError as e:
             return j(handler, {"error": str(e)})
 
-    # ── YOLO mode toggle (POST) ──
-    # Session-scoped only — stored in-memory on the server side.
-    # Important lifecycle notes:
-    #   • Page reload: state PERSISTS (frontend re-fetches via GET endpoint)
-    #   • Cross-tab: state is SHARED (same server-side flag per session)
-    #   • Server restart: state is LOST (in-memory only)
-    #   • Cross-session: isolated (each session has its own flag)
-    # Fixes #467
     if parsed.path == "/api/session/yolo":
-        try:
-            require(body, "session_id")
-        except ValueError as e:
-            return bad(handler, str(e))
-        sid = body["session_id"]
-        enabled = bool(body.get("enabled", True))
-        if enabled:
-            from api.governance.enforce import _request_identity
-            try:
-                require_yolo_eligible(_request_identity(handler), sid)
-            except PermissionError as exc:
-                return j(handler, {"ok": False, "code": "governance_approval_required", "error": str(exc)}, status=403)
-            enable_session_yolo(sid)
-            # Also resolve any pending approvals for this session so the
-            # agent doesn't stay stuck waiting on an already-dismissed card.
-            try:
-                from tools.approval import _pending as _p, _lock as _l
-                with _l:
-                    _p.pop(sid, None)
-            except Exception:
-                pass
-            resolve_gateway_approval(sid, "once", resolve_all=True)
-        else:
-            disable_session_yolo(sid)
-        return j(handler, {"ok": True, "yolo_enabled": enabled})
+        from api import chat_permissions
+        return chat_permissions.handle(handler, body.get("session_id"), body)
 
     if parsed.path == "/api/btw":
         return _handle_btw(handler, body)
@@ -16311,6 +16384,20 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/chat/start":
         return _handle_chat_start(handler, body, diag=diag)
+
+    if parsed.path == "/api/phone/ask":
+        from api import device_token as _dtok_ask
+
+        if not _dtok_ask.get_ctx(handler):
+            return bad(handler, "device token required", 403)
+        return _dtok_ask.handle_ask(handler, body)
+
+    if parsed.path == "/api/phone/listening":
+        from api import device_token as _dtok_listen
+
+        if not _dtok_listen.get_ctx(handler):
+            return bad(handler, "device token required", 403)
+        return _dtok_listen.handle_listening(handler, body)
 
     if parsed.path == "/api/chat":
         return _handle_chat_sync(handler, body)
@@ -17741,6 +17828,11 @@ def handle_post(handler, parsed) -> bool:
         return _handle_session_import_cli(handler, body)
 
     # ── Auth endpoints (POST) ──
+    if parsed.path == "/api/auth/oidc/app":
+        from api.wrapper_sso import redeem
+
+        return redeem(handler, body)
+
     if parsed.path == "/api/auth/cloud-session":
         from api.cloud_login import redeem
         return redeem(handler, body)
@@ -18458,7 +18550,9 @@ def _handle_sessions_search(handler, parsed):
                     if sess is None:
                         continue
                     msgs = sess.messages[:depth] if depth else sess.messages
-                    for m in msgs:
+                    for idx, m in enumerate(msgs):
+                        if is_late_lsp_note(msgs, idx):
+                            continue
                         c = _session_search_message_text(m)
                         if q in str(c).lower():
                             item = dict(s, match_type="content")
@@ -23786,7 +23880,7 @@ def _handle_chat_sync(handler, body):
         {
             "answer": result.get("final_response") or "",
             "status": "done" if result.get("completed", True) else "partial",
-            "session": s.compact() | {"messages": s.messages},
+            "session": s.compact() | {"messages": messages_for_client(s.messages)},
             "result": {k: v for k, v in result.items() if k != "messages"},
         },
     )
@@ -28210,7 +28304,7 @@ def _handle_session_import(handler, body):
         _atok_i.record_session(s.session_id)
         _atok_i.audit(handler, "POST", "/api/session/import", "session_created", s.session_id)
     publish_session_list_changed("session_import")
-    return j(handler, {"ok": True, "session": s.compact() | {"messages": s.messages}})
+    return j(handler, {"ok": True, "session": s.compact() | {"messages": messages_for_client(s.messages)}})
 
 
 # ── MCP Server helpers ──

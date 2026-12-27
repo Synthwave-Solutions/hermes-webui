@@ -252,6 +252,7 @@
         const sid=data.session?.session_id;
         if(!sid)throw Error();
         voice=c.voice=new SynPulseVoice({
+          displayHost:()=>valid()?q('.ml-text'):null,
           current:()=>valid()?sid:null,listenOnly:()=>!!c.silent,media:initialMedia,peer:()=>new RTCPeerConnection(),
           connect:(_,sdp)=>post('/api/voice/realtime/call',{session_id:sid,sdp,model:cap.live_model,
             surface:'module',mode,context:reference.slice(0,40000),language:en()?'en':'nl'}),

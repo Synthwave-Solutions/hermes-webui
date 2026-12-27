@@ -15,13 +15,15 @@ import os
 import threading
 import time
 
-# path -> seconds an answer may be replayed
+# path, or path with its exact query -> seconds an answer may be replayed
 _PATHS = {
     "/api/kanban/waiting": 15.0,
     "/api/governance/approvals": 15.0,
     "/api/governance/approvals/mine": 15.0,
     "/api/org/chart": 60.0,
     "/api/mcp/tools": 60.0,
+    # Only this view is polled. The others can change by a background step.
+    "/api/studio/tasks?view=attention": 15.0,
 }
 # Writes that never change what these endpoints return.
 _QUIET_WRITES = (
@@ -56,7 +58,7 @@ def _key(handler, parsed):
 def serve(handler, parsed) -> bool:
     """Replay a fresh answer (True), or arm capture of the one about to be built."""
     handler._poll_memo_capture = None
-    ttl = _PATHS.get(parsed.path)
+    ttl = _PATHS.get(parsed.path) or _PATHS.get(f"{parsed.path}?{getattr(parsed, 'query', '')}")
     if not ttl or not _enabled():
         return False
     key = _key(handler, parsed)

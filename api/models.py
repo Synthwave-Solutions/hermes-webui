@@ -994,6 +994,9 @@ def _load_session_from_path(path: Path) -> "Session | None":
     return Session(**data)
 
 
+_INDEX_COUNT_CACHE: dict = {}
+
+
 def _lookup_index_message_count(session_id):
     """Return the indexed message count without loading the full session file."""
     return _index_message_count_map().get(str(session_id))
@@ -1009,10 +1012,24 @@ def _index_message_count_map(entries=None) -> dict[str, int]:
     the index they just parsed.
     """
     if entries is None:
+        # Cache keyed on (mtime_ns, size): eviction under the global LOCK calls
+        # this once per resident session, and re-parsing a multi-MB index each
+        # time stalled every request behind LOCK (15 dec 2026).
+        try:
+            st = SESSION_INDEX_FILE.stat()
+            key = (st.st_mtime_ns, st.st_size)
+        except Exception:
+            return {}
+        cached = _INDEX_COUNT_CACHE.get('v')
+        if cached is not None and cached[0] == key:
+            return cached[1]
         try:
             entries = json.loads(SESSION_INDEX_FILE.read_text(encoding='utf-8'))
         except Exception:
             return {}
+        counts = _index_message_count_map(entries)
+        _INDEX_COUNT_CACHE['v'] = (key, counts)
+        return counts
     if not isinstance(entries, list):
         return {}
     counts: dict[str, int] = {}
@@ -1160,6 +1177,9 @@ class Session:
         # normalized, never None, so every row answers the question and a reload
         # never has to guess what the user picked.
         self.chat_mode = normalize_chat_mode(chat_mode)
+        # Never restore elevated access from serialized session data.
+        choice = kwargs.get('permission_mode')
+        self.permission_mode = choice if choice in ('restricted', 'ask') else None
         # Group conversations (Michael Ramirez, 29 Aug 2026): other people in the
         # organisation who may open this chat and write in it. The owner is not
         # listed here, they are in it by owning it. Empty for every ordinary
@@ -1247,7 +1267,7 @@ class Session:
             'parent_session_id',
             'worktree_path', 'worktree_branch', 'worktree_repo_root', 'worktree_created_at',
             'is_cli_session', 'source_tag', 'raw_source', 'session_source', 'source_label', 'read_only',
-            'enabled_toolsets', 'chat_mode', 'participants', 'bot_participants', 'default_bot', 'project_shared', 'composer_draft', 'anchor_activity_scenes',
+            'enabled_toolsets', 'chat_mode', 'permission_mode', 'participants', 'bot_participants', 'default_bot', 'project_shared', 'composer_draft', 'anchor_activity_scenes',
             'cron_job',
         ]
         # Keys never sit in stored tool calls (api/secret_args.py): the arguments a model wrote
@@ -1533,6 +1553,7 @@ class Session:
             'read_only': self.read_only,
             'enabled_toolsets': self.enabled_toolsets,
             'chat_mode': self.chat_mode,
+            'permission_mode': self.permission_mode,
             'participants': list(self.participants or []),
             'bot_participants': list(self.bot_participants or []),
             'default_bot': self.default_bot,

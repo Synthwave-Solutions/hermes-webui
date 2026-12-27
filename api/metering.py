@@ -47,6 +47,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 
 _HOUR_SECS = 3600.0   # rolling window for HIGH/LOW tracking
@@ -81,14 +82,14 @@ class GlobalMeter:
     __slots__ = (
         '_lock',
         '_sessions',        # stream_id -> _SessionMeter
-        '_readings',        # [(monotonic_ts, tps), ...] rolling 60-minute history
+        '_readings',        # monotone queues of high and low candidates
         '_window_start',    # monotonic ts of current window
     )
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionMeter] = {}
-        self._readings: list[tuple[float, float]] = []
+        self._readings: tuple[deque[tuple[float, float]], deque[tuple[float, float]]] = (deque(), deque())
         self._window_start: float = time.monotonic()
 
     # ── Public API ────────────────────────────────────────────────────────────
@@ -158,8 +159,9 @@ class GlobalMeter:
             return session.ttft_ms if session is not None else None
 
     def get_stats(self, stream_id: str | None = None) -> dict:
-        now = time.monotonic()
         with self._lock:
+            # Order samples by lock acquisition, even with concurrent streams.
+            now = time.monotonic()
             # Prune stale sessions
             stale = [
                 sid for sid, s in self._sessions.items()
@@ -182,20 +184,24 @@ class GlobalMeter:
             else:
                 global_tps = None
 
-            # Prune readings older than 1 hour
+            # A newer, equally extreme sample outlives the older one.
+            # Keep only potential extrema so each sample enters and leaves
+            # each queue once, without re-scanning an hour per stream event.
+            highs, lows = self._readings
             cutoff = now - _HOUR_SECS
-            self._readings = [(ts, v) for ts, v in self._readings if ts > cutoff]
-
-            # Only record this snapshot for HIGH/LOW if there is active work.
-            # This prevents idle periods from flooding the history and keeps
-            # HIGH/LOW meaningful for the past hour of actual throughput.
-            if global_tps is not None and global_tps > 0:
-                self._readings.append((now, global_tps))
-
-            # HIGH/LOW from the past hour (skip near-zero idle readings)
-            active_readings = [v for _, v in self._readings if v >= 1.0]
-            high = max(active_readings) if active_readings else 0.0
-            low = min(active_readings) if active_readings else 0.0
+            for queue in self._readings:
+                while queue and queue[0][0] <= cutoff:
+                    queue.popleft()
+            if global_tps is not None and global_tps >= 1.0:
+                while highs and highs[-1][1] <= global_tps:
+                    highs.pop()
+                while lows and lows[-1][1] >= global_tps:
+                    lows.pop()
+                sample = (now, global_tps)
+                highs.append(sample)
+                lows.append(sample)
+            high = highs[0][1] if highs else None
+            low = lows[0][1] if lows else None
 
             stats = {
                 'tps': round(global_tps, 1) if global_tps is not None else None,

@@ -7,11 +7,14 @@
   function preferenceKey() {
     return 'synthpulse-workspace-more:' + String((window.__GOV_ME__ || {}).email || 'local');
   }
+  // The right to a panel. Someone who only took it out of their own menu still has it.
+  function permitted(panel) {
+    return Array.isArray(window.__GOV_ME__?.hidden_nav) && !window.__GOV_ME__.hidden_nav.includes(panel) &&
+      (!window.SynthPulseModules || window.SynthPulseModules.canOpen(panel));
+  }
   function allowed(panel) {
     const nav = document.querySelector('.rail .nav-tab[data-panel="' + panel + '"]');
-    return Array.isArray(window.__GOV_ME__?.hidden_nav) && nav && !nav.hidden && !nav.disabled &&
-      !nav.classList.contains('nav-tab-hidden') && !window.__GOV_ME__.hidden_nav.includes(panel) &&
-      (!window.SynthPulseModules || window.SynthPulseModules.canOpen(panel));
+    return permitted(panel) && nav && !nav.hidden && !nav.disabled && !nav.classList.contains('nav-tab-hidden');
   }
   function finishEntry() { delete document.documentElement.dataset.workspaceEntry; }
   function applyStart() {
@@ -88,7 +91,7 @@
     new MutationObserver(() => sync()).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   }
   document.getElementById('workspaceHome')?.addEventListener('click', openHome);
-  window.SynthPulseWorkspace = {sync, allowed, openHome, finishEntry};
+  window.SynthPulseWorkspace = {sync, allowed, permitted, openHome, finishEntry};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

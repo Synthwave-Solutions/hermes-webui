@@ -7,7 +7,7 @@
 
 // Cache version is injected by the server at request time (routes.py /sw.js handler).
 // Bumps automatically whenever the git commit changes — no manual edits needed.
-const CACHE_NAME = 'synthpulse-shell-__WEBUI_VERSION__-heartbeat-bed8c2109518';
+const CACHE_NAME = 'synthpulse-shell-__WEBUI_VERSION__-heartbeat-200464f4e429';
 
 // Static assets that form the app shell.
 //
@@ -22,9 +22,9 @@ const CACHE_NAME = 'synthpulse-shell-__WEBUI_VERSION__-heartbeat-bed8c2109518';
 // Navigations populate './' only after a successful non-redirect network load.
 const VQ = '?v=__WEBUI_VERSION__';
 const SHELL_ASSETS = [
-  './static/style.css' + VQ,
+  './static/style.css' + VQ + '-motion-9e7b67f5b4a',
   './static/workspace-clarity.css' + VQ,
-  './static/workspace-shell.css' + VQ,
+  './static/workspace-shell.css' + VQ + '-smooth-51643ab98697',
   './static/workspace-shell.js' + VQ,
   './static/bot-workbench.css' + VQ,
   './static/bot-workbench.js' + VQ,
@@ -34,12 +34,13 @@ const SHELL_ASSETS = [
   './static/workspace-navigation.css' + VQ,
   './static/chat-workspace.css' + VQ,
   './static/voice-workspace.css' + VQ,
+  './static/voice-display.css' + VQ,
+  './static/voice-display.js' + VQ,
   './static/voice-wave.css' + VQ,
-  './static/work-steps.css' + VQ,
-  './static/connector-icons.js' + VQ,
-  './static/work-steps.js' + VQ,
+  './static/work-steps.css' + VQ + '-step-images-2a14f797aaf6',
+  './static/work-steps.js' + VQ + '-step-images-2a14f797aaf6',
   './static/pwa-startup.js' + VQ,
-  './static/boot.js' + VQ,
+  './static/boot.js' + VQ + '-smooth-51643ab98697',
   './static/assistant_turn_anchors.js' + VQ,
   './static/svg_visuals.js' + VQ,
   './static/svg_visuals.css' + VQ,
@@ -63,13 +64,13 @@ const SHELL_ASSETS = [
   './static/vendor/guida/0.2.0/guida.umd.js' + VQ,
   './static/memory_dashboard.js' + VQ,
   './static/memory_dashboard.css' + VQ,
-  './static/ui.js' + VQ + '-heartbeat-bed8c2109518',
-  './static/messages.js' + VQ + '-provider-recovery',
-  './static/sessions.js' + VQ,
+  './static/ui.js' + VQ + '-heartbeat-200464f4e429',
+  './static/messages.js' + VQ + '-answer-f8ed2d7f6ac1',
+  './static/sessions.js' + VQ + '-answer-f8ed2d7f6ac1',
   './static/sp-picker.js' + VQ,
   './static/cron-agenda.js' + VQ,
   './static/cron-agenda.css' + VQ,
-  './static/panels.js' + VQ,
+  './static/panels.js' + VQ + '-motion-9e7b67f5b4',
   './static/module-content.js' + VQ,
   './static/apps.js' + VQ,
   './static/apps.css' + VQ,
@@ -77,7 +78,7 @@ const SHELL_ASSETS = [
   './static/modules.css' + VQ,
   './static/commands.js' + VQ,
   './static/icons.js' + VQ,
-  './static/i18n.js' + VQ,
+  './static/i18n.js' + VQ + '-bot-editor2-motion-9e7b67f5b4',
   './static/workspace.js' + VQ,
   './static/terminal.js' + VQ,
   './static/onboarding.js' + VQ,
@@ -86,8 +87,9 @@ const SHELL_ASSETS = [
   // integrations, voice) fell through to the network on every PWA start.
   './static/skill_learning_activity.js' + VQ,
   './static/subagent-progress.js' + VQ,
-  './static/chat-connectors.js' + VQ,
-  './static/tool-friendly.js' + VQ + '-chief-team-recovery',
+  './static/connector-icons.js' + VQ + '-steps-f88369961966',
+  './static/chat-connectors.js' + VQ + '-steps-f88369961966',
+  './static/tool-friendly.js' + VQ + '-smooth-51643ab98697',
   './static/subagent-threads.js' + VQ,
   './static/sp-account.js' + VQ,
   './static/sp-ux.js' + VQ,

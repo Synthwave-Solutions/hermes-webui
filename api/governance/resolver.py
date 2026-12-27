@@ -221,6 +221,10 @@ def resolve_effective_access(policy: GovernancePolicy, subject: GovernanceSubjec
         # Approval selectors restrict existing command access; unlike grants,
         # they must survive every access mode.
         grants = replace(grants, cli_approval_commands=grants.cli_approval_commands | user.grants.cli_approval_commands)
+    # Bootstrap skips the level ceiling above. Keep the same personal file
+    # blacklist when SSO adds group defaults to a workspace-bound admin turn.
+    if user and user.access_mode == "blacklist" and email in policy.bootstrap_admins:
+        grants = replace(grants, file_denied_globs=user.grants.file_denied_globs)
     if user and not user.deny.is_empty() and email not in policy.bootstrap_admins:
         # Per-user off-toggles subtract AFTER the full union so they win from
         # any role/group grant. Bootstrap admins are exempt (never-deny

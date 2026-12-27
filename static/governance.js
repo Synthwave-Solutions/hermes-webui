@@ -1759,11 +1759,14 @@ function _govApprovalRow(item) {
     ' data-gov-approval="' + decision + '"' +
     ' data-kind="' + _govEsc(kind) + '"' +
     ' data-key="' + _govEsc(key) + '">' + label2 + '</button>';
-  return '<tr>' +
-    '<td class="gov-nowrap"><span class="gov-chip' + _govKindChipClass(kind) + '">' + _govEsc(_govKindLabel(kind)) + '</span></td>' +
-    '<td>' + _govEsc(primary) + secondary + detail + plainExplanation + triggerHtml + adviceHtml + explainHtml + sugHtml + '</td>' +
-    '<td>' + _govEsc(item.owner_email || '') + '</td>' +
-    '<td class="gov-nowrap">' + _govEsc(when) + '</td>' +
+  const requestedBy = _govT('governance_col_requested_by', 'Requested by');
+  return '<tr class="gov-request">' +
+    '<td class="gov-request-kind"><span class="gov-chip' + _govKindChipClass(kind) + '">' + _govEsc(_govKindLabel(kind)) + '</span></td>' +
+    '<td class="gov-request-body"><div class="gov-request-title">' + _govEsc(primary) + '</div>' +
+      secondary + detail + plainExplanation + triggerHtml + adviceHtml + explainHtml + sugHtml + '</td>' +
+    '<td class="gov-request-owner">' + (item.owner_email
+      ? '<span class="gov-muted">' + _govEsc(requestedBy) + '</span> ' + _govEsc(item.owner_email) : '') + '</td>' +
+    '<td class="gov-request-time">' + _govEsc(when) + '</td>' +
     '<td class="gov-row-actions">' +
       btn('approve', 'primary', _govT('governance_approve', 'Approve')) +
       btn('reject', 'danger', _govT('governance_reject', 'Reject')) +

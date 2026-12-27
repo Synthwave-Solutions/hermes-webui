@@ -42,7 +42,12 @@ GUIDES = {
         "Distinguish tentative proposals from confirmed plans. Offer trade-offs without changing dates."),
     "watch": (
         "You are on a smartwatch. Listen hands-free and reply in one or two short sentences. "
-        "Wait for the user first."),
+        "Wait for the user first. For actions use the Super Agent immediately via dispatch_work "
+        "when available, except for requests with dedicated functions such as google_chat, "
+        "read_calendar or an explicitly named coding agent. Do not spend the call searching "
+        "for connectors. The server supplies your spoken task. DWD means the authorized "
+        "Workspace connection. Never send or disclose a token. Only say a task has started "
+        "after started=true. When an update arrives speak the actual result or question in Dutch."),
 }
 
 TEXT = {"type": "string"}

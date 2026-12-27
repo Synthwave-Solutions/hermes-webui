@@ -6,7 +6,10 @@ class SynPulseVoice {
     this.transcripts=new Map();this.tasks=[];this.pendingApprovals=new Set();this.resolvedApprovals=new Set();
     this.userSpeaking=false;this.modelSpeaking=false;this.responseActive=false;
   }
-  status(state) {this.state=state;this.d.status(state,this.muted);}
+  status(state) {
+    this.state=state;this.d.status(state,this.muted);
+    this.display?.sync(state);
+  }
   emit(event) {if(this.dc?.readyState==='open')this.dc.send(JSON.stringify(event));}
   active(epoch=this.epoch) {return epoch===this.epoch&&!!this.sid&&this.d.current()===this.sid;}
   refreshState() {
@@ -15,7 +18,11 @@ class SynPulseVoice {
     this.status(this.userSpeaking?'listening':this.modelSpeaking?'speaking':this.responseActive?'thinking':this.muted?'muted':'listening');
   }
   async start(sid, {interview=false,listen=false,live=false,studioId=null,video=true}={}) {
-    this.stop();const epoch=++this.epoch;this.sid=sid;this.live=live;this.liveReady=false;this.status('connecting');
+    this.stop();const epoch=++this.epoch;this.sid=sid;this.live=live;this.liveReady=false;
+    if(this.d.displayHost && globalThis.SynthVoiceDisplay){
+      this.display=new globalThis.SynthVoiceDisplay(interview?()=>document.querySelector('[data-st-caption]'):this.d.displayHost);
+    }
+    this.status('connecting');
     try {
       const media=await this.d.media();media.getTracks().forEach(t=>{t.enabled=false;});
       if(!this.active(epoch)){media.getTracks().forEach(t=>t.stop());if(epoch===this.epoch)this.stop();return;}
@@ -101,6 +108,7 @@ class SynPulseVoice {
     if(data.proposal)this.d.proposal?.(data.proposal);
     for(const entry of Array.isArray(data.transcript)?data.transcript:[])this.transcript(entry.id,entry.role,entry.text);
     this.tasks=Array.isArray(data.tasks)?data.tasks:[];this.d.tasks?.(this.tasks,this);
+    this.display?.sync(this.state,data.display_card||null);
   }
   transcript(id,role,text) {
     if(!id||!['user','assistant'].includes(role)||typeof text!=='string'||!text.trim())return;
@@ -217,6 +225,7 @@ class SynPulseVoice {
     clearTimeout(this.reconnectTimer);this.reconnectTimer=null;
     ++this.epoch;clearTimeout(this.expiry);clearTimeout(this.pollTimer);this.expiry=null;this.pollTimer=null;
     const voiceId=this.voiceId;this.voiceId=null;const pc=this.pc;this.pc=null;
+    this.display?.destroy();this.display=null;
     this.stopSharing();
     clearTimeout(this.startTimer);clearTimeout(this.speechTimer);
     this.video=null;this.liveReady=false;this.live=false;
@@ -242,24 +251,59 @@ if(typeof document!=='undefined') (function(){
   const taskCount=document.getElementById('realtimeVoiceTaskCount');
   const text=(key,...args)=>t('voice_workspace_'+key,...args);
   const translated=(node,key)=>{node.dataset.i18n='voice_workspace_'+key;node.textContent=text(key);};
+  const orb=bar.querySelector('.realtime-voice-orb');
+  const surfer=document.createElement('video');
+  surfer.className='realtime-voice-surfer';surfer.muted=true;surfer.loop=true;surfer.playsInline=true;
+  surfer.preload='none';surfer.setAttribute('aria-hidden','true');
+  surfer.src=new URL('static/surfer_voice.mp4',document.baseURI).href;
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const shortScreen=window.matchMedia('(max-height: 600px)');
+  const surferActive=()=>!!orb&&preview?.hidden!==false&&!bar.hidden&&!stage.hidden&&!document.hidden&&!reducedMotion.matches&&!shortScreen.matches&&['connecting','listening','speaking','thinking'].includes(bar.dataset.state);
+  const syncSurfer=()=>{
+    if(!surferActive()){surfer.pause();return;}
+    surfer.play().then(()=>{if(!surferActive())surfer.pause();}).catch(()=>{});
+  };
+  if(orb){orb.append(surfer);surfer.addEventListener('playing',()=>orb.classList.add('has-surfer'));}
+  document.addEventListener('visibilitychange',syncSurfer);
+  reducedMotion.addEventListener('change',syncSurfer);shortScreen.addEventListener('change',syncSurfer);
   const compact=value=>{
-    bar.classList.toggle('is-compact',value);stage.hidden=value;
+    bar.classList.toggle('is-compact',value);stage.hidden=value;syncSurfer();
     view.setAttribute('aria-expanded',String(!value));translated(view,value?'expand':'minimize');
   };
   const audio=document.createElement('audio');audio.autoplay=true;
   const current=()=>typeof S!=='undefined'?S.session?.session_id:null;
+  // Only an explicit new-chat Voice shortcut may attempt capture automatically,
+  // and only with a microphone grant the user has already given this origin.
+  const launchParams=new URL(window.location.href).searchParams;
+  const voiceLaunchRequested=window===window.top&&launchParams.get('voice')==='1';
+  const quickStartRequested=voiceLaunchRequested&&launchParams.get('action')==='new-chat'&&launchParams.get('start')==='1';
+  let launchReadySid=null,launchDismissed=false,launchPrepared=false,autoAttempted=false;
+  const shortcutText=(nl,en)=>document.documentElement?.lang?.startsWith('nl')?nl:en;
+  const interrupt=document.getElementById('realtimeVoiceInterrupt');
+  const launch=document.createElement('button');launch.type='button';launch.id='realtimeVoiceLaunch';launch.hidden=true;
+  const launchLabel=()=>{launch.textContent='▶ '+text('title');};launchLabel();mic.before(launch);
+  launch.addEventListener('click',()=>start.click());
+  const resume=document.createElement('button');resume.type='button';resume.id='realtimeVoiceResumeAudio';resume.hidden=true;resume.textContent='▶ Audio';mic.before(resume);
+  let audioBlockedMessage='';
+  const playAudio=()=>audio.play().then(()=>{resume.hidden=true;if(warning&&warning.textContent===audioBlockedMessage){warning.hidden=true;warning.textContent='';}audioBlockedMessage='';}).catch(()=>{
+    resume.hidden=false;
+    audioBlockedMessage=shortcutText('Tik op ▶ Audio om het geluid aan te zetten.','Tap ▶ Audio to enable sound.');
+    if(warning){warning.hidden=false;warning.textContent=audioBlockedMessage;}
+  });
+  resume.addEventListener('click',()=>playAudio());
   const preview=document.getElementById('realtimeVoicePreview');
   const sources={camera:document.getElementById('realtimeVoiceCamera'),screen:document.getElementById('realtimeVoiceScreen')};
   const modelButton=document.getElementById('realtimeVoiceModel');
   let switchable=false;
   const taskRows=new Map();
   const voice=new SynPulseVoice({
+    displayHost:()=>captions,
     current,media:()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}),
     capture:kind=>kind==='screen'
       ?navigator.mediaDevices.getDisplayMedia({video:true,audio:false})
       :navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280}},audio:false}),
     preview:stream=>{
-      preview.srcObject=stream;preview.hidden=false;
+      preview.srcObject=stream;preview.hidden=false;syncSurfer();
       return preview.play();
     },
     clearPreview:()=>{preview.pause();preview.srcObject=null;preview.hidden=true;},
@@ -271,14 +315,18 @@ if(typeof document!=='undefined') (function(){
     snapshot:voiceId=>api('/api/voice/realtime/status?voice_id='+encodeURIComponent(voiceId),{retries:0,timeoutToast:false}),
     end:voiceId=>api('/api/voice/realtime/end',{method:'POST',body:JSON.stringify({voice_id:voiceId}),keepalive:true,retries:0,timeoutToast:false}),
     approve:body=>api('/api/approval/respond',{method:'POST',body:JSON.stringify(body),retries:0}),
-    audio:stream=>{audio.srcObject=stream;audio.play().catch(()=>showToast('Audio playback was blocked. Use the microphone control to resume.'));},
-    release:()=>{audio.pause();audio.srcObject=null;},silence:()=>{},
+    audio:stream=>{audio.srcObject=stream;void playAudio();},
+    release:()=>{audio.pause();audio.srcObject=null;resume.hidden=true;},silence:()=>{},
     status:(state,muted)=>{
       const returnFocus=state==='off'&&bar.contains(document.activeElement);
       if(state==='connecting'&&bar.hidden){compact(false);if(warning){warning.hidden=true;warning.textContent='';}}
-      bar.hidden=state==='off';start.setAttribute('aria-pressed',String(state!=='off'));bar.dataset.state=state;
+      const ready=state==='off'&&launchReadySid===current()&&!!launchReadySid;
+      bar.hidden=state==='off'&&!ready;start.setAttribute('aria-pressed',String(state!=='off'));bar.dataset.state=state;
+      launch.hidden=!ready;launchLabel();syncSurfer();
+      mic.hidden=hold.hidden=interrupt.hidden=ready;
       translated(label,state);
       translated(hint,'hint_'+state);
+      if(ready)hint.textContent=shortcutText('Tik op ▶ om direct te praten.','Tap ▶ to start speaking.');
       translated(mic,muted?'unmute':'mute');mic.setAttribute('aria-pressed',String(!muted));
       if(modelButton){
         modelButton.hidden=state==='off'||!switchable;
@@ -364,30 +412,48 @@ if(typeof document!=='undefined') (function(){
   });
   let launchEpoch=0,launchPending=false;
   const cancelLaunch=()=>{++launchEpoch;launchPending=false;};
-  start.addEventListener('click',async()=>{
-    if(window.SPLive?.active){window.SPLive.focus();return;}
-    if(launchPending||voice.state!=='off'){cancelLaunch();voice.stop();return;}
+  let capabilityPromise=null,capabilityAt=0;
+  const capability=()=>{
+    if(!capabilityPromise||Date.now()-capabilityAt>30000){
+      capabilityAt=Date.now();
+      capabilityPromise=api('/api/voice/realtime/capability',{retries:0}).catch(error=>{capabilityAt=0;return {available:false,help:error?.status===409?(typeof t==='function'?t('voice_live_unavailable'):'Live voice is not available on this platform.'):null};});
+    }
+    return capabilityPromise;
+  };
+  async function beginVoice({listen=false,automatic=false}={}){
+    if(window.SPLive?.active){if(!automatic)window.SPLive.focus();return;}
+    if(launchPending||voice.state!=='off'){if(!automatic){cancelLaunch();voice.stop();}return;}
     const sid=current();if(!sid){showToast('Open or create a chat before starting voice');return;}
+    if(automatic&&(launchDismissed||document.hidden||window!==window.top))return;
     const intent=++launchEpoch;launchPending=true;
     if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){
       launchPending=false;showToast('Voice mode needs HTTPS and microphone support');return;
     }
-    const cap=await api('/api/voice/realtime/capability',{retries:0}).catch(error=>({available:false,help:error?.status===409?(typeof t==='function'?t('voice_live_unavailable'):'Live voice is not available on this platform.'):null}));
+    // Keep playback activation on the actual tap; navigation from Android does
+    // not carry a trusted browser gesture. A visible Audio button is the fallback.
+    if(!automatic&&audio.srcObject)void playAudio();
+    const cap=await capability();
     if(intent!==launchEpoch)return;
     if(current()!==sid){launchPending=false;return;}
     launchPending=false;
+    if(automatic&&(launchDismissed||document.hidden||launchReadySid!==sid))return;
     if(!cap?.available){showToast(cap?.help||'Voice mode is not enabled. Ask an administrator to enable speech.');return;}
     if(typeof window._voiceModeActive==='function'&&window._voiceModeActive()){
       showToast('Turn off the existing voice mode first');return;
     }
+    launchReadySid=null;
     switchable=!!cap.live_model&&!!cap.classic;
-    await voice.start(sid,{live:!!cap.live_model});
-  });
+    await voice.start(sid,{listen,live:!!cap.live_model});
+    if(voice.state==='off'&&voiceLaunchRequested&&!launchDismissed&&current()===sid&&intent===launchEpoch){
+      launchReadySid=sid;voice.d.status('off',true);
+    }
+  }
   modelButton?.addEventListener('click',()=>{
     if(!voice.active()||!switchable||voice.state==='connecting')return;
     releaseHold();
     void voice.start(voice.sid,{live:!voice.live});
   });
+  start.addEventListener('click',()=>beginVoice({listen:launchReadySid===current()&&!!current()}));
   mic.addEventListener('click',()=>{audio.play().catch(()=>{});voice.mic(voice.muted);});
   const resumeAudio=()=>audio.play().catch(()=>{});
   let holding=false;
@@ -398,13 +464,49 @@ if(typeof document!=='undefined') (function(){
   hold.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();releaseHold();}});
   hold.addEventListener('blur',releaseHold);
   document.getElementById('realtimeVoiceInterrupt').addEventListener('click',()=>{voice.interrupt();voice.mic(false);});
-  document.getElementById('realtimeVoiceEnd').addEventListener('click',()=>{cancelLaunch();voice.stop();});
+  document.getElementById('realtimeVoiceEnd').addEventListener('click',()=>{cancelLaunch();launchDismissed=true;launchReadySid=null;voice.stop();});
   // Chat answers and tool progress never synthesize extra voice responses here.
   // The sideband returns native tool results when the voice conversation is idle.
-  window.addEventListener('pagehide',()=>{cancelLaunch();voice.stop();});
+  window.addEventListener('pagehide',()=>{cancelLaunch();launchDismissed=true;launchReadySid=null;window.removeEventListener('synpulse:boot-ready',prepareVoiceLaunch);voice.stop();});
   // A continuous call stays active while a background task opens in another
   // tab. Push-to-talk is released on focus loss so a missed keyup cannot leave
   // capture enabled. End, page exit and conversation changes still tear down.
   window.addEventListener('blur',releaseHold);
-  setInterval(()=>{if(voice.sid&&current()!==voice.sid)voice.stop();},250);
+  setInterval(()=>{
+    if(voice.sid&&current()!==voice.sid)voice.stop();
+    if(launchReadySid&&current()!==launchReadySid){launchReadySid=null;voice.d.status('off',true);}
+  },250);
+  async function prepareVoiceLaunch(){
+    window.removeEventListener('synpulse:boot-ready',prepareVoiceLaunch);
+    if(!voiceLaunchRequested||launchDismissed||launchPrepared||voice.state!=='off')return;
+    if(!current()){voice.d.status('off',true);return;}
+    launchPrepared=true;
+    const sid=current();
+    if(typeof switchPanel==='function')await switchPanel('chat');
+    if(launchDismissed||current()!==sid||voice.state!=='off'||document.hidden)return;
+    launchReadySid=sid;compact(false);voice.d.status('off',true);
+    const url=new URL(window.location.href);url.searchParams.delete('voice');url.searchParams.delete('start');
+    window.history.replaceState(window.history.state,'',url);
+    launch.scrollIntoView({block:'nearest'});launch.focus({preventScroll:true});
+    void capability();
+    if(!quickStartRequested||autoAttempted||!navigator.permissions?.query)return;
+    autoAttempted=true;
+    let permission;
+    try{permission=await navigator.permissions.query({name:'microphone'});}catch(_){return;}
+    if(permission?.state!=='granted'||launchDismissed||document.hidden||current()!==sid||launchReadySid!==sid)return;
+    await beginVoice({listen:true,automatic:true});
+  }
+  if(voiceLaunchRequested){
+    if(typeof S!=='undefined'&&S._bootReady)void prepareVoiceLaunch();
+    else {
+      // This is preparation only: no microphone, call, or permission request.
+      // Keep End available so cancellation also blocks the eventual quickstart.
+      if(!document.hidden){
+        compact(false);voice.d.status('connecting',true);
+        label.textContent=shortcutText('Spraak openen…','Opening voice…');
+        hint.textContent=shortcutText('Je gesprek wordt klaargezet. De microfoon staat nog uit.','Preparing your conversation. The microphone is still off.');
+      }
+      window.addEventListener('synpulse:boot-ready',prepareVoiceLaunch,{once:true});
+    }
+  }
 })();

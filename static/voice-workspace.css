@@ -67,6 +67,48 @@
   #mainChat:has(#realtimeVoiceBar:not([hidden]):not(.is-compact)) .composer-wrap { display: none; }
 }
 
+/* A state-driven presence, not a fabricated audio-volume meter. */
+#realtimeVoiceBar { --voice-signal: #64f5df; }
+#realtimeVoiceBar .realtime-voice-orb {
+  position: relative; isolation: isolate; overflow: visible;
+  color: var(--voice-signal); border-color: color-mix(in srgb,var(--voice-signal) 45%,transparent);
+  background: radial-gradient(circle at 32% 24%,color-mix(in srgb,var(--voice-signal) 22%,var(--surface)),var(--surface) 72%);
+  box-shadow: 0 0 32px color-mix(in srgb,var(--voice-signal) 13%,transparent),inset 0 0 22px color-mix(in srgb,var(--voice-signal) 9%,transparent);
+  margin: 20px;
+}
+#realtimeVoiceBar .realtime-voice-orb::before,
+#realtimeVoiceBar .realtime-voice-orb::after {
+  content: ''; position: absolute; pointer-events: none; border-radius: 50%;
+  inset: -10px; border: 1px solid color-mix(in srgb,var(--voice-signal) 25%,transparent);
+  border-top: 2px solid var(--voice-signal); border-bottom-color: transparent; opacity: .8;
+}
+#realtimeVoiceBar .realtime-voice-orb::after { inset: -18px; border-style: dashed; opacity: .35; }
+#realtimeVoiceBar[data-state="speaking"] { --voice-signal: #b7a2ff; }
+#realtimeVoiceBar:is([data-state="connecting"],[data-state="thinking"]) { --voice-signal: #7bb7ff; }
+#realtimeVoiceBar:is([data-state="off"],[data-state="muted"]) .realtime-voice-orb { opacity: .65; }
+#realtimeVoiceBar #realtimeVoiceLaunch {
+  background: var(--voice-signal); color: #07151c; border-color: transparent;
+  font-weight: 700; min-width: 180px;
+}
+#realtimeVoiceBar #realtimeVoiceResumeAudio { border-color: var(--voice-signal); }
+@media (prefers-reduced-motion: no-preference) {
+  #realtimeVoiceBar:not([hidden]):not(.is-compact):is([data-state="listening"],[data-state="speaking"],[data-state="connecting"],[data-state="thinking"]) .realtime-voice-orb::before { animation: voice-orbit 8s linear infinite; }
+  #realtimeVoiceBar:not([hidden]):not(.is-compact):is([data-state="listening"],[data-state="speaking"],[data-state="connecting"],[data-state="thinking"]) .realtime-voice-orb::after { animation: voice-orbit 13s linear infinite reverse; }
+  #realtimeVoiceBar[data-state="speaking"] .realtime-voice-orb { animation: voice-presence 1.8s ease-in-out infinite; }
+}
+@keyframes voice-orbit { to { transform: rotate(360deg); } }
+@keyframes voice-presence { 50% { transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) {
+  #realtimeVoiceBar .realtime-voice-orb,
+  #realtimeVoiceBar .realtime-voice-orb::before,
+  #realtimeVoiceBar .realtime-voice-orb::after { animation: none !important; }
+}
+
+/* The actual Surfer stays present during a voice conversation. */
+#realtimeVoiceBar .realtime-voice-surfer { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:50% 42%; pointer-events:none; }
+#realtimeVoiceBar .has-surfer .voice-wave { visibility:hidden; }
+#realtimeVoiceBar .realtime-voice-orb { width:clamp(96px,18vh,164px); }
+
 #realtimeVoicePreview {
   display: block; width: 100%; max-height: 32vh; object-fit: contain;
   border-radius: 12px; background: #101318;

@@ -17,7 +17,31 @@
     } else if (failed) {
       details = body;
       const capacity = body.match(/^Scheduled task "[^\n]*" could not run\. ([^\n]+)/);
-      body = capacity?.[1] || words('De taak kon niet worden afgerond.', 'The task could not finish.');
+      const gaanwe = String(run.job_id) === '0252330b95c8' && body.includes('[CRON_FAILURE]');
+      const blocked = gaanwe && [...body.matchAll(/^- Instagram blokkeert de publicatie van (\d{2}:\d{2})\./gm)].map(match => match[1]);
+      let incident = '';
+      if (blocked?.length && (body.match(/^- /gm) || []).length === blocked.length) {
+        const times = [...new Set(blocked)].sort().join(words(' en ', ' and '));
+        incident = words(
+          `Instagram houdt de feedpublicatie van ${times} tegen. Controleer de accountstatus van @gaanweuit voordat je opnieuw publiceert.`,
+          `Instagram is blocking the feed post scheduled for ${times}. Check the account status of @gaanweuit before publishing again.`
+        );
+        if (blocked.length > 1) {
+          incident = words(
+            `Instagram houdt de feedposts van ${times} tegen. Controleer de accountstatus van @gaanweuit voordat je opnieuw publiceert.`,
+            `Instagram is blocking the feed posts scheduled for ${times}. Check the account status of @gaanweuit before publishing again.`
+          );
+        }
+      } else if (gaanwe && body.includes('- Instagram heeft een mislukte post') && !/^- (?!Instagram )/m.test(body)) {
+        const pending = body.match(/^- Instagram heeft nog geen bevestigde publicatie voor (\d{2}:\d{2})\./m);
+        incident = words('Een Instagram-post van @gaanweuit is mislukt.', 'An Instagram post from @gaanweuit failed.');
+        if (pending) incident += words(
+          ` Voor de post van ${pending[1]} wachtte Buffer tijdens deze controle nog op bevestiging.`,
+          ` At the time of this check, Buffer was still awaiting confirmation for the ${pending[1]} post.`
+        );
+        incident += words(' Controleer de publicatiestatus in Buffer.', ' Check the publishing status in Buffer.');
+      }
+      body = capacity?.[1] || incident || words('De taak kon niet worden afgerond.', 'The task could not finish.');
     } else if (/^🗓️ [^\n]*maar er is geen uitkomst bewaard\./.test(body)) {
       body = words('De taak is afgerond zonder bewaarde uitkomst.', 'The task finished without a saved result.');
     } else {

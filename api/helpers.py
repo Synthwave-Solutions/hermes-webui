@@ -12,6 +12,7 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 from api.config import IMAGE_EXTS, MD_EXTS
+from api.internal_notes import messages_for_client
 
 logger = logging.getLogger(__name__)
 
@@ -709,7 +710,7 @@ def redact_session_data(session_dict: dict) -> dict:
         result['title'] = _redact_text(result['title'], _enabled=_enabled)
     if 'messages' in result:
         result['messages'] = _redact_message_list(
-            result['messages'], _enabled=_enabled
+            messages_for_client(result['messages']), _enabled=_enabled
         )
     if 'tool_calls' in result:
         result['tool_calls'] = _redact_value(result['tool_calls'], _enabled=_enabled)

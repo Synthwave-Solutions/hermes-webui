@@ -242,6 +242,8 @@ def save_item(view, body: dict) -> dict:
         else:
             item = {"id": "bl_" + secrets.token_hex(6), "owner": view.email, "created_at": time.time(),
                     "status": "idea", "rank": (max([i.get("rank", 0) for i in items] or [0]) + 1)}
+            if origin := _txt(body.get("origin"), 40):   # where the idea came from; it never changes
+                item["origin"] = origin
             items.append(item)
         if "title" in body or not item_id:
             title = _txt(body.get("title"), 140)
@@ -407,9 +409,11 @@ def playbooks_for(view) -> list[dict]:
         if _pb_visible(view, pb):
             media = sum(len(s.get("media") or []) for s in pb.get("steps") or [])
             cover = next((m for s in pb.get("steps") or [] for m in s.get("media") or [] if m.get("kind") == "image"), None)
-            out.append({k: pb.get(k) for k in ("id", "title", "summary", "team", "category", "owner", "status", "visibility", "updated_at", "trigger")}
+            out.append({k: pb.get(k) for k in ("id", "title", "summary", "team", "category", "owner", "status", "visibility", "updated_at", "trigger", "use_case")}
                        | {"steps": len(pb.get("steps") or []), "media": media, "cover": cover and cover.get("file"),
-                          "links": pb.get("links") or {}, "stats": run_stats(pb)})
+                          "links": pb.get("links") or {}, "stats": run_stats(pb), "value": pb.get("value") or {},
+                          "impact": impact(pb),
+                          "flow": [{"title": s.get("title") or "", "actor": s.get("actor") or ""} for s in (pb.get("steps") or [])[:40]]})
     return sorted(out, key=lambda r: -(r.get("updated_at") or 0))
 
 
@@ -580,8 +584,12 @@ def save_playbook(view, body: dict) -> dict:
             pb["status"] = body["status"]
         if "use_case" in body:
             pb["use_case"] = _txt(body.get("use_case"), 20)
+        if "value" in body and isinstance(body["value"], dict):
+            pb["value"] = clean_value(body["value"])
         if "links" in body and isinstance(body["links"], dict):
-            pb["links"] = {k: [_txt(v, 120) for v in (body["links"].get(k) or [])[:20]] for k in ("bots", "tasks", "skills")}
+            # The editor leaves the tasks out: they are linked and unlinked outside it, maybe while it is open.
+            links = {"tasks": (pb.get("links") or {}).get("tasks"), **body["links"]}
+            pb["links"] = {k: [_txt(v, 120) for v in (links.get(k) or [])[:20]] for k in ("bots", "tasks", "skills")}
         if "steps" in body:
             known = {m["file"] for s in pb.get("steps") or [] for m in s.get("media") or []}
             steps = []
@@ -599,6 +607,21 @@ def save_playbook(view, body: dict) -> dict:
         pb["updated_by"] = view.email
         _pb_path(pb["id"]).write_text(json.dumps(pb, ensure_ascii=False, indent=1), encoding="utf-8")
         return pb
+
+
+def drop_task_refs(view, pb_id: str, refs: list[str], others: list[str]) -> None:
+    """Take tasks out of a playbook's own links. ``others`` are the ids of tasks
+    that ``refs`` pointed at too; those stay linked. Nothing else changes, also
+    not the date it was edited: the library sorts on that."""
+    with _LOCK:
+        pb = _pb_load(pb_id)
+        if not _pb_editable(view, pb):
+            raise PermissionError("Only the author, the team's admin or an organisation admin can change this playbook")
+        links = pb.get("links") or {}
+        kept = [ref for ref in links.get("tasks") or [] if ref not in refs]
+        if len(kept) != len(links.get("tasks") or []):
+            pb["links"] = dict(links, tasks=[*kept, *(job_id for job_id in others if job_id not in kept)])
+            _write(f"playbooks/{pb['id']}.json", pb)
 
 
 PLAYBOOK_DOC = """Schrijf een Playbook voor collega's: hoe dit proces NU wordt uitgevoerd met de Super Agent van
@@ -621,7 +644,7 @@ def draft_from_use_case(view, uc_id: str) -> dict:
                + "\nGebouwd:\n" + "\n".join(f"- {b.get('ref')}" for b in built))
     answer = studio._ask_json(PLAYBOOK_DOC, context)
     links = {"bots": [b["ref"].replace("bot ", "") for b in built if b.get("type") == "bot"],
-             "tasks": [b["ref"].split(" → ")[0] for b in built if b.get("type") == "task"],
+             "tasks": [b.get("job_id") or b["ref"].split(" → ")[0] for b in built if b.get("type") == "task"],
              "skills": [b["ref"].replace("skill ", "") for b in built if b.get("type") == "skill"]}
     return save_playbook(view, {"title": answer.get("title") or doc.get("title"), "summary": answer.get("summary"),
                                 "trigger": answer.get("trigger"), "team": doc.get("team") or "", "use_case": uc_id,
@@ -652,6 +675,62 @@ def run_stats(pb: dict) -> dict:
     mins = [r["minutes"] for r in complete if r.get("minutes")]
     return {"runs": len(runs), "complete": len(complete), "avg_minutes": round(sum(mins) / len(mins)) if mins else None,
             "last_at": runs[-1]["at"] if runs else None}
+
+
+def clean_value(raw: dict) -> dict:
+    """Time value of a playbook: minutes by hand before, minutes now, runs per month."""
+    def num(key, top):
+        try:
+            return max(0, min(top, int(round(float(raw.get(key) or 0)))))
+        except (TypeError, ValueError):
+            return 0
+    out = {"minutes_before": num("minutes_before", 6000), "minutes_now": num("minutes_now", 6000),
+           "per_month": num("per_month", 2000), "note": _txt(raw.get("note"), 300)}
+    out["source"] = raw.get("source") if raw.get("source") in ("manual", "ai_estimate") else "manual"
+    out["set_at"] = time.time()
+    return out
+
+
+def impact(pb: dict) -> dict:
+    """What a playbook saves. "Now" is the measured average of complete runs
+    when there are any, otherwise the entered or estimated value."""
+    value = pb.get("value") or {}
+    before = int(value.get("minutes_before") or 0)
+    stats = run_stats(pb)
+    measured = stats.get("avg_minutes")
+    now = int(measured) if measured is not None else int(value.get("minutes_now") or 0)
+    per_month = int(value.get("per_month") or 0)
+    if not before:
+        return {"known": False, "runs": stats.get("complete", 0)}
+    saved = max(0, before - now)
+    return {"known": True, "minutes_before": before, "minutes_now": now, "now_measured": measured is not None,
+            "saved_per_run": saved, "per_month": per_month,
+            "saved_hours_month": round(saved * per_month / 60, 1) if per_month else None,
+            "source": value.get("source") or "manual", "runs": stats.get("complete", 0)}
+
+
+PLAYBOOK_VALUE = """Schat de tijdwaarde van dit playbook voor de organisatie. Je krijgt de titel, de samenvatting,
+wanneer het gebruikt wordt en de stappen (wie, wat). Schat realistisch en eerder voorzichtig:
+- minutes_before: hoeveel minuten dit proces per keer kost zonder AI, volledig met de hand;
+- minutes_now: hoeveel minuten het per keer nog kost met de Super Agent, bots en geplande taken uit de stappen (controle meegeteld);
+- per_month: hoe vaak per maand het in een team van deze organisatie voorkomt;
+- note: een zin in het Nederlands waarom, zonder namen.
+Alleen JSON: {"minutes_before": 0, "minutes_now": 0, "per_month": 0, "note": "..."}"""
+
+
+def estimate_value(view, pb_id: str) -> dict:
+    pb = _pb_load(pb_id)
+    if not _pb_editable(view, pb):
+        raise PermissionError("Only people who may edit this playbook can set its value")
+    context = (f"Titel: {pb.get('title')}\nSamenvatting: {pb.get('summary') or ''}\nWanneer: {pb.get('trigger') or ''}\nStappen:\n"
+               + "\n".join(f"- {s.get('title')} ({s.get('actor') or 'onbekend'}): {(s.get('text') or '')[:300]}" for s in pb.get("steps") or []))
+    answer = studio._ask_json(PLAYBOOK_VALUE, context)
+    with _LOCK:
+        pb = _pb_load(pb_id)
+        pb["value"] = clean_value(dict(answer, source="ai_estimate"))
+        pb["updated_at"] = time.time()
+        _pb_path(pb["id"]).write_text(json.dumps(pb, ensure_ascii=False, indent=1), encoding="utf-8")
+    return dict(pb, editable=True, stats=run_stats(pb), impact=impact(pb))
 
 
 def save_media(view, body: dict) -> dict:
@@ -1317,7 +1396,7 @@ def handle_get(handler, parsed) -> bool:
             pb = _pb_load((qs.get("id") or [""])[0])
             if not _pb_visible(view, pb):
                 raise KeyError("Playbook not found")
-            out = dict(pb, editable=_pb_editable(view, pb), removable=_pb_removable(view, pb), stats=run_stats(pb))
+            out = dict(pb, editable=_pb_editable(view, pb), removable=_pb_removable(view, pb), stats=run_stats(pb), impact=impact(pb))
             # Runs of other people stay private; the stats are enough.
             out["runs"] = [r for r in pb.get("runs") or [] if r.get("by") == view.email][-20:]
             j(handler, out)
@@ -1348,8 +1427,10 @@ def handle_post(handler, parsed, body) -> bool:
         elif path == "/api/studio/process":
             j(handler, save_process_map(view, body))
         elif path == "/api/studio/playbook":
-            pb = save_playbook(view, body)
-            j(handler, dict(pb, editable=True, removable=_pb_removable(view, pb)))
+            saved = save_playbook(view, body)
+            j(handler, dict(saved, editable=True, removable=_pb_removable(view, saved), stats=run_stats(saved), impact=impact(saved)))
+        elif path == "/api/studio/playbook/estimate":
+            j(handler, estimate_value(view, str(body.get("id") or "")))
         elif path == "/api/studio/prompts":
             j(handler, save_prompt(view, body))
         elif path == "/api/studio/profile":

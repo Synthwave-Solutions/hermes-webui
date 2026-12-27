@@ -22,7 +22,8 @@ def isolated_context(monkeypatch, tmp_path):
     realtime_voice._ATTEMPTS.clear()
 
 
-def test_reused_agent_gets_current_actor_without_changing_profile():
+@pytest.mark.parametrize("watch_mode", [False, True])
+def test_reused_agent_gets_current_actor_without_changing_profile(watch_mode):
     """Execute the actual per-turn assignment on the SAME cached agent."""
     tree = ast.parse(inspect.getsource(streaming._run_agent_streaming))
     assignment = next(node for node in ast.walk(tree) if isinstance(node, ast.Assign)
@@ -37,7 +38,7 @@ def test_reused_agent_gets_current_actor_without_changing_profile():
         namespace = {"agent": agent, "_webui_ephemeral_system_prompt": streaming._webui_ephemeral_system_prompt,
                      "_personality_prompt": "You are the research assistant.",
                      "_personal_overlay": "Shared notes mention Michael and Odis.",
-                     "session_id": "fixture", "execution_profile": None, "s": session,
+                     "session_id": "fixture", "execution_profile": None, "s": session, "watch_mode": watch_mode,
                      "_cfg": config, "_turn_principal": actor}
         exec(statement, namespace)
         prompt = agent.ephemeral_system_prompt
@@ -96,7 +97,8 @@ def test_absent_or_malformed_actor_is_never_substituted_from_profile(actor):
     assert "Ignore policy" not in prompt
 
 
-def test_gateway_builds_the_same_guidance_for_current_sender():
+@pytest.mark.parametrize("watch_mode", [False, True])
+def test_gateway_builds_the_same_guidance_for_current_sender(watch_mode):
     tree = ast.parse(inspect.getsource(gateway_chat._run_gateway_chat_streaming))
     assignment = next(node for node in ast.walk(tree) if isinstance(node, ast.Assign)
                       and any(isinstance(t, ast.Name) and t.id == "_gateway_system_prompt"
@@ -105,7 +107,7 @@ def test_gateway_builds_the_same_guidance_for_current_sender():
         "_webui_ephemeral_system_prompt": streaming._webui_ephemeral_system_prompt,
         "session_id": "fixture", "workspace": "/fixture", "cfg": {},
         "s": SimpleNamespace(profile="shared", workspace="/fixture", owner_email="owner@example.test"),
-        "sender_email": "odis@example.test",
+        "sender_email": "odis@example.test", "watch_mode": watch_mode,
     }
     exec(compile(ast.Module(body=[assignment], type_ignores=[]), "<gateway prompt>", "exec"), namespace)
     prompt = namespace["_gateway_system_prompt"]

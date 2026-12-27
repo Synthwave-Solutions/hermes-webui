@@ -12,7 +12,13 @@
 (function(){
   'use strict';
   const NL = {
+    nav_jobs: 'Geplande taken', l_jobs: 'Welke taak hoort waarbij en wat levert het op', built_h: 'Wat er gebouwd is', task_not_linked: 'Gemaakt, maar nog niet gekoppeld aan deze use case.', task_unsure: 'Er kwam geen antwoord. Kijk bij Geplande taken of de taak er staat.', task_no_bot: 'Gemaakt, maar de bot {bot} is nog niet gekozen. Kies hem bij de taak.',
     generating_discover: 'De kansenboom wordt uitgewerkt…', generating_design: 'Het procesontwerp wordt uitgewerkt…', generating_playbook: 'Het automationplan wordt uitgewerkt…',
+    nav_discover: 'Ontdekken en plannen', nav_library: 'Bibliotheek', nav_todo: 'nog invullen', launch_h: 'Naar een onderdeel',
+    l_usecases: 'Knelpunten uitwerken tot een oplossing', l_backlog: 'Alle ideeën op volgorde van prioriteit', l_roadmap: 'Wie doet wat in welke week',
+    l_playbooks: 'Werkwijzen stap voor stap', l_prompts: 'Gedeelde opdrachten voor de chat', l_profile: 'Doelen, systemen en regels voor AI',
+    l_chart: 'Afdelingen, teams en hun bots', l_teams: 'Leden en rollen aanpassen', l_mgmt: 'Opbrengst en tijdwinst per team',
+    choose_hint: 'Kies hierboven een oplossing om verder te gaan.', cron_day: 'Elke dag om {t}', cron_work: 'Elke werkdag om {t}', cron_week: 'Elke {d} om {t}', cron_month: 'Elke maand op dag {d} om {t}', resumed: 'Je lege quickscan staat weer klaar',
     workshop_start: "Start een quickscan",
     workshop_title: "Vind de volgende use case",
     workshop_intro: "Breng een knelpunt uit het dagelijks werk in kaart. Bespreek het met de AI-consultant of werk het in tekst uit.",
@@ -71,8 +77,8 @@
     a_human: 'Taak op het Kanban-bord voor een mens', a_connection: 'Koppeling: zelf verbinden via Verbindingen', a_reuse: 'Hergebruik bestaand',
     build: 'Bouwen', building: 'Bezig met bouwen…', built: 'Klaar', failed: 'Mislukt', skipped: 'Overgeslagen',
     confirm_build: 'Weet je het zeker? De onderdelen hieronder worden aangemaakt onder jouw rechten.',
-    open_task: 'Open taken', open_skills: 'Open skills', open_kanban: 'Open Kanban', open_conn: 'Open Verbindingen', open_mgmt: 'Open Management',
-    measure_intro: 'Wat deze use case oplevert, zie je per team in Management zodra de taken draaien. Zet ze aan in Taken na een testrun.',
+    open_task: 'Open geplande taken', open_skills: 'Open skills', open_kanban: 'Open Kanban', open_conn: 'Open Verbindingen', open_mgmt: 'Open Management',
+    measure_intro: 'Zet de taken aan na een testrun. Hier zie je daarna wat deze use case echt oplevert. In Management tellen ook de keren mee waarin er niets te doen was.',
     discuss: 'Bespreek in chat', delete: 'Verwijderen', confirm_delete: 'Use case verwijderen?', empty_list: 'Nog geen use cases. Begin met een gesprek over je werk.',
     components: 'onderdelen', built_n: 'gebouwd', need_input: 'Vertel eerst iets, dan gaat de Super Agent aan de slag.',
     chat_prompt: 'Ik werk in Studio aan de use case "{t}". Help me verder: {s}',
@@ -83,7 +89,13 @@
     pg_empty: 'Nog geen use cases. Start een quickscan: daarin vind je samen uit wat de Super Agent kan overnemen.', pg_total: '{n} use cases, samen {h} uur per week bespaard volgens het ontwerp.', pg_live: 'In meetfase: {n}.', pg_not_measured: 'nog niet gemeten', pg_unknown: 'nog niet bepaald', pg_hours: 'uur'
   };
   const EN = {
+    nav_jobs: 'Scheduled tasks', l_jobs: 'Which task belongs where and what it gives back', built_h: 'What was built', task_not_linked: 'Made, but not linked to this use case yet.', task_unsure: 'There was no answer. Look under Scheduled tasks to see if the task is there.', task_no_bot: 'Made, but the bot {bot} is not chosen yet. Choose it at the task.',
     generating_discover: 'Preparing the opportunity tree…', generating_design: 'Preparing the process design…', generating_playbook: 'Preparing the automation plan…',
+    nav_discover: 'Discover and plan', nav_library: 'Library', nav_todo: 'to fill in', launch_h: 'Go to a section',
+    l_usecases: 'Turn bottlenecks into a solution', l_backlog: 'Every idea in priority order', l_roadmap: 'Who does what in which week',
+    l_playbooks: 'Ways of working, step by step', l_prompts: 'Shared instructions for the chat', l_profile: 'Goals, systems and rules for AI',
+    l_chart: 'Departments, teams and their bots', l_teams: 'Change members and roles', l_mgmt: 'Results and time saved per team',
+    choose_hint: 'Choose a solution above to continue.', cron_day: 'Every day at {t}', cron_work: 'Every weekday at {t}', cron_week: 'Every {d} at {t}', cron_month: 'Every month on day {d} at {t}', resumed: 'Your empty quickscan is ready again',
     workshop_start: "Start a quickscan",
     workshop_title: "Find your next use case",
     workshop_intro: "Explore a bottleneck from daily work. Talk it through with the AI consultant or work through the interview in writing.",
@@ -142,8 +154,8 @@
     a_human: 'Task on the Kanban board for a person', a_connection: 'Connection: connect yourself in Connections', a_reuse: 'Reuse existing',
     build: 'Build', building: 'Building…', built: 'Done', failed: 'Failed', skipped: 'Skipped',
     confirm_build: 'Are you sure? The parts below are created under your own rights.',
-    open_task: 'Open tasks', open_skills: 'Open skills', open_kanban: 'Open Kanban', open_conn: 'Open Connections', open_mgmt: 'Open Management',
-    measure_intro: 'What this use case delivers shows per team in Management once the tasks run. Switch them on in Tasks after a test run.',
+    open_task: 'Open scheduled tasks', open_skills: 'Open skills', open_kanban: 'Open Kanban', open_conn: 'Open Connections', open_mgmt: 'Open Management',
+    measure_intro: 'Switch the tasks on after a test run. Then you see here what this use case really gives back. Management also counts the times when there was nothing to do.',
     discuss: 'Discuss in chat', delete: 'Delete', confirm_delete: 'Delete this use case?', empty_list: 'No use cases yet. Start with a conversation about your work.',
     components: 'components', built_n: 'built', need_input: 'Tell something first, then the Super Agent gets to work.',
     chat_prompt: 'I am working in Studio on the use case "{t}". Help me further: {s}',
@@ -200,6 +212,7 @@
     St.profileEmpty = !!pf && !pf.context;
     St.profileEditable = !!(pf && pf.editable);
     St.me = me;
+    void window.SPStudioTasks?.allowed?.().then(open => { if (St.jobsOpen !== open) { St.jobsOpen = open; renderSide(); } });
   }
   async function open(id){
     if (St.live || St.voiceStarting) await stopLive(false);
@@ -219,11 +232,12 @@
     catch (e) { toast(errMsg(e)); }
     if ('title' in fields || 'phase' in fields) { await loadList(); renderSide(); }
   }
+  function toTop(){ const box = root()?.querySelector('.main-view-body'); if (box) box.scrollTop = 0; }
   async function step(name, input){
     if (St.busy) return;
     const id = St.doc.id;
     let saved = false;
-    St.busy = name; render();
+    St.busy = name; render(); toTop();
     try {
       // The model can retry once for malformed JSON. Keep the same request in flight.
       const result = await call('/api/studio/step', {method:'POST', retries:0, timeoutMs:390000,
@@ -234,6 +248,7 @@
     }
     catch (e) { toast(errMsg(e)); }
     finally { St.busy = false; render(); }
+    if (saved) toTop();
     await loadList(); renderSide();
     return saved;
   }
@@ -268,8 +283,8 @@
   }
   // The two "finish setting up" pointers share one calm card: one row each, no second primary button.
   function setupHtml(){
-    const me = St.personEmpty && window.SPIntake ? `<div class="st-setup-row st-me-hint"><span>${H(window.SPIntake.hintMe())}</span><button type="button" class="sm-btn" data-st-hub-go="me">${H(window.SPIntake.openMe())}</button></div>` : '';
-    const org = St.profileEmpty && St.profileEditable && window.SPPrompts ? `<div class="st-setup-row st-org-hint"><span>${H(window.SPPrompts.pfHint())}</span><button type="button" class="sm-btn" data-st-hub-go="profile">${H(window.SPPrompts.pfOpen())}</button></div>` : '';
+    const me = St.personEmpty && window.SPIntake ? `<div class="st-setup-row st-me-hint">${icon('me')}<span>${H(window.SPIntake.hintMe())}</span><button type="button" class="sm-btn" data-st-hub-go="me">${H(window.SPIntake.openMe())}</button></div>` : '';
+    const org = St.profileEmpty && St.profileEditable && window.SPPrompts ? `<div class="st-setup-row st-org-hint">${icon('profile')}<span>${H(window.SPPrompts.pfHint())}</span><button type="button" class="sm-btn" data-st-hub-go="profile">${H(window.SPPrompts.pfOpen())}</button></div>` : '';
     return me || org ? `<section class="om-card st-setup" aria-label="${H(w('setup_h'))}"><div class="st-setup-label">${H(w('setup_h'))}</div>${me}${org}</section>` : '';
   }
   // The partner named on a use case: their badge with the name, or nothing.
@@ -313,13 +328,13 @@
     return `<button type="button" class="st-card" data-st-open="${H(r.id)}">
           <span class="st-card-title ${r.title ? '' : 'st-side-untitled'}">${H(r.title || w('untitled'))}</span>
           <span class="om-muted om-small">${H(audience)} · ${H(w('p_' + (r.phase || 'discover')))}</span>
-          <span class="st-card-meta">${consultantBadge(r.consultant)}${r.components ? `<span class="om-badge">${H(r.components)} ${H(w('components'))}</span>` : ''}${r.built ? `<span class="om-badge ok">${H(r.built)} ${H(w('built_n'))}</span>` : ''}${other ? `<span class="st-card-owner">${window.SPScope.face(sc, r.owner, 'st-face-xs')}${H(window.SPScope.personName(r.owner))}</span>` : ''}</span>
+          <span class="st-card-meta">${consultantBadge(r.consultant)}<span class="om-badge">${H(r.components || 0)} ${H(w('components'))}</span>${r.built ? `<span class="om-badge ok">${H(r.built)} ${H(w('built_n'))}</span>` : ''}<span data-stk-badge="usecase:${H(r.id)}"></span>${other ? `<span class="st-card-owner">${window.SPScope.face(sc, r.owner, 'st-face-xs')}${H(window.SPScope.personName(r.owner))}</span>` : ''}</span>
         </button>`;
   }
   function renderList(){
     if (St.tab === 'home' && !window.SPWorkplace) St.tab = 'usecases';
     if (St.tab === 'home') {
-      const body = head(`<button type="button" class="sm-btn primary" data-st-new>${H(w('new_uc'))}</button>`, w('nav_home'));
+      const body = head(`<button type="button" class="sm-btn primary" data-st-new>${ic('plus')}${H(w('new_uc'))}</button>`, w('nav_home'));
       if (body) window.SPWorkplace.render(body, { setup: setupHtml() });
       return;
     }
@@ -348,6 +363,11 @@
       if (body) window.SPPrompts.render(body, 'prompts');
       return;
     }
+    if (St.tab === 'jobs' && window.SPStudioTasks) {
+      const body = head('', w('nav_jobs'));
+      if (body) void window.SPStudioTasks.render(body);
+      return;
+    }
     if (St.tab !== 'usecases' && window.SPLibrary) {
       const body = head('', w(St.tab === 'backlog' ? 'tab_backlog' : 'tab_pb'));
       if (body) window.SPLibrary.render(body, St.tab, St.teams);
@@ -374,18 +394,33 @@
       ? groups.map(g => `<div class="st-group"><div class="st-group-label">${g.department && g.department !== g.name ? `<span>${H(g.department)}</span>` : ''}<strong>${H(g.name)}</strong><span class="om-side-count">${g.items.length}</span></div><div class="st-cards">${g.items.map(it => cardHtml(it.row, sc)).join('')}</div></div>`).join('')
       : `<div class="st-cards">${shown.map(it => cardHtml(it.row, sc)).join('')}</div>`;
     body.innerHTML = `<section class="st-workshop-entry"><div><h2>${H(w('workshop_title'))}</h2><p>${H(w('workshop_intro'))}</p>
-        ${SPPortfolio.scanPicker(St.audiences,St.newAudience)}<div class="ucp-entry-actions"><button type="button" class="sm-btn primary" data-st-new>${H(w('workshop_start'))}</button><button type="button" class="sm-btn" data-st-hub-go="roadmap">${H(SPPortfolio.t('roadmap'))}</button></div></div>
+        ${SPPortfolio.scanPicker(St.audiences,St.newAudience)}<div class="ucp-entry-actions"><button type="button" class="sm-btn primary" data-st-new>${ic('plus')}${H(w('workshop_start'))}</button><button type="button" class="sm-btn" data-st-hub-go="roadmap">${ic('roadmap')}${H(SPPortfolio.t('roadmap'))}</button></div></div>
         <ol class="st-workshop-path">${['visual_goal','visual_opportunity','visual_solution'].map(k => '<li>'+H(w(k))+'</li>').join('')}</ol></section>
       ${setupHtml()}${bar}
       ${!rows.length ? ''
       : shown.length ? `<div class="st-list" data-tour="studio-usecases">${cards}</div>`
       : `<div class="om-empty" data-tour="studio-usecases"><h3>${H(w('none_in_view'))}</h3><p>${H(w('none_in_view_p'))}</p></div>`}`;
+    void window.SPStudioTasks?.mount?.(body);
   }
 
   // ── Use case ───────────────────────────────────────────────────────────────
+  // How far the work itself has come. Looking back at an earlier step never locks a later one.
+  function reached(doc){
+    if ((doc.build_log || []).length) return 4;
+    if (((doc.playbook || {}).components || []).length) return 3;
+    if (((doc.process || {}).to_be || []).length) return 2;
+    return doc.selected ? 1 : 0;
+  }
+  function hasResult(doc){
+    const phase = doc.phase || 'discover';
+    if (phase === 'discover') return !!(doc.opportunities || []).length;
+    if (phase === 'design') return !!((doc.process || {}).to_be || []).length;
+    if (phase === 'playbook') return !!((doc.playbook || {}).components || []).length;
+    return true;
+  }
   function stepper(doc){
-    const cur = PHASES.indexOf(doc.phase || 'discover');
-    return `<ol class="st-stepper" data-tour="studio-steps">${PHASES.map((p, i) => `<li><button type="button" data-st-phase="${p}" aria-current="${i === cur ? 'step' : 'false'}" class="${i < cur ? 'done' : ''}" ${i > cur + 1 ? 'disabled' : ''}><span>${i + 1}</span>${H(w('p_' + p))}</button></li>`).join('')}</ol>`;
+    const cur = PHASES.indexOf(doc.phase || 'discover'), reach = reached(doc);
+    return `<ol class="st-stepper" data-tour="studio-steps">${PHASES.map((p, i) => `<li><button type="button" data-st-phase="${p}" aria-current="${i === cur ? 'step' : 'false'}" class="${i !== cur && i < reach ? 'done' : ''}" ${i > Math.max(cur + 1, reach) ? 'disabled' : ''}><span>${i !== cur && i < reach ? ic('check', 13) : i + 1}</span><b class="st-step-label">${H(w('p_' + p))}</b></button></li>`).join('')}</ol>`;
   }
   function interviewHtml(doc){
     if (!St.live && !['discover','design','playbook'].includes(doc.phase || 'discover')) return '';
@@ -393,14 +428,14 @@
     const question = design ? doc.process?.questions?.[0] || w('ask_design') : plan ? w('ask_playbook')
       : doc.questions?.[0] || (doc.opportunities?.length ? w('ask_chosen') : SPPortfolio.opening(doc));
     const voice = doc.owner === window.__GOV_ME__?.email ? window.synPulseVoice : null;
-    return `<section class="st-interview"><div><h2>${H(w(design ? 'deepdive' : plan ? 'plan_title' : 'quickscan'))}</h2>
+    return `<section class="st-interview ${hasResult(doc) && !St.live ? 'compact' : ''}"><div><h2>${H(w(design ? 'deepdive' : plan ? 'plan_title' : 'quickscan'))}</h2>
       <p class="st-interview-question">${H(question)}</p></div>
       ${doc.editable === false ? '' : `<div class="st-interview-actions">
-      ${voice ? `<button type="button" class="sm-btn primary" data-st-live aria-pressed="${!!St.live}" ${St.voiceStarting ? 'disabled' : ''}>${li('mic',16)} ${H(w(St.voiceStarting ? 'connecting' : St.live ? 'end_interview' : 'start_interview'))}</button>` : ''}
+      ${voice ? `<button type="button" class="sm-btn primary" data-st-live aria-pressed="${!!St.live}" ${St.voiceStarting ? 'disabled' : ''}>${ic(St.live ? 'stop' : 'mic')}${H(w(St.voiceStarting ? 'connecting' : St.live ? 'end_interview' : 'start_interview'))}</button>` : ''}
       ${St.live ? `<button type="button" class="sm-btn" data-st-voice-mic>${H(w(voice.muted ? 'unmute_mic' : 'mute_mic'))}</button>` : ''}
       ${St.live?.video ? `<button type="button" class="sm-btn" data-st-share="camera" hidden></button>
         <button type="button" class="sm-btn" data-st-share="screen" hidden></button>` : ''}
-      <button type="button" class="sm-btn" data-st-answer>${H(w('type_answer'))}</button></div>`}
+      <button type="button" class="sm-btn" data-st-answer>${ic('type')}${H(w('type_answer'))}</button></div>`}
       ${St.live?.video ? `<div class="st-interview-media">
         <div><p role="status" data-st-share-status></p></div>
         <div data-st-preview></div></div>` : ''}
@@ -412,16 +447,16 @@
     const canSend = ['discover', 'design', 'playbook'].includes(doc.phase || 'discover');
     const hasSpeech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
     return `<section class="st-conv" data-tour="studio-conversation" aria-label="${H(w('conv'))}">
-      <div class="st-notes" aria-live="polite">${notes.map(n => `<div class="st-note ${n.role}">${H(n.text)}</div>`).join('')}${St.busy ? `<div class="st-note agent st-thinking">${H(w('thinking'))}</div>` : ''}</div>
+      <div class="st-notes ${notes.length || St.busy ? '' : 'empty'}" aria-live="polite">${notes.map(n => `<div class="st-note ${n.role}">${H(n.text)}</div>`).join('')}${St.busy ? `<div class="st-note agent st-thinking">${H(w('thinking'))}</div>` : ''}</div>
       ${St.live ? `<div class="st-live-note"><strong>${H(w('captions'))}</strong><p data-st-caption></p></div>` : ''}
       ${St.live && St.live.tasks.length ? `<div class="st-live-tasks">${St.live.tasks.map(tk => `<div class="om-row"><span class="om-dot ${tk.status === 'done' ? 'ok' : tk.status === 'error' ? 'error' : 'new'}"></span><div class="om-row-main"><div class="om-row-title">${H(tk.title || '')}</div><div class="om-row-sub">${H(tk.status || '')}</div></div>${tk.session_id ? `<button type="button" class="sm-btn" data-st-open-session="${H(tk.session_id)}">${H(w('open_work'))}</button>` : ''}</div>`).join('')}</div>` : ''}
       ${doc.editable === false ? `<p class="om-small om-muted st-read-only" data-st-read-only>${H(w('read_only'))}</p>` : ''}
       ${canSend && doc.editable !== false ? `<form class="st-compose" data-st-send>
         <textarea name="input" rows="4" placeholder="${H(w(ph))}" aria-label="${H(w(ph))}">${H(St.draft)}</textarea>
         <div class="st-compose-actions">
-          ${hasSpeech ? `<button type="button" class="sm-btn" data-st-mic aria-pressed="${St.listening}">🎙 ${H(St.listening ? w('listening') : w('speak'))}</button>` : ''}
-          <button type="button" class="sm-btn" data-st-chat>${H(w('discuss'))}</button>
-          <button type="submit" class="sm-btn primary" ${St.busy ? 'disabled' : ''}>${H(w('send'))}</button>
+          ${hasSpeech ? `<button type="button" class="sm-btn" data-st-mic aria-pressed="${St.listening}">${ic(St.listening ? 'stop' : 'mic')}${H(St.listening ? w('listening') : w('speak'))}</button>` : ''}
+          <button type="button" class="sm-btn" data-st-chat>${ic('prompts')}${H(w('discuss'))}</button>
+          <button type="submit" class="sm-btn primary" ${St.busy ? 'disabled' : ''}>${ic('send')}${H(w('send'))}</button>
         </div></form>` : ''}
     </section>`;
   }
@@ -439,7 +474,7 @@
     const key = doc.id + ':' + s.id;
     return `<div class="om-row ${sel ? 'st-row-sel' : ''}"><span class="st-num st-num-wide">${H(s.label)}</span>
       <div class="om-row-main"><div class="om-row-title">${H(s.title)}</div><div class="om-row-sub">${H(s.how || '')}${s.test ? ' · ' + H(w('test')) + ': ' + H(s.test) : ''}</div></div>
-      <div class="om-row-actions"><span class="om-badge">${H(w('b_' + s.building_block))}</span><span class="om-small om-muted">${H(w('impact'))} ${s.impact} · ${H(w('effort'))} ${s.effort}</span>
+      <div class="om-row-actions">${block(s.building_block)}<span class="om-small om-muted">${H(w('impact'))} ${s.impact} · ${H(w('effort'))} ${s.effort}</span>
         <button type="button" class="sm-btn" data-st-backlog="${H(s.id)}" ${St.backlogged.has(key) ? 'disabled' : ''}>${H(St.backlogged.has(key) ? w('in_backlog') : w('to_backlog'))}</button>
         <button type="button" class="sm-btn ${sel ? 'primary' : ''}" data-st-select="${H(s.id)}">${H(sel ? w('chosen') : w('choose'))}</button></div></div>`;
   }
@@ -470,7 +505,7 @@
           <div class="st-node pain"><span class="st-node-kind">${H(w('n_opp'))}</span><strong>${H(o.title)}</strong>${o.evidence ? `<q>${H(o.evidence)}</q>` : ''}${o.cause ? `<span class="om-small om-muted">${H(w('cause'))}: ${H(o.cause)}</span>` : ''}</div>
           <div class="st-tree-sols">${sols.filter(s => s.opp.id === o.id).map(s => `<div class="st-node sol bb-${H(s.building_block)} ${doc.selected === s.id ? 'sel' : ''}">
             <span class="st-node-kind">${H(w('n_sol'))} ${H(s.label)}</span><strong>${H(s.title)}</strong>
-            <span class="st-node-meta"><span class="om-badge">${H(w('b_' + s.building_block))}</span><span>${H(w('impact'))} ${s.impact}</span><span>${H(w('effort'))} ${s.effort}</span></span>
+            <span class="st-node-meta">${block(s.building_block)}<span>${H(w('impact'))} ${s.impact}</span><span>${H(w('effort'))} ${s.effort}</span></span>
             ${s.test ? `<span class="om-small om-muted">${H(w('test'))}: ${H(s.test)}</span>` : ''}
             <span class="st-node-actions"><button type="button" class="sm-btn ${doc.selected === s.id ? 'primary' : ''}" data-st-select="${H(s.id)}">${H(doc.selected === s.id ? w('chosen') : w('choose'))}</button><button type="button" class="sm-btn" data-st-backlog="${H(s.id)}" ${St.backlogged.has(doc.id + ':' + s.id) ? 'disabled' : ''}>${H(St.backlogged.has(doc.id + ':' + s.id) ? w('in_backlog') : w('to_backlog'))}</button></span></div>`).join('')}</div>
         </div>`).join('')}</div></div>`;
@@ -478,11 +513,12 @@
   }
   function discoverHtml(doc){
     if (!(doc.opportunities || []).length) return guideHtml();
+    const picked = allSolutions(doc).find(s => s.id === doc.selected || s.opp.id === doc.selected);
     return `${St.oppView === 'matrix' ? `<h3>${H(w('goals'))}</h3><div class="st-goals">${(doc.goals || []).map(g => `<div class="om-card st-goal"><span class="st-node-kind">${H(w('n_goal'))}</span><strong>${H(g.name)}</strong><span class="om-muted om-small">${H(g.kpi)}</span>${g.baseline || g.target ? `<span class="st-kpi"><b>${H(g.baseline || '?')}</b> → <b>${H(g.target || '?')}</b></span>` : ''}</div>`).join('')}</div>` : ''}
-      <div class="om-section-head" style="margin-top:20px" data-tour="studio-opportunities"><h3>${H(w('compare'))}</h3><div class="om-seg" style="margin-left:auto">${['matrix', 'tree'].map(v => `<button type="button" aria-pressed="${St.oppView === v}" data-st-oppview="${v}">${H(w('view_' + v))}</button>`).join('')}</div></div>
+      <div class="om-section-head" style="margin-top:20px" data-tour="studio-opportunities"><h3>${H(w('compare'))}</h3><div class="om-seg" style="margin-left:auto">${['matrix', 'tree'].map(v => `<button type="button" aria-pressed="${St.oppView === v}" data-st-oppview="${v}">${ic(v, 15)}${H(w('view_' + v))}</button>`).join('')}</div></div>
       ${St.oppView === 'tree' ? treeHtml(doc) : matrixHtml(doc)}
-      <div class="om-value-actions" style="margin-top:8px"><button type="button" class="sm-btn" data-st-backlog-all>${H(w('all_to_backlog'))}</button></div>
-      <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-goto="design" ${doc.selected ? '' : 'disabled'}>${H(w('next_design'))}</button>${doc.selected && doc.editable !== false ? `<button type="button" class="sm-btn" data-st-prepare="${H(allSolutions(doc).find(x=>x.id===doc.selected||x.opp.id===doc.selected)?.id || '')}">${H(SPPortfolio.t('action'))}</button>` : ''}<button type="button" class="sm-btn" data-st-hub-go="roadmap">${H(SPPortfolio.t('roadmap'))}</button></div>`;
+      <div class="om-value-actions" style="margin-top:8px"><button type="button" class="sm-btn" data-st-backlog-all>${H(w('all_to_backlog'))}</button><button type="button" class="sm-btn" data-st-hub-go="roadmap">${ic('roadmap')}${H(SPPortfolio.t('roadmap'))}</button>${picked && doc.editable !== false ? `<button type="button" class="sm-btn" data-st-prepare="${H(picked.id)}">${H(SPPortfolio.t('action'))}</button>` : ''}</div>
+      <div class="st-next"><span class="st-next-label" title="${H(picked ? picked.title : '')}">${H(picked ? w('chosen') + ': ' + picked.title : w('choose_hint'))}</span><button type="button" class="sm-btn primary" data-st-goto="design" ${doc.selected ? '' : 'disabled'}>${H(w('next_design'))}</button></div>`;
   }
   function laneHtml(steps, toBe){
     return `<div class="st-lane">${(steps || []).map((s, i) => `<div class="st-step ${toBe ? 'bb-' + (s.building_block || 'human') : ''} ${!toBe && s.pain ? 'has-pain' : ''}">
@@ -490,7 +526,7 @@
         <span class="om-small om-muted">${H(s.actor)}${s.minutes ? ' · ' + s.minutes + ' min' : ''}</span>
         ${!toBe && (s.tools || []).length ? `<span class="st-tools">${s.tools.map(t => `<span class="st-tool">${H(t)}</span>`).join('')}</span>` : ''}
         ${!toBe && s.pain ? `<span class="om-small st-pain">${H(s.pain)}</span>` : ''}
-        ${toBe ? `<span class="om-badge">${H(w('b_' + (s.building_block || 'human')))}</span>${s.note ? `<span class="om-small">${H(s.note)}</span>` : ''}${(s.replaces || []).length ? `<span class="om-small om-muted">${H(w('replaces'))} ${H(s.replaces.join(', '))}</span>` : ''}${(s.reuse || []).length ? `<span class="om-small st-reuse">${H(w('reuse'))}: ${H(s.reuse.join(', '))}</span>` : ''}` : ''}
+        ${toBe ? `${block(s.building_block || 'human')}${s.note ? `<span class="om-small">${H(s.note)}</span>` : ''}${(s.replaces || []).length ? `<span class="om-small om-muted">${H(w('replaces'))} ${H(s.replaces.join(', '))}</span>` : ''}${(s.reuse || []).length ? `<span class="om-small st-reuse">${H(w('reuse'))}: ${H(s.reuse.join(', '))}</span>` : ''}` : ''}
       </div>`).join('')}</div>`;
   }
   const num = v => Number(v || 0).toLocaleString(lang() === 'en' ? 'en-GB' : 'nl-NL', {maximumFractionDigits: 1});
@@ -498,18 +534,18 @@
     const b = p.baseline || {}, f = p.frequency || {};
     if (!(p.as_is || []).length && !p.data_sensitivity) return '';
     const freq = f.count ? `${f.count} ${w('freq_' + (f.per || 'week'))}` : w('bl_freq_unknown');
-    const cell = (label, before, after) => `<div class="om-card st-bl"><span class="st-node-kind">${H(label)}</span><span class="st-kpi"><b>${H(before)}</b>${after !== undefined ? ` → <b>${H(after)}</b>` : ''}</span></div>`;
+    const cell = (key, label, before, after) => `<div class="om-card st-bl"><span class="st-node-kind st-with-ic">${ic(key, 14)}${H(label)}</span><span class="st-kpi"><b>${H(before)}</b>${after !== undefined ? ` → <b>${H(after)}</b>` : ''}</span></div>`;
     return `<h3>${H(w('bl_title'))}</h3><div class="st-bl-row" data-tour="studio-baseline">
-      ${cell(w('bl_freq'), freq)}
-      ${cell(w('bl_min'), b.minutes_before != null ? b.minutes_before + ' min' : w('unknown_time'), b.minutes_after != null ? b.minutes_after + ' min' : w('unknown_time'))}
-      ${b.hours_week_before != null ? cell(w('bl_hours'), num(b.hours_week_before) + ' u', b.hours_week_after != null ? num(b.hours_week_after) + ' u' : w('unknown_time')) : ''}
-      ${p.data_sensitivity ? `<div class="om-card st-bl st-data-${H(p.data_sensitivity)}"><span class="st-node-kind">${H(w('data'))}</span><b>${H(w('d_' + p.data_sensitivity))}</b>${p.data_note ? `<span class="om-small om-muted">${H(p.data_note)}</span>` : ''}</div>` : ''}
+      ${cell('repeat', w('bl_freq'), freq)}
+      ${cell('timer', w('bl_min'), b.minutes_before != null ? b.minutes_before + ' min' : w('unknown_time'), b.minutes_after != null ? b.minutes_after + ' min' : w('unknown_time'))}
+      ${b.hours_week_before != null ? cell('calendar', w('bl_hours'), num(b.hours_week_before) + ' u', b.hours_week_after != null ? num(b.hours_week_after) + ' u' : w('unknown_time')) : ''}
+      ${p.data_sensitivity ? `<div class="om-card st-bl st-data-${H(p.data_sensitivity)}"><span class="st-node-kind st-with-ic">${ic('shield', 14)}${H(w('data'))}</span><b>${H(w('d_' + p.data_sensitivity))}</b>${p.data_note ? `<span class="om-small om-muted">${H(p.data_note)}</span>` : ''}</div>` : ''}
     </div>`;
   }
   function designHtml(doc){
     const p = doc.process || {};
     const chosen = allSolutions(doc).find(s => s.id === doc.selected) || allSolutions(doc).find(s => s.opp.id === doc.selected);
-    const head = chosen ? `<div class="st-chosen"><span class="st-node-kind">${H(w('n_opp'))}</span> ${H(chosen.opp.title)}<br><span class="st-node-kind">${H(w('n_sol'))}</span> <strong>${H(chosen.title)}</strong> <span class="om-badge">${H(w('b_' + chosen.building_block))}</span></div>` : '';
+    const head = chosen ? `<div class="st-chosen"><span class="st-node-kind">${H(w('n_opp'))}</span> ${H(chosen.opp.title)}<br><span class="st-node-kind">${H(w('n_sol'))}</span> <strong>${H(chosen.title)}</strong> ${block(chosen.building_block)}</div>` : '';
     if (!(p.to_be || []).length) return `${head}<p class="om-muted">${H(w('ph_design'))}</p>`;
     return `${head}${baselineHtml(p)}<h3 style="margin-top:18px">${H(w('as_is'))}</h3>${laneHtml(p.as_is)}<h3 style="margin-top:18px">${H(w('to_be'))}</h3>${laneHtml(p.to_be, true)}
       ${p.exceptions?.length ? `<h3>${H(w('exception_h'))}</h3><ul class="st-exceptions">${p.exceptions.map(e => `<li><strong>${H(e.when)}</strong><span>${H([e.owner,e.action].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : ''}
@@ -517,17 +553,28 @@
       ${(p.questions || []).length ? `<div class="om-card st-questions"><strong>${H(w('open_q'))}</strong><ul>${p.questions.map(q => `<li>${H(q)}</li>`).join('')}</ul></div>` : ''}
       <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-playbook ${St.busy ? 'disabled' : ''}>${H(w('next_playbook'))}</button></div>`;
   }
+  // The common rhythms in words; anything else keeps showing only the cron field.
+  function cronText(value){
+    const m = /^(\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|1-5|[0-7])$/.exec(String(value || '').trim());
+    if (!m || +m[1] > 59 || +m[2] > 23) return '';
+    const t = m[2].padStart(2, '0') + ':' + m[1].padStart(2, '0');
+    if (m[3] !== '*') return m[4] === '*' && +m[3] >= 1 && +m[3] <= 31 ? w('cron_month', { d: m[3], t }) : '';
+    if (m[4] === '*') return w('cron_day', { t });
+    if (m[4] === '1-5') return w('cron_work', { t });
+    const d = new Date(2024, 0, 7 + (+m[4] % 7)).toLocaleDateString(lang() === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'long' });
+    return w('cron_week', { d, t });
+  }
   function compHtml(c, i){
     const f = (k, label, type, extra) => `<label class="om-field">${H(label)}<input data-st-f="${k}" data-i="${i}" ${type ? 'type="' + type + '"' : ''} value="${H(c[k] ?? '')}" ${extra || ''}></label>`;
     let fields = '';
-    if (c.type === 'task') fields = f('name', w('name')) + f('schedule', w('schedule')) + f('before_minutes', w('before'), 'number', 'min="0"') + f('review_minutes', w('now'), 'number', 'min="0"')
+    if (c.type === 'task') fields = f('name', w('name')) + `<label class="om-field">${H(w('schedule'))}<input data-st-f="schedule" data-i="${i}" value="${H(c.schedule ?? '')}"><span class="st-cron" data-st-cron aria-live="polite">${H(cronText(c.schedule))}</span></label>` + f('before_minutes', w('before'), 'number', 'min="0"') + f('review_minutes', w('now'), 'number', 'min="0"')
       + `<label class="om-field">${H(w('per'))}<select data-st-f="per" data-i="${i}">${['run', 'day', 'week'].map(p => `<option value="${p}" ${c.per === p ? 'selected' : ''}>${H(w('per_' + p))}</option>`).join('')}</select></label>`
       + `<label class="om-field wide">${H(w('prompt'))}<textarea data-st-f="prompt" data-i="${i}" rows="4">${H(c.prompt)}</textarea></label>`;
     else if (c.type === 'bot') fields = f('name', w('name')) + f('description', w('description')) + `<label class="om-field wide">${H(w('instructions'))}<textarea data-st-f="instructions" data-i="${i}" rows="4">${H(c.instructions)}</textarea></label>`;
     else if (c.type === 'skill') fields = f('name', w('name')) + f('description', w('description')) + `<label class="om-field wide">${H(w('content'))}<textarea data-st-f="content" data-i="${i}" rows="5">${H(c.content)}</textarea></label>`;
     else if (c.type === 'human') fields = f('name', w('name')) + f('who', w('who')) + f('what', w('what'));
     else fields = f('name', w('name')) + f('provider', w('provider')) + f('why', w('what'));
-    return `<div class="st-comp om-card ${c.include ? '' : 'off'}"><div class="st-comp-head"><span class="om-badge">${H(w('b_' + c.type))}</span><strong>${H(c.name)}</strong>
+    return `<div class="st-comp om-card ${c.include ? '' : 'off'}"><div class="st-comp-head">${block(c.type)}<strong>${H(c.name)}</strong>
         ${c.reuse ? `<span class="om-small st-reuse">${H(w('reuse'))}: ${H(c.reuse)}</span>` : ''}
         <label class="st-include"><input type="checkbox" data-st-include="${i}" ${c.include ? 'checked' : ''}> ${H(w('include'))}</label></div>
       <div class="om-value-form">${fields}</div></div>`;
@@ -552,16 +599,16 @@
     const done = (doc.build_log || []).length > 0;
     return `<h3>${H(w('dry_title'))}</h3><p class="om-small om-muted">${H(w('dry_note'))}</p>
       <div class="om-card" style="padding:4px 0">${comps.map(c => { const b = log[c.key]; return `<div class="om-row">
-        <span class="om-dot ${b ? (b.status === 'ok' ? 'ok' : b.status === 'failed' ? 'error' : 'paused') : 'new'}"></span>
+        <span class="st-type ${b ? (b.status === 'ok' ? 'ok' : b.status === 'failed' ? 'error' : 'paused') : 'new'}">${ic(c.type)}</span>
         <div class="om-row-main"><div class="om-row-title">${H(c.name)}</div><div class="om-row-sub">${H(c.reuse ? w('a_reuse') + ': ' + c.reuse + ' · ' : '')}${H(w('a_' + c.type))}${c.type === 'task' ? ` · ${c.before_minutes}→${c.review_minutes} min/${w('per_' + c.per)}` : ''}</div></div>
         <div class="om-row-actions">${b ? `<span class="om-badge ${b.status === 'ok' ? 'ok' : b.status === 'failed' ? 'error' : ''}">${H(w(b.status === 'ok' ? 'built' : b.status))}</span>${b.error ? `<span class="om-small om-muted">${H(b.error)}</span>` : ''}` : ''}</div></div>`; }).join('')}</div>
       ${St.building ? `<p class="om-small">${H(w('building'))}</p>` : done
         ? `<div class="om-value-actions"><button type="button" class="sm-btn" data-st-nav="tasks">${H(w('open_task'))}</button><button type="button" class="sm-btn" data-st-nav="skills">${H(w('open_skills'))}</button><button type="button" class="sm-btn" data-st-nav="kanban">${H(w('open_kanban'))}</button>${comps.some(c => c.type === 'connection') ? `<button type="button" class="sm-btn" data-st-nav="integrations">${H(w('open_conn'))}</button>` : ''}<button type="button" class="sm-btn primary" data-st-goto="measure">${H(w('p_measure'))}</button></div>`
-        : `<div class="st-confirm" data-tour="studio-build"><span>${H(w('confirm_build'))}</span><button type="button" class="sm-btn primary" data-st-build>${H(w('build'))}</button></div>`}`;
+        : `<div class="st-confirm" data-tour="studio-build"><span>${H(w('confirm_build'))}</span><button type="button" class="sm-btn primary" data-st-build>${ic('custom')}${H(w('build'))}</button></div>`}`;
   }
   function measureHtml(doc){
     const ok = (doc.build_log || []).filter(b => b.status === 'ok');
-    return `<p class="om-intro">${H(w('measure_intro'))}</p><div class="om-card" style="padding:4px 0">${ok.map(b => `<div class="om-row"><span class="om-dot ok"></span><div class="om-row-main"><div class="om-row-title">${H(b.ref)}</div><div class="om-row-sub">${H(w('b_' + b.type))}</div></div></div>`).join('')}</div>
+    return `<p class="om-intro">${H(w('measure_intro'))}</p><div data-stk-panel="usecase" data-stk-id="${H(doc.id)}"></div>${ok.length ? `<h3>${H(w('built_h'))}</h3><div class="om-card" style="padding:4px 0">${ok.map(b => `<div class="om-row"><span class="st-type ok">${ic(b.type)}</span><div class="om-row-main"><div class="om-row-title">${H(b.ref)}</div><div class="om-row-sub">${H(w('b_' + b.type))}</div></div></div>`).join('')}</div>` : ''}
       <div class="om-value-actions"><button type="button" class="sm-btn primary" data-st-make-pb>${H(w('make_pb'))}</button><button type="button" class="sm-btn" data-st-nav="tasks">${H(w('open_task'))}</button><button type="button" class="sm-btn" data-st-nav="management">${H(w('open_mgmt'))}</button></div>`;
   }
   // Who from the supplier works on this use case. Only assigned partners can be chosen.
@@ -575,17 +622,21 @@
   }
   function renderDoc(){
     const doc = St.doc;
-    const body = head(`<button type="button" class="sm-btn" data-st-conv-toggle aria-pressed="${St.convOpen}">${H(St.convOpen ? w('conv_hide') : w('conv_show'))}</button>${(doc.deletable ?? doc.editable) ? `<button type="button" class="sm-btn st-quiet-danger" data-st-delete>${H(w('delete'))}</button>` : ''}`,
+    const body = head(`<button type="button" class="sm-btn" data-st-conv-toggle aria-pressed="${St.convOpen}">${ic('prompts')}${H(St.convOpen ? w('conv_hide') : w('conv_show'))}</button>${(doc.deletable ?? doc.editable) ? `<button type="button" class="sm-btn st-quiet-danger" data-st-delete>${ic('trash')}${H(w('delete'))}</button>` : ''}`,
       w('tab_uc'));
     const r = root(); const t = r && r.querySelector('[data-st-title-h]');
     if (t && !(document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-st-title]'))) t.innerHTML = `<button type="button" class="st-crumb" data-st-back>${H(w('back'))}</button><span class="st-crumb-sep" aria-hidden="true">/</span><input class="st-crumb-input" data-st-title value="${H(doc.title)}" placeholder="${H(w('title_ph'))}" aria-label="${H(w('title_ph'))}" ${doc.editable ? '' : 'readonly'}>`;
     if (!body) return;
+    // The result comes first once there is one; an empty step starts with the question and the text box.
+    const result = hasResult(doc), conv = St.convOpen || St.live || !result ? convHtml(doc) : '';
     const canvas = { discover: discoverHtml, design: designHtml, playbook: playbookHtml, build: buildHtml, measure: measureHtml }[doc.phase || 'discover'](doc);
+    const tasks = doc.phase === 'measure' ? '' : `<div data-stk-panel="usecase" data-stk-id="${H(doc.id)}" data-stk-linked></div>`;
     body.innerHTML = `<div class="st-top">${stepper(doc)}
         <div class="st-picks">${doc.scan_scope ? `<span class="ucp-scope">${H(SPPortfolio.t(doc.scan_scope))}${doc[doc.scan_scope] ? ' · '+H(St.audiences?.[doc.scan_scope]?.[doc[doc.scan_scope]] || doc[doc.scan_scope]) : ''}</span>` : `<label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team ${doc.editable === false ? 'disabled' : ''}><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label>`}
         ${consultantPick(doc)}</div></div>
-      ${interviewHtml(doc)}<div class="st-layout ${St.convOpen || St.live ? '' : 'conv-closed'}">${St.convOpen || St.live ? convHtml(doc) : ''}<section class="st-canvas" aria-live="polite">${St.busy ? `<p class="st-generation" role="status">${H(w('generating_'+St.busy))}</p>` : ''}${canvas}</section></div>`;
+      ${interviewHtml(doc)}<div class="st-layout ${conv ? '' : 'conv-closed'} ${result ? '' : 'is-blank'}">${result ? '' : conv}<section class="st-canvas" aria-live="polite">${St.busy ? `<p class="st-generation" role="status">${H(w('generating_'+St.busy))}</p>` : ''}${canvas}${tasks}</section>${result ? conv : ''}</div>`;
     window.SPVisualBoards?.useCase(body.querySelector('.st-canvas'),doc);
+    void window.SPStudioTasks?.mount?.(body);
     const notes = body.querySelector('.st-notes');
     const caption = body.querySelector('[data-st-caption]');
     if (caption) caption.textContent = St.live?.caption || '';
@@ -598,7 +649,73 @@
     if (cur === 'organisation') return window.SPOrg && window.SPOrg.view && window.SPOrg.view() === 'manage' ? 'teams' : 'chart';
     return St.tab;
   }
+  // One order for the sidebar and the tiles on the home page: from idea to plan, what is reusable, the organisation.
+  const SECTIONS = [['', ['home', 'me']], ['nav_discover', ['usecases', 'backlog', 'roadmap', 'jobs']], ['nav_library', ['playbooks', 'prompts']], ['nav_org', ['profile', 'chart', 'teams', 'mgmt']]];
+  const ICONS = {
+    home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+    me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    usecases: '<path d="M9 18h6M10 22h4M15.1 14c.2-1 .7-1.7 1.4-2.5A5.9 5.9 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.8 1.2 1.5 1.4 2.5"/>',
+    backlog: '<path d="M11 6h10M11 12h10M11 18h10M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+    roadmap: '<path d="M3 5h8M8 12h9M13 19h8"/><path d="M3 2v20" opacity=".45"/>',
+    playbooks: '<path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    prompts: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 8h8M8 12h5"/>',
+    profile: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 22v-6h4v6"/>',
+    chart: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-4h14v4M12 8v4"/>',
+    teams: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9"/>',
+    mgmt: '<path d="M3 3v18h18M8 17v-5M13 17V7M18 17v-8"/>',
+    // building blocks of a solution
+    task: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    skill: '<path d="M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
+    bot: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9V5M9 14v1.500M15 14v1.500M2 14v2M22 14v2"/><circle cx="12" cy="3.500" r="1.500"/>',
+    connection: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v4a6 6 0 0 1-12 0V8z"/>',
+    custom: '<path d="M14.700 6.300a1 1 0 0 0 0 1.400l1.600 1.600a1 1 0 0 0 1.400 0l3.800-3.800a6 6 0 0 1-7.900 7.900l-6.900 6.900a2.100 2.100 0 0 1-3-3l6.900-6.900a6 6 0 0 1 7.900-7.900z"/>',
+    // actions
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    type: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.500h.01M18 12.500h.01M8 15.500h8"/>',
+    trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    edit: '<path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16zM13.500 6.500l4 4"/>',
+    play: '<path d="M7 4.500v15l12-7.500z"/>',
+    send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>',
+    spark: '<path d="m12 3 1.900 5.100L19 10l-5.100 1.900L12 17l-1.900-5.100L5 10l5.100-1.900zM19 16v4M17 18h4"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m21 16-5-5L6 20"/>',
+    video: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 7-4v10l-7-4"/>',
+    // figures and views
+    repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
+    timer: '<circle cx="12" cy="14" r="8"/><path d="M12 14l3-3M10 2h4"/>',
+    calendar: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',
+    shield: '<path d="M12 2.500 20 6v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z"/>',
+    matrix: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    tree: '<rect x="2" y="9" width="6" height="6" rx="1"/><rect x="16" y="3" width="6" height="6" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/><path d="M8 12h4M16 6h-2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    // scheduled tasks
+    link: '<path d="M10 13.5a4.5 4.5 0 0 0 6.8.5l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4L11.7 6.3M14 10.5a4.5 4.5 0 0 0-6.8-.5l-2.8 2.8a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5"/>',
+    unlink: '<path d="m12.5 5.5.7-.7a4.5 4.5 0 0 1 6.4 6.4l-.7.7M11.5 18.5l-.7.7a4.5 4.5 0 0 1-6.4-6.4l.7-.7M9 15l1.5-1.5M13.5 10.5 15 9M4 4l16 16"/>',
+    alert: '<path d="M12 8v5M12 16.5h.01M10.3 3.9 2.5 17.5A2 2 0 0 0 4.2 20.5h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    pause: '<path d="M9 6v12M15 6v12"/>'
+  };
+  ICONS.human = ICONS.me; ICONS.usecase = ICONS.usecases; ICONS.playbook = ICONS.playbooks; ICONS.prompt = ICONS.prompts; ICONS.agent = ICONS.spark; ICONS.jobs = ICONS.task;
+  // Every Studio icon is decorative: the text next to it carries the meaning.
+  const icon = (key, size = 18, cls = 'st-side-icon') => `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[key] || ''}</svg>`;
+  const ic = (key, size = 16) => icon(key, size, 'st-ic');
+  const block = key => `<span class="om-badge st-block">${ic(key, 13)}${H(w('b_' + key))}</span>`;
+  const sectionName = key => key === 'roadmap' ? SPPortfolio.t('roadmap') : w({ usecases: 'tab_uc', backlog: 'tab_backlog', playbooks: 'tab_pb' }[key] || 'nav_' + key);
+  const canOpen = (key, me) => key === 'chart' ? !!me.can_view : key === 'teams' || key === 'mgmt' ? !!me.can_manage
+    : key === 'jobs' ? !!St.jobsOpen && (!window.SynthPulseWorkspace || !!window.SynthPulseWorkspace.permitted('tasks')) : true;
+  const count = k => (k === 'usecases' ? (St.list || []).length : St.counts[k]) || null;
+  function launchHtml(){
+    const me = St.me || {};
+    return `<section class="st-launch" aria-label="${H(w('launch_h'))}">${SECTIONS.slice(1).map(([label, keys]) => `<div class="st-launch-group"><div class="st-launch-label" role="heading" aria-level="3">${H(w(label))}</div>${keys.filter(k => canOpen(k, me)).map(k => `<button type="button" class="st-launch-item" data-wp-studio="${k}">${icon(k)}<span class="st-launch-text"><strong>${H(sectionName(k))}</strong><span>${H(w('l_' + k))}</span></span>${count(k) ? `<span class="om-side-count">${H(count(k))}</span>` : ''}</button>`).join('')}</div>`).join('')}</section>`;
+  }
   function renderSide(){
+    const launch = root()?.querySelector('[data-st-launch]');
+    if (launch) { const html = launchHtml(); if (launch.dataset.sig !== html) { launch.dataset.sig = html; launch.innerHTML = html; } }
     const panel = $id('panelStudio');
     if (!panel) return;
     let box = panel.querySelector('.om-side');
@@ -609,7 +726,7 @@
         if (!b) return;
         const go = b.dataset.stHub;
         if ((go || b.dataset.stSideOpen || b.hasAttribute('data-st-side-new')) && typeof _isDesktopWidth === 'function' && !_isDesktopWidth() && typeof closeMobileSidebar === 'function') closeMobileSidebar();
-        if (go === 'home' || go === 'roadmap' || go === 'usecases' || go === 'backlog' || go === 'playbooks' || go === 'prompts' || go === 'profile' || go === 'me' || go === 'progress' || go === 'plan') {
+        if (go === 'jobs' || go === 'home' || go === 'roadmap' || go === 'usecases' || go === 'backlog' || go === 'playbooks' || go === 'prompts' || go === 'profile' || go === 'me' || go === 'progress' || go === 'plan') {
           if (St.live || St.voiceStarting) await stopLive(false);
           St.tab = go; St.doc = null;
           if (go === 'progress') { St.progress = null; void loadProgress(); }
@@ -633,13 +750,12 @@
     const me = St.me || {};
     // A partner with the role qa only reads: the screens offer no new use case that the server would refuse.
     document.documentElement.classList.toggle('sp-studio-reads-only', !!(me.partner && me.partner.role === 'qa' && me.scope === 'none'));
-    const item = (key, label, count, flag) => `<button type="button" data-st-hub="${key}" aria-current="${sec === key && !(key === 'usecases' && St.doc)}">${flag ? '<span class="om-side-flag" aria-hidden="true"></span>' : ''}${H(label)}${count != null ? `<span class="om-side-count">${H(count)}</span>` : ''}</button>`;
+    const item = (key, label, count, flag) => `<button type="button" data-st-hub="${key}" aria-current="${sec === key && !(key === 'usecases' && St.doc && rows.some(r => r.id === St.doc.id))}">${icon(key)}<span class="st-side-text">${H(label)}</span>${flag ? `<span class="om-side-flag" role="img" aria-label="${H(w('nav_todo'))}" title="${H(w('nav_todo'))}"></span>` : ''}${count != null ? `<span class="om-side-count">${H(count)}</span>` : ''}</button>`;
     const rows = (St.list || []).slice(0, 5);
     box.setAttribute('aria-label', w('studio'));
-    box.innerHTML = `<button type="button" class="st-side-new" data-st-side-new>＋ ${H(w('new_uc'))}</button>
-      <div class="om-side-label">${H(w('nav_work'))}</div>
-      ${item('home', w('nav_home'))}${item('me', w('nav_me'), null, St.personEmpty)}${item('usecases', w('tab_uc'), (St.list || []).length || null)}${item('roadmap', SPPortfolio.t('roadmap'))}${item('backlog', w('tab_backlog'), St.counts.backlog || null)}${window.SPPlan ? item('plan', w('nav_plan')) : ''}${item('playbooks', w('tab_pb'), St.counts.playbooks || null)}${item('prompts', w('nav_prompts'), St.counts.prompts || null)}
-      <div class="om-side-label">${H(w('nav_org'))}</div>${item('profile', w('nav_profile'), null, St.profileEmpty && me.can_manage)}${me.can_manage || me.partner ? item('progress', w('nav_progress')) : ''}${me.can_view ? item('chart', w('nav_chart')) : ''}${me.can_manage ? item('teams', w('nav_teams')) + item('mgmt', w('nav_mgmt')) : ''}
+    box.innerHTML = `<button type="button" class="st-side-new" data-st-side-new><span aria-hidden="true">＋</span> ${H(w('new_uc'))}</button>
+      ${SECTIONS.map(([label, keys]) => { const list = keys.filter(k => canOpen(k, me)); return list.length ? `${label ? `<div class="om-side-label">${H(w(label))}</div>` : '<div class="st-side-gap"></div>'}${list.map(k => item(k, sectionName(k), count(k), (k === 'me' && St.personEmpty) || (k === 'profile' && St.profileEmpty && me.can_manage))).join('')}` : ''; }).join('')}
+      ${window.SPPlan ? item('plan', w('nav_plan')) : ''}${me.can_manage || me.partner ? item('progress', w('nav_progress')) : ''}
       ${window.SPPartners ? window.SPPartners.teamHtml(true) : ''}
       ${rows.length ? `<div class="om-side-label">${H(w('nav_recent'))}</div>` + rows.map(r => `<button type="button" class="st-side-recent" data-st-side-open="${H(r.id)}" aria-current="${!!(St.doc && St.doc.id === r.id && sec === 'usecases')}"><span class="st-side-recent-title ${r.title ? '' : 'st-side-untitled'}">${H(r.title || w('untitled'))}</span><span class="om-side-count">${H(w('p_' + (r.phase || 'discover')))}</span></button>`).join('') : ''}
       <button type="button" class="st-side-help" data-help-guide="${sec === 'mgmt' ? 'management' : (sec === 'chart' || sec === 'teams') ? 'organisation' : 'studio'}">${H(w('nav_help'))}</button>`;
@@ -688,12 +804,22 @@
           if (doc.team) value.team = doc.team;
           value.use_case = doc.id;      // measured savings add up per use case
           const prompt = `${c.prompt}\n\nCATEGORY: ${teamName || 'Studio'}`;
-          const res = await post('/api/crons/create', { name: c.name, prompt, schedule: c.schedule, deliver: 'local', enabled: false, value, category: teamName || 'Studio' });
+          // Once: api() repeats a POST after a network error, and that would make a second task.
+          const once = (path, body) => call(path, { method: 'POST', retries: 0, body: JSON.stringify(body) });
+          const res = await once('/api/crons/create', { name: c.name, prompt, schedule: c.schedule, deliver: 'local', enabled: false, value, category: teamName || 'Studio' })
+            .catch(e => { throw e?.status ? e : Error(w('task_unsure')); });
           row.ref = (res.job && res.job.name) || c.name;
-          const bot = c.bot && botSlugs[slug(c.bot)];
-          if (bot && res.job) {
-            await post('/api/crons/assign', { job_id: res.job.id, owner_profile: res.job.owner_profile || 'default', bot });
-            row.ref += ' → ' + bot;
+          if (res.job) {
+            // A new task is stored with the active bot; the other bot is only named on it.
+            const store = window.SPStudioTasks?.activeStore?.() || (typeof _cronActiveBotName === 'function' && _cronActiveBotName()) || 'default';
+            const bot = c.bot && botSlugs[slug(c.bot)], notes = [];
+            Object.assign(row, { job_id: res.job.id, store });
+            if (window.SPStudioTasks && !await window.SPStudioTasks.linkCreated(res.job, store, 'usecase', doc.id)) notes.push(w('task_not_linked'));
+            if (bot) {
+              try { await once('/api/crons/assign', { job_id: res.job.id, owner_profile: store, bot }); row.ref += ' → ' + bot; }
+              catch (_e) { notes.push(w('task_no_bot', { bot: c.bot })); }
+            }
+            if (notes.length) row.error = notes.join(' ');
           }
         } else if (c.type === 'skill') {
           const slug = String(c.name || c.key).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || c.key;
@@ -878,11 +1004,24 @@
     rec.onerror = () => { St.listening = false; St.rec = null; render(); };
     St.rec = rec; St.listening = true; rec.start(); render();
   }
+  // Starting twice should not leave a trail of empty quickscans: reopen the untouched one for the same audience.
+  async function untouched(scan){
+    const me = String(window.__GOV_ME__?.email || '').toLowerCase();
+    const row = me && (St.list || []).find(r => String(r.owner || '').toLowerCase() === me && !r.title && !r.voice_session && !r.components
+      && (r.phase || 'discover') === 'discover' && r.scan_scope === scan.scan_scope && (r.team || '') === (scan.team || '') && (r.department || '') === (scan.department || ''));
+    if (!row) return null;
+    try {
+      const doc = await call('/api/studio/usecase?id=' + encodeURIComponent(row.id));
+      return doc.editable && !doc.title && !(doc.notes || []).length && !(doc.opportunities || []).length && !(doc.goals || []).length ? doc : null;
+    } catch (_e) { return null; }
+  }
   function bind(){
     const r = root();
     if (!r || r.dataset.stBound) return;
     r.dataset.stBound = '1';
-    r.addEventListener('input', ev => { if (ev.target.matches('[data-st-send] textarea')) St.draft = ev.target.value; });
+    r.addEventListener('input', ev => {
+      if (ev.target.dataset.stF === 'schedule') { const hint = ev.target.parentElement.querySelector('[data-st-cron]'); if (hint) hint.textContent = cronText(ev.target.value); }
+      if (ev.target.matches('[data-st-send] textarea')) St.draft = ev.target.value; });
     r.addEventListener('change', async ev => {
       const el = ev.target;
       if (el.hasAttribute('data-st-audience')) { St.newAudience = el.value; SPPortfolio.updateHint(el); }
@@ -923,7 +1062,7 @@
         if (St.live || St.voiceStarting) await stopLive(false);
         St.voiceError = false; St.oppView = 'tree'; St.draft = '';
         if (St.tab === 'home' || St.tab === 'progress') { St.backTab = St.tab; St.tab = 'usecases'; await loadList(); render(); return; }
-        try { St.doc = await post('/api/studio/usecase', SPPortfolio.scanPayload(r.querySelector('[data-st-audience]')?.value || St.newAudience)); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); }
+        try { const scan = SPPortfolio.scanPayload(r.querySelector('[data-st-audience]')?.value || St.newAudience); const blank = await untouched(scan); if (blank) toast(w('resumed')); St.doc = blank || await post('/api/studio/usecase', scan); St.tab = 'usecases'; St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); }
         render(); return;
       }
       if (b.dataset.stOpen) { await open(b.dataset.stOpen); return; }
@@ -967,8 +1106,10 @@
   });
 
   window.SPStudio = {
+    launchHtml,
+    icon: ic,
     prepare,
-    openUseCase: async (id) => { St.backTab = ['home','roadmap'].includes(St.tab) && _currentPanel === 'studio' ? St.tab : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
+    openUseCase: async (id) => { St.backTab = ['home','roadmap','jobs'].includes(St.tab) && _currentPanel === 'studio' ? St.tab : ''; St.tab = 'usecases'; if (typeof switchPanel === 'function') await switchPanel('studio'); await open(id); },
     leave: () => { if (St.live || St.voiceStarting) void stopLive(false); },
     setTab: (tab) => { if (St.live || St.voiceStarting) void stopLive(false); St.tab = tab; St.doc = null; if (tab === 'progress') { St.progress = null; void loadProgress(); } render(); },
     load: async () => {
@@ -983,6 +1124,6 @@
     },
     renderSide: async () => { if (St.list === null) await Promise.all([loadList(), loadCounts()]); renderSide(); },
     refreshCounts: async () => { await loadCounts(); renderSide(); },
-    newForTeam: async (team) => { if (St.live || St.voiceStarting) await stopLive(false); St.voiceError = false; St.oppView = 'tree'; St.draft = ''; St.presetTeam = team || ''; St.doc = null; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', St.presetTeam ? {scan_scope:'team',team:St.presetTeam} : {scan_scope:'individual'}); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); } render(); }
+    newForTeam: async (team) => { if (St.live || St.voiceStarting) await stopLive(false); St.voiceError = false; St.oppView = 'tree'; St.draft = ''; St.presetTeam = team || ''; St.doc = null; St.tab = 'usecases'; St.backTab = ''; if (typeof switchPanel === 'function') await switchPanel('studio'); bind(); try { St.doc = await post('/api/studio/usecase', St.presetTeam ? {scan_scope:'team',team:St.presetTeam} : {scan_scope:'individual'}); St.presetTeam = ''; St.newAudience = 'individual'; } catch (e) { toast(errMsg(e)); } render(); }
   };
 })();

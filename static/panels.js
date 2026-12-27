@@ -2352,6 +2352,7 @@ function _renderCronDetail(job){
         <div class="detail-row"><div class="detail-row-label">${esc(t('cron_mode_label') || 'Mode')}</div><div class="detail-row-value"><span class="detail-badge cron-mode-badge ${isNoAgent ? 'script' : 'agent'}" id="cronJobMode">${esc(cronJobMode)}</span></div></div>
         ${isNoAgent ? '' : `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_model_label'))}</div><div class="detail-row-value">${modelProvider}</div></div>`}
         ${botRow}
+        ${window.SPStudioTasks?.jobRowHtml?.(job) || ''}
         ${showOwnerRow && _cronProfileName(job.profile) ? `<div class="detail-row"><div class="detail-row-label">${esc(t('cron_profile_label') || 'Profile')}</div><div class="detail-row-value"><span class="detail-badge active" title="${esc(profileTitle)}">${esc(profileLabel)}</span></div></div>` : ''}
         ${_cronNotifyDetailRowHtml(job)}
         ${skillsRow}
@@ -8347,7 +8348,7 @@ const _botScoutViews=new WeakMap();
 const _BOT_SCOUT_MAX=12,_BOT_SCOUT_TOPIC_MAX=80,_BOT_SCOUT_PROMPT_MAX=2000,_BOT_SCOUT_SPACES_MAX=6;
 const _BOT_SCOUT_TEMPLATES=['agenda','tasks','research','technical'];
 function _scoutFrequencyOptions(value, inherit=false){
-  return [...(inherit?['']:[]),'hourly','3h','6h','12h','daily','weekdays'].map(v=>`<option value="${v}" ${v===value?'selected':''}>${esc(t('bot_scout_frequency_'+(v||'inherit')))}</option>`).join('');
+  return [...(inherit?['']:[]),'hourly','3h','6h','12h','daily','weekdays','scout20','scout20_workdays'].map(v=>`<option value="${v}" ${v===value?'selected':''}>${esc(t('bot_scout_frequency_'+(v||'inherit')))}</option>`).join('');
 }
 function _botScoutActor(){return String(window.__GOV_ME__?.email||'').trim().toLowerCase();}
 function _botScoutPerson(p,person){
@@ -8382,6 +8383,11 @@ function _botScoutCapture(){
 }
 function _botScoutIsBusy(){return !!(_currentProfileDetail&&_botScoutViews.get(_currentProfileDetail)?.busy);}
 function _botScoutSchedule(frequency,time){
+  if(frequency==='scout20'||frequency==='scout20_workdays'){
+    const [hour,minute]=time.split(':').map(Number),start=Math.min(hour,14);
+    const clock=(h,m)=>String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+    return t('bot_scout_frequency_'+frequency)+' · '+clock(start,minute%30)+'–'+clock(start+9,minute%30+30);
+  }
   // Hourly cron uses only the minute; do not imply a once-daily start time.
   return frequency==='hourly'?t('bot_scout_hourly_summary').replace('{minute}',time.slice(3)):
     t('bot_scout_schedule_summary').replace('{frequency}',t('bot_scout_frequency_'+frequency)).replace('{time}',time);

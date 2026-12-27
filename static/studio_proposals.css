@@ -1,0 +1,66 @@
+/* Proposals on the backlog (static/studio_proposals.js). */
+.stp{margin-bottom:12px}
+.stp[hidden]{display:none}
+.stp-card{padding:18px 0 4px}
+.stp-head{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-start;justify-content:space-between;padding:0 18px 14px}
+.stp-head>div:first-child{flex:1 1 320px;min-width:0}
+.stp-head h3{margin:0 0 4px}
+.stp-head p{margin:0;max-width:62ch;color:var(--muted);font-size:12.5px;line-height:1.5}
+.stp-audience{flex:0 1 300px;min-width:0}
+.stp-audience label{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--text)}
+.stp-audience select{flex:1 1 auto;min-width:0}
+.stp-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--border)}
+.stp-row{gap:12px 20px;padding:14px 18px}
+.stp-row .om-row-title{font-size:14px}
+.stp-row .om-row-actions{flex:0 0 auto;flex-wrap:nowrap;gap:8px}
+.stp-row .om-row-actions .sm-btn{min-height:34px!important}
+.stp-why{margin-top:3px;color:var(--muted);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.stp-why b{font-weight:600;color:var(--text)}
+.stp-row .om-chips{align-items:center;gap:4px 10px;margin-top:8px}
+.stp-source{color:var(--muted);font-size:12px}
+.stp-more{display:block;padding:12px 18px!important;border-top:1px solid var(--border)!important;width:100%}
+.stp-undo{justify-content:space-between;color:var(--muted);font-size:13px}
+.stp-undo span{min-width:0;overflow-wrap:anywhere}
+.stp-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;color:var(--muted);font-size:13px}
+.stp-line .om-dot{flex:none}
+.stp-line .om-dot+span{flex:1 1 0;min-width:0}
+.stp-card>.stp-line{padding:0 18px 12px}
+.stp .om-link,.sp-today-undo .om-link{flex:0 0 auto;font-size:13px}
+@media (prefers-reduced-motion:reduce){.stp .st-pulse{animation:none}}
+@container studio-workspace (max-width:680px){
+  .stp-audience{flex-basis:100%}
+  .stp-row{flex-wrap:wrap}
+  .stp-row .om-row-main{flex-basis:100%}
+}
+@media (max-width:680px){
+  .stp-row .om-row-actions,.stp-row .om-row-actions .sm-btn{flex:1 1 0}
+  .stp-row .om-row-actions{flex-basis:100%}
+  .stp .sm-btn,.stp-row .om-row-actions .sm-btn,.stp .om-link,.stp-audience select{min-height:44px!important}
+}
+
+/* Tasks that keep failing, in the card "Wacht op jou" on the overview (static/today.js). */
+.sp-today-failing{border-top:1px solid var(--border);padding-top:14px}
+.sp-today-note+.sp-today-failing{margin-top:-4px}
+[data-today-waiting]>.sp-today-failing:first-child{border-top:0;padding-top:0}
+.sp-today-failing h4{display:flex;align-items:center;gap:8px;margin:0;padding:0 20px 4px;font-size:13px;font-weight:650;color:var(--text)}
+.sp-today-failing-n{color:var(--error);font-variant-numeric:tabular-nums}
+/* The name shares its line with the hide button; the line below it and the buttons take the full width. */
+.sp-today-failing .sp-today-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start}
+.sp-today-failing .sp-today-item{display:contents}
+.sp-today-failing .sp-today-item-sub{grid-column:1/-1;white-space:normal}
+.sp-today-task{display:block;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.sp-today-task:hover .sp-today-item-title{text-decoration:underline;text-underline-offset:3px}
+.sp-today-task:disabled{cursor:default}
+.sp-today-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.sp-today-failing .sp-today-acts .sm-btn{text-decoration:none!important;min-height:36px!important;padding:0 13px!important;font-size:12.5px!important}
+.sp-today-failing .sp-today-hide{grid-area:1/2;width:36px;min-height:36px!important;margin:-6px -6px -6px 0;padding:0!important;border-color:transparent!important;background:none!important;box-shadow:none!important;color:var(--muted)}
+.sp-today-failing .sp-today-hide:hover{color:var(--text);border-color:var(--border)!important}
+.sp-today-failing .sp-today-more{display:block}
+.sp-today-undo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;padding:0 20px 16px;color:var(--muted);font-size:13px}
+.sp-today-undo span{min-width:0;overflow-wrap:anywhere}
+@media (max-width:680px){
+  .sp-today-failing .sp-today-acts .sm-btn,.sp-today-failing .om-link{min-height:44px!important}
+  .sp-today-failing .sp-today-hide{width:44px;min-height:44px!important;margin:-10px -10px -10px 0}
+  /* A bigger touch area without pushing the lines apart. */
+  .sp-today-task{padding:10px 0;margin:-10px 0}
+}

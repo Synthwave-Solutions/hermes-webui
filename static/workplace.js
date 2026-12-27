@@ -759,10 +759,10 @@
       ${allowed('tasks') ? recentHtml('recent_runs','task',runs,pendingKinds().has('task') ? 'loading' : Wp.runsReadable ? 'no_runs' : 'failed') : ''}</div>`;
   }
   function shortcuts() {
-    const actions = [['projects','projects','projects'],['profiles','chart','chart'],['tasks','agenda','agenda']];
-    return '<div class="wp-shortcuts">'+actions.filter(([panel])=>allowed(panel)).map(([,target,label])=>
-      `<button type="button" class="sm-btn" data-wp-go="${target}">${H(w(label))}</button>`).join('')+
-      `<button type="button" class="sm-btn" data-wp-go="navigate">${H(t('workspace_navigation_search'))}</button></div>`;
+    const actions = [['projects','projects','projects','folder'],['profiles','chart','chart','chart'],['tasks','agenda','agenda','calendar']];
+    return '<div class="wp-shortcuts">'+actions.filter(([panel])=>allowed(panel)).map(([,target,label,icon])=>
+      `<button type="button" class="sm-btn" data-wp-go="${target}">${window.SPStudio?.icon?.(icon) || ''}${H(w(label))}</button>`).join('')+
+      `<button type="button" class="sm-btn" data-wp-go="navigate">${window.SPStudio?.icon?.('search') || ''}${H(t('workspace_navigation_search'))}</button></div>`;
   }
   function paint(force){
     const body = Wp.body, c = cur(), pending = pendingKinds();
@@ -791,11 +791,12 @@
       <div data-wp-setup>${Wp.setup}</div>
       ${Partners.teamHtml(false)}${hoursHtml(Wp.hours)}
       <div class="wp-bar">${barHtml(c, 'home', Wp.data, lens)}${groupSeg}</div>
-      <div class="wp-kpis">${KINDS.filter(k => k === 'task' ? allowed('tasks') : k !== 'bot' || allowed('profiles')).map(k => `<button type="button" class="wp-kpi ${n[k] || pending.has(k) ? '' : 'zero'}" title="${H(w('kpi_hint', { k: w('k_' + k) }))}" data-wp-go="${k}"${k === 'usecase' ? ' data-tour="studio-usecases"' : ''}><span class="wp-kpi-label"><span class="wp-kind-dot k-${k}" aria-hidden="true"></span>${H(short(k))}</span><span class="wp-kpi-value"${pending.has(k) ? ` aria-busy="true" aria-label="${H(w('loading'))}">…` : `>${n[k]}`}</span></button>`).join('')}</div>
+      <div class="wp-kpis">${KINDS.filter(k => k === 'task' ? allowed('tasks') : k !== 'bot' || allowed('profiles')).map(k => `<button type="button" class="wp-kpi ${n[k] || pending.has(k) ? '' : 'zero'}" title="${H(w('kpi_hint', { k: w('k_' + k) }))}" data-wp-go="${k}"${k === 'usecase' ? ' data-tour="studio-usecases"' : ''}><span class="wp-kpi-label">${H(short(k))}</span><span class="wp-kpi-icon k-${k}" aria-hidden="true">${window.SPStudio?.icon?.(k, 20) || ''}</span><span class="wp-kpi-value"${pending.has(k) ? ` aria-busy="true" aria-label="${H(w('loading'))}">…` : `>${n[k]}`}</span></button>`).join('')}</div>
       ${shortcuts()}
       <details class="wp-card wp-destinations"><summary>${H(w('navigate'))}</summary><div class="wp-shortcuts">${(window.WorkspaceDestinations?.destinations() || []).map(d=>
-        `<button type="button" class="sm-btn" data-wp-destination="${H(d.panel)}">${H(d.label)}</button>`).join('')}${[...document.querySelectorAll('#studioHubNav [data-st-hub]')].filter(b=>['me','profile','teams','chart','mgmt'].includes(b.dataset.stHub)).map(b=>
+        `<button type="button" class="sm-btn" data-wp-destination="${H(d.panel)}">${H(d.label)}</button>`).join('')}${[...document.querySelectorAll('#studioHubNav [data-st-hub]')].filter(b=>b.dataset.stHub==='me').map(b=>
         `<button type="button" class="sm-btn" data-wp-studio="${H(b.dataset.stHub)}">${H(b.textContent)}</button>`).join('')}</div></details>
+      <div data-st-launch>${window.SPStudio?.launchHtml?.() || ''}</div>
       ${activity(rows)}${main}</div>`;
     window.SPToday?.mount(body.querySelector('[data-sp-today]'));
   }

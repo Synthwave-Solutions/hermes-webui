@@ -109,9 +109,9 @@
     P.body.innerHTML = `<p class="om-intro">${H(w('pr_intro'))}</p>
       <div class="bl-filters"><input class="om-select pb-search" type="search" data-pr-q value="${H(P.q)}" placeholder="${H(w('search'))}" aria-label="${H(w('search'))}">
         <div class="om-seg" role="group" aria-label="${H(w('group_by'))}">${[['category', 'g_category'], ['where', 'g_where']].map(([g, l]) => `<button type="button" aria-pressed="${P.group === g}" data-pr-group="${g}">${H(w(l))}</button>`).join('')}</div>
-        <button type="button" class="sm-btn primary" data-pr-new data-tour="studio-prompt-new" style="margin-left:auto">${H(w('new_prompt'))}</button></div>
+        <button type="button" class="sm-btn primary" data-pr-new data-tour="studio-prompt-new" style="margin-left:auto">${window.SPStudio?.icon?.('plus') || ''}${H(w('new_prompt'))}</button></div>
       ${formHtml()}
-      ${!mine.length && !shared.length ? `<div class="om-empty"><p>${H(w(q ? 'none_found' : 'empty'))}</p></div>` : ''}
+      ${!mine.length && !shared.length ? `<div class="om-empty">${window.SPStudio?.icon?.('prompts', 26) || ''}<p>${H(w(q ? 'none_found' : 'empty'))}</p></div>` : ''}
       <div class="pb-groups" data-tour="studio-prompts">
         ${mine.length ? `<details class="pb-group" data-pr-gopen="me" ${open.me === false ? '' : 'open'}><summary><span class="om-chev" aria-hidden="true"></span><strong>${H(w('mine'))}</strong><span class="om-side-count">${mine.length}</span><span class="om-small om-muted pr-group-note">${H(w('mine_note'))}</span></summary><div class="pr-grid">${mine.map(p => card(p, true)).join('')}</div></details>` : ''}
         ${ordered.map(([k, list]) => { const id = P.group + ':' + k; return `<details class="pb-group" data-pr-gopen="${H(id)}" ${open[id] === false ? '' : 'open'}><summary><span class="om-chev" aria-hidden="true"></span><strong>${H(k)}</strong><span class="om-side-count">${list.length}</span></summary><div class="pr-grid">${list.map(p => card(p, false)).join('')}</div></details>`; }).join('')}

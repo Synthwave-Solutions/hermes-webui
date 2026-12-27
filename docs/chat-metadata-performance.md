@@ -35,3 +35,33 @@ the unchanged baseline reproduces the same six failures. They concern missing
 state.db prefix-summary optimizations, not JSON string scanning. The fifth file,
 `test_shared_conversation_identity.py`, covers the previously committed shared
 conversation identity change included in this deployment.
+
+## Personal sidebars during concurrent streams
+
+A personal list filters native rows by owner, participation and shared project
+membership before deciding whether to project CLI history. Standalone imports
+have no owner or share. When a visible sidecar has import markers or an
+unknown source, keep the full import reconciliation. Unscoped requests also
+retain the full projection. The merged list and cached project membership
+still undergo their usual access checks.
+
+Two operations in live streams compete with sidebar requests for Python
+execution time. Echo detection now checks the bounded suffix backwards once.
+The throughput meter tracks rolling hourly extrema with two monotone queues.
+Both changes preserve the stream format and leave saved conversations alone.
+
+Run `./scripts/test.sh tests/test_personal_sidebar_projection.py tests/test_streaming_under_load.py tests/test_session_list_project_read_budget.py`.
+Compare several cold and warm `GET /api/sessions` durations while chats are
+active. For slow requests, inspect the time spent waiting for the cache,
+rebuilding it, and reading CLI sessions separately.
+
+## Database reads during CPU-intensive turns
+
+When the same indexed SQLite query takes milliseconds in isolation and seconds
+in the threaded WebUI, check thread contention under load. A busy Python
+worker can delay a reader each time the SQLite driver releases the interpreter
+lock between rows. Set `HERMES_WEBUI_THREAD_SWITCH_US=500` for the WebUI service
+to test shorter waits. The optional interval accepts 250 to 5000 microseconds.
+With the setting absent or invalid, the interpreter keeps its existing interval.
+Short intervals can increase scheduling overhead. Check chat throughput and
+request latency together. Remove the setting and restart at idle to revert.

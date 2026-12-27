@@ -51,7 +51,7 @@ def _results(session, link, popup=None, *, org_fields=None):
         body = delivery.scout_report_body(body)
         if not body or delivery._is_silent_response(body):
             continue
-        if notifications and success and body.startswith("# Cron Job:") and delivery.output_is_silent(body):
+        if (not notifications or success) and body.startswith("# Cron Job:") and delivery.output_is_silent(body):
             continue
         seen.add(at)
         row = {"session_id": session.session_id, "profile": link["profile"],

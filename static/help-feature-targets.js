@@ -2826,6 +2826,77 @@
       "[data-pb-run]"
     ]
   },
+  "webui.studio.tasks": {
+    "panel": "studio",
+    "targets": [
+      ".stk-page-tiles",
+      ".stk-panel"
+    ],
+    "entryTargets": [
+      "#studioHubNav [data-st-hub='jobs']"
+    ],
+    "entryHint": {
+      "nl": "Open Studio en kies Geplande taken in de zijbalk. Je ziet dit onderdeel als je toegang hebt tot geplande taken.",
+      "en": "Open Studio and choose Scheduled tasks in the sidebar. You see this section if you have access to scheduled tasks."
+    }
+  },
+  "webui.studio.schedule": {
+    "panel": "studio",
+    "targets": [
+      "[data-stk-act='schedule']"
+    ],
+    "entryTargets": [
+      "#studioHubNav [data-st-hub='playbooks']"
+    ],
+    "entryHint": {
+      "nl": "Kies Playbooks en open een playbook. De knop Plan dit in staat bovenaan.",
+      "en": "Choose Playbooks and open a playbook. The button Schedule this is at the top."
+    }
+  },
+  "webui.studio.attention": {
+    "panel": "studio",
+    "targets": [
+      ".sp-today-failing"
+    ],
+    "entryTargets": [
+      "[data-today-waiting]",
+      "#studioHubNav [data-st-hub='home']"
+    ],
+    "entryHint": {
+      "nl": "De lijst staat op de startpagina van Studio, bij Wacht op jou. Hij verschijnt als een taak van jou drie keer achter elkaar mislukt.",
+      "en": "The list is on the Studio home page, under Waiting on you. It appears when a task of yours fails three times in a row."
+    }
+  },
+  "webui.studio.proposals": {
+    "panel": "studio",
+    "targets": [
+      ".stp-card",
+      "[data-stp-search]"
+    ],
+    "entryTargets": [
+      "[data-tour='studio-backlog-add']",
+      "#studioHubNav [data-st-hub='backlog']"
+    ],
+    "entryHint": {
+      "nl": "Kies Backlog. De voorstellen staan onder het veld voor een nieuw idee, als er voorstellen zijn.",
+      "en": "Choose Backlog. The proposals are below the field for a new idea, if there are any."
+    }
+  },
+  "webui.studio.return": {
+    "panel": "studio",
+    "targets": [
+      ".stk-tiles",
+      "[data-stk-panel='usecase']"
+    ],
+    "entryTargets": [
+      "[data-tour='studio-steps']",
+      "#studioHubNav [data-st-hub='usecases']"
+    ],
+    "entryHint": {
+      "nl": "Open een use case en kies de stap Meten.",
+      "en": "Open a use case and choose the Measure step."
+    }
+  },
   "webui.org.chart": {
     "panel": "organisation",
     "targets": [

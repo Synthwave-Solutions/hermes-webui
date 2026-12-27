@@ -252,7 +252,7 @@ def responsibilities_prompt(name):
 SCOUT_MAX_TOPICS = 12
 SCOUT_TOPIC_MAX = 80
 SCOUT_DEFAULT_TIME = '07:30'
-SCOUT_FREQUENCIES = ('hourly', '3h', '6h', '12h', 'daily', 'weekdays')
+SCOUT_FREQUENCIES = ('hourly', '3h', '6h', '12h', 'daily', 'weekdays', 'scout20', 'scout20_workdays')
 
 def _scout_frequency(value):
     if value is None: return 'daily'

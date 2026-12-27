@@ -174,6 +174,7 @@
     const anchor=document.createElement('button');
     anchor.type='button';anchor.className='sm-btn';anchor.dataset.rmLive='';
     anchor.textContent=lang()==='en'?'Discuss roadmap live':'Bespreek roadmap live';
+    anchor.insertAdjacentHTML('afterbegin',window.SPStudio?.icon?.('mic')||'');
     anchor.onclick=()=>window.SPLive.start({mode:'roadmap',title:'Roadmap',anchor,
       context:JSON.stringify(list.map(it=>({title:label(it),status:it.status,impact:it.impact,
         effort:it.effort,start:it.plan?.start,weeks:it.plan?.weeks,proposal:it.plan?.auto,

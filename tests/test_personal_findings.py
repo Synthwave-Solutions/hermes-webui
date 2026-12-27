@@ -130,6 +130,18 @@ def test_watch_uses_current_job_and_personal_popup_levels(registry, monkeypatch)
     assert {(r["profile"],r["body"]) for r in feed.handle(None, watch=True)[1]["findings"]} == {
         ("all","Success"), ("all","Problem"), ("failed","Problem")}
 
+def test_runs_skipped_by_the_scout_gate_are_not_updates(registry):
+    skipped = ("# Cron Job: Scout\n\n**Job ID:** daily\n**Run Time:** 2026-12-26 16:30:08\n\n"
+               "Script gate returned `wakeAgent=false` — agent skipped.\n")
+    quoted = "The log said: Script gate returned `wakeAgent=false` — agent skipped."
+    registry("sales", messages=[report(1, "Real finding", profile="sales"), report(2, skipped, profile="sales"),
+                                report(3, quoted, profile="sales")])
+    assert [r["body"] for r in feed.handle(None)[1]["findings"]] == [quoted, "Real finding"]
+    assert [r["body"] for r in feed.handle(None, scouts=True)[1]["findings"]] == [quoted]
+    assert feed.delivery.output_is_silent(skipped)
+    assert not feed.delivery.output_is_silent(skipped + "\n## Response\n\nReal finding")
+
+
 def test_watch_origin_chat_uses_per_run_status_and_hides_old_empty_ticks(registry, monkeypatch):
     from api import cron_notifications
     profile = "sales"

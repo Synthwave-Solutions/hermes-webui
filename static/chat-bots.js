@@ -622,6 +622,7 @@
       const model = typeof _chatPayloadModelState === 'function' ? _chatPayloadModelState() : {};
       body.model = model.model || null; body.model_provider = model.model_provider || null;
       body.chat_mode = S._pendingChatMode || 'super';
+      if (S._pendingPermissionMode) body.permission_mode = users.length && S._pendingPermissionMode === 'yolo' ? 'ask' : S._pendingPermissionMode;
     }
     const signature = JSON.stringify([actor(), body, original]);
     if (!retry || retry.signature !== signature) retry = {signature, id:crypto.randomUUID()};

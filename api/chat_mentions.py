@@ -26,7 +26,7 @@ def prepare(handler, body):
     actor = request_owner_email(handler)
     if not actor:
         raise PermissionError("Authenticated identity required")
-    if not isinstance(body, dict) or set(body) - {"session_id", "participants", "bot_participants", "request_id", "model", "model_provider", "chat_mode"}:
+    if not isinstance(body, dict) or set(body) - {"session_id", "participants", "bot_participants", "request_id", "model", "model_provider", "chat_mode", "permission_mode"}:
         raise ValueError("Invalid mention request")
     try:
         request_id = str(uuid.UUID(str(body.get("request_id", ""))))
@@ -72,6 +72,10 @@ def prepare(handler, body):
                           (project_for(session.project_id) or {}).get("collaboration")))
             created = session is None or (bool(people) and not shared)
             if created:
+                from api import chat_permissions
+                permission = getattr(session, "permission_mode", None) if session else body.get("permission_mode")
+                if permission is not None:
+                    chat_permissions.validate(permission, identity, "", bool(people))
                 model, provider = ((getattr(session, "model", None), getattr(session, "model_provider", None))
                     if session else routes._session_model_state_from_request(body.get("model"), body.get("model_provider")))
                 mode = getattr(session, "chat_mode", None) if session else (
@@ -86,6 +90,8 @@ def prepare(handler, body):
                 session.owner_email = actor
                 session.participants = people
                 session.bot_participants = bots or [profile]
+                if permission is not None:
+                    chat_permissions.choose(session, identity, permission, persist=False)
                 session.save()
                 routes._audit_group_participants(handler, session, [], people, "mention_group_new")
                 routes._audit_group_participants(handler, session, [], ["bot:"+b for b in session.bot_participants], "mention_bots")

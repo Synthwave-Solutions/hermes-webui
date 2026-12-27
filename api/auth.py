@@ -52,7 +52,7 @@ PUBLIC_PATHS = frozenset({
     '/login', '/health', '/favicon.ico', '/sw.js',
     '/watch-count',  # GET handler verifies a revocable count-only device credential.
     '/api/auth/login', '/api/auth/cloud-session', '/api/auth/status',
-    '/api/auth/oidc/start', '/api/auth/oidc/callback',
+    '/api/auth/oidc/start', '/api/auth/oidc/callback', '/api/auth/oidc/app',
     '/api/auth/passkey/options', '/api/auth/passkey/login',
     '/manifest.json', '/manifest.webmanifest',
     '/session/manifest.json', '/session/manifest.webmanifest',
@@ -955,6 +955,10 @@ def check_auth(handler, parsed) -> bool:
     If not authorized, sends 401 (API) or 302 redirect (page) and returns False."""
     # Automation service token: a bearer header is judged on its own, before
     # anything else, and never falls through to the cookie or public paths.
+    from api import device_token as _dtok
+    _dtok.reset_ctx(handler)
+    if _dtok.has_bearer(handler):
+        return _dtok.authenticate(handler, parsed)
     from api import automation_token as _atok
     _atok.reset_ctx(handler)
     if _atok.has_bearer(handler):
@@ -963,6 +967,11 @@ def check_auth(handler, parsed) -> bool:
         return True
     from api.share_routes import is_public_share_request
     if is_public_share_request(parsed.path, getattr(handler, "command", "GET")):
+        return True
+    # Phone pages and one-time pairing: no login, but tailnet-proxy only
+    # (enforced in api.phone_public before anything is served).
+    from api.phone_public import is_public_request as is_phone_public
+    if is_phone_public(parsed.path, getattr(handler, "command", "GET")):
         return True
     # Public paths don't require auth
     if parsed.path in PUBLIC_PATHS or parsed.path.startswith('/static/') or parsed.path.startswith('/session/static/'):

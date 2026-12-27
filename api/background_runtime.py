@@ -38,6 +38,14 @@ def ensure_background_profile(home) -> None:
         if profile.parent != (base / "profiles").resolve():
             raise ValueError("profile is outside this installation")
         _private_node(profile, kind="directory", home=True)
+        # A standalone gateway may already own the bot. Verify its canonical
+        # identity before asking another gateway to claim the same profile.
+        if (profile / "gateway.sock").is_socket():
+            try:
+                if _endpoint(query_identify(profile, timeout=2), profile).state == "ready":
+                    return
+            except (OSError, ValueError, RuntimeError):
+                pass
         payload = query_identify(host, timeout=2)
         if _endpoint(payload, host).state != "ready":
             raise BackgroundRuntimeError("The background runner is not ready; Scout was not enabled.")

@@ -34,7 +34,7 @@ const COMMANDS=[
   {name:'status',    desc:t('cmd_status'),   fn:cmdStatus},
   {name:'voice',     desc:t('cmd_voice'),    fn:cmdVoice,     noEcho:true},
   {name:'reasoning', desc:t('cmd_reasoning'), fn:cmdReasoning, arg:'show|hide|none|minimal|low|medium|high|xhigh|max', subArgs:['show','hide','none','minimal','low','medium','high','xhigh','max'], noEcho:true},
-  {name:'yolo', desc:t('cmd_yolo'), fn:cmdYolo, noEcho:true},
+  {name:'bypass', desc:t('cmd_yolo'), fn:cmdYolo, noEcho:true},
   {name:'branch', desc:t('cmd_branch'), fn:cmdBranch, arg:'[name]', noEcho:true},
 ];
 
@@ -46,7 +46,9 @@ const SLASH_SUBARG_SOURCES={
 function parseCommand(text){
   if(!text.startsWith('/'))return null;
   const parts=text.slice(1).split(/\s+/);
-  const name=parts[0].toLowerCase();
+  const rawName=parts[0].toLowerCase();
+  // Keep the former shortcut out of suggestions but accept it in saved workflows.
+  const name=rawName==='yolo' ? 'bypass' : rawName;
   const args=parts.slice(1).join(' ').trim();
   return {name,args};
 }
@@ -194,6 +196,7 @@ function getMatchingCommands(prefix){
   const q=prefix.toLowerCase();
   const matches=COMMANDS.filter(c=>c.name.startsWith(q)&&_commandShown(c)).map(c=>({...c,source:'builtin'}));
   const seen=new Set(matches.map(c=>c.name));
+  seen.add('yolo');
   const reserved=_getReservedSlashCommandSlugs();
   for(const [name, spec] of Object.entries(SLASH_SUBARG_SOURCES)){
     if(!name.startsWith(q)||seen.has(name))continue;
@@ -1946,14 +1949,15 @@ async function cmdYolo(){
       method:'POST',
       body:JSON.stringify({session_id:sid,enabled:enable}),
     });
+    if(S.session?.session_id!==sid)return;
     _yoloEnabled=enable;
-    _updateYoloPill();
+    _updateYoloPill(true);
     showToast(enable?t('yolo_enabled'):t('yolo_disabled'));
     if(enable){
       // Dismiss any visible approval card
       hideApprovalCard(true);
     }
-  }catch(e){showToast('YOLO: '+e.message);}
+  }catch(e){showToast(t('chat_permissions')+' · '+e.message);}
 }
 
 // ── Branch / fork command ──
@@ -2055,6 +2059,7 @@ function _skillCommandSlug(name){
 }
 function _getReservedSlashCommandSlugs(){
   const reserved=new Set(COMMANDS.map(c=>String(c&&c.name||'').trim().toLowerCase()).filter(Boolean));
+  reserved.add('yolo');
   for(const cmd of (_agentCommandCache||[])){
     const names=[cmd.name].concat(Array.isArray(cmd&&cmd.aliases)?cmd.aliases:[]);
     for(const name of names){

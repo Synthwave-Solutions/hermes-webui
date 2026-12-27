@@ -1014,6 +1014,10 @@ function _reconcileActiveSessionIdleStateFromList(serverRows) {
   const serverRow=serverRows.find(s=>s&&s.session_id===sid);
   if (!serverRow) return false;
   if (!_isServerIdleSessionRow(serverRow)) return false;
+  // An idle list row is a hint, not a terminal event. Clearing the stream ID
+  // here would make the matching done handler reject its own response.
+  const owner=typeof _LIVE_STREAM_ATTACHMENTS!=='undefined'&&_LIVE_STREAM_ATTACHMENTS[sid];
+  if(owner&&owner.streamId===S.activeStreamId&&owner.reconcileIdle?.()) return false;
   let changed=false;
   if (S.busy) { S.busy=false; changed=true; }
   if (S.activeStreamId) { S.activeStreamId=null; changed=true; }
@@ -1102,6 +1106,10 @@ function _purgeStaleInflightEntries() {
     if (typeof _sendInProgress !== 'undefined' && _sendInProgress && sid === _sendInProgressSid) {
       continue;
     }
+    // The active stream may still be reconciling its final frame with the
+    // persisted transcript. Keep its replay cursor and tool state intact.
+    const owner=typeof _LIVE_STREAM_ATTACHMENTS!=='undefined'&&_LIVE_STREAM_ATTACHMENTS[sid];
+    if(owner?.reconcileIdle&&S.session?.session_id===sid&&S.activeStreamId===owner.streamId) continue;
     if (!sessionsById.has(sid)) {
       const knownSource = sourceById ? sourceById.get(sid) : null;
       if (currentSidebarSource && (!knownSource || knownSource !== currentSidebarSource)) {
@@ -1607,6 +1615,7 @@ async function newSession(flash, options={}){
     if(!S.session && Array.isArray(S._pendingSessionToolsets)) reqBody.enabled_toolsets=S._pendingSessionToolsets;
     // Same empty-composer gate for the staged chat mode (Michael Ramirez, 28 Aug 2026).
     if(!S.session && S._pendingChatMode) reqBody.chat_mode=S._pendingChatMode;
+    if(!S.session && S._pendingPermissionMode) reqBody.permission_mode=S._pendingPermissionMode;
     // And for the people staged on the empty composer, so a group conversation
     // is a group from its very first message (Michael Ramirez, 29 Aug 2026).
     if(!S.session && Array.isArray(S._pendingParticipants) && S._pendingParticipants.length){
@@ -1702,7 +1711,7 @@ async function newSession(flash, options={}){
       _restoreComposerDraft(null,S.session.session_id);
     }
     S._pendingSessionToolsets=null;
-    S._pendingChatMode=null;S._pendingParticipants=null;
+    S._pendingChatMode=null;S._pendingParticipants=null;S._pendingPermissionMode=null;
     if(_sessionSourceFilter==='cli') _sessionSourceFilter='webui';
     if(typeof _hydrateTodosFromSession==='function') _hydrateTodosFromSession(S.session);
     S.lastUsage={...(data.session.last_usage||{})};
@@ -2267,7 +2276,7 @@ async function loadSession(sid){
   // Loading a real existing session abandons any pre-session toolset override
   // staged on the empty composer before any deferred refresh work runs.
   S._pendingSessionToolsets=null;
-  S._pendingChatMode=null;S._pendingParticipants=null;
+  S._pendingChatMode=null;S._pendingParticipants=null;S._pendingPermissionMode=null;
   if(typeof populateModelDropdown==='function'){
     const modelRefreshSid=sid;
     const isActiveModelRefreshSession=()=>!!(S.session&&S.session.session_id===modelRefreshSid);
@@ -2610,21 +2619,17 @@ async function loadSession(sid){
       setStatus('');
       setComposerStatus('');
       updateQueueBadge(sid);
-      // Idle hydration is complete, including an empty transcript. Clear the
-      // loading guard before rendering so the placeholder can be removed.
+      // Even an empty transcript replaces its loading state.
       if (_isCurrentLoad()) _loadingSessionId = null;
       syncTopbar();
-      // Restore directly into the saved viewport. Going to the bottom
-      // first forces a second layout and can schedule a delayed tail snap.
+      // Avoid a second layout and delayed tail snap for returning readers.
       const readerScene = restoredFromScene && restoredScene && !restoredScene.scrollPinned;
       renderMessages(readerScene
         ? {sceneTop:Number(restoredScene.scrollTop || 0)}
         : sameSessionForceReload ? {preserveScroll:true} : undefined);
       startApprovalPolling(sid);
       if(typeof resumeManualCompressionForSession==='function') resumeManualCompressionForSession(sid);
-      // Workspace refresh is guarded by session id inside loadDir(); keep it
-      // after the transcript's first paint so chat switching is not competing
-      // with file-tree / git badge IO.
+      // Keep file-tree IO off the first paint.
       _deferWorkspaceRefreshForSession(sid);
     }
   }
@@ -5191,6 +5196,10 @@ function _openSessionActionMenu(session, anchorEl){
   menu.setAttribute('role','menu');
   menu.setAttribute('aria-label', 'Conversation actions');
   _appendSessionCopyLinkAction(menu, session);
+  if(!isReadOnly && !isExternalSession && window.ChatPermissions) menu.appendChild(_buildSessionAction(
+    t('chat_permissions'), '', window.ChatPermissions.icon,
+    ()=>{closeSessionActionMenu();window.ChatPermissions.open(anchorEl,session);}
+  ));
   if(window.SynthPulseSidebarOrg?.editChatEmoji) menu.appendChild(_buildSessionAction(
     t('sidebar_org_emoji'), t('sidebar_org_personal'), '☺',
     ()=>{closeSessionActionMenu();window.SynthPulseSidebarOrg.editChatEmoji(session);}

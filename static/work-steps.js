@@ -55,7 +55,7 @@
     const detail=card.querySelector('.tool-card-detail');
     const content=incoming.querySelector('.tool-card-detail');
     if(content && detail){
-      const previous=detail.querySelector('.step-mail-list,.step-images') ? detail._stepMarkup : detail.innerHTML;
+      const previous=detail.querySelector('.step-mail-list') ? detail._stepMarkup : detail.innerHTML;
       if(previous!==content.innerHTML)detail.replaceChildren(...content.childNodes);
     }else if(content)card.append(content);
     else detail?.remove();
@@ -181,12 +181,39 @@
     }
     return [value];
   }
+  // A settled card can have only the short argument snapshot. Recover
+  // a truncated image_url only from the same assistant call in this chat.
+  function visionArgs(tc){
+    const args=tc.args||{}, id=tc.tid||tc.id;
+    if(tc.name!=='vision_analyze'||!id||!Array.isArray(S.messages)||
+        (args.image_url&&!String(args.image_url).endsWith('...')))return args;
+    const prefix=String(args.image_url||'').replace(/\.\.\.$/,'');
+    for(let i=S.messages.length-1;i>=0;i--){
+      const m=S.messages[i];
+      if(m?.role!=='assistant'||!Array.isArray(m.tool_calls))continue;
+      const call=m.tool_calls.find(c=>(c?.id||c?.call_id)===id&&c?.function?.name===tc.name);
+      if(!call)continue;
+      const raw=call.function.arguments;
+      try{
+        const full=typeof raw==='string'?JSON.parse(raw):raw;
+        if(typeof full?.image_url==='string'&&full.image_url.startsWith(prefix)){
+          return {...args,image_url:full.image_url};
+        }
+      }catch{/* Partial tool input. Wait for the next update. */}
+      break;
+    }
+    return args;
+  }
+  // Keep the preview outside the collapsible arguments. The worklog itself
+  // remains the lazy-load boundary, including when restoring a settled turn.
   function stepImages(node,tc){
-    const detail=node.querySelector('.tool-card-detail');
-    if(!detail||detail.querySelector('.step-images')||tc.is_error)return;
+    const previous=node.querySelector(':scope > .step-images');
     const session=typeof S!=='undefined'&&S.session;
-    if(typeof session?.session_id!=='string'||!session.session_id)return;
-    const paths=new Set(),a=tc.args||{};
+    if(!tc||tc.is_error||typeof session?.session_id!=='string'||!session.session_id){
+      previous?.remove();
+      return;
+    }
+    const paths=new Set(),a=visionArgs(tc);
     const workspace=String(session.workspace||'').replace(/\/+$/,'');
     const uploadDir='/attachments/'+session.session_id.replace(/[^\w.-]/g,'_').slice(0,120)+'/';
     for(const key of ['path','paths','file','files','file_path','file_paths','image','images','image_path','image_paths','image_url','image_urls','image_source','source','url','input_image','input_images']){
@@ -194,15 +221,25 @@
         let path=typeof value==='string'?value:value?.path||value?.url||value?.image_url?.url||value?.image_url;
         if(typeof path!=='string'||path.length>2048||!/\.(png|jpe?g|gif|webp|avif)$/i.test(path))continue;
         if(/[\\:\x00-\x1f?#]/.test(path)||path.startsWith('//')||path.split('/').includes('..'))continue;
+        const upload=path.includes('/attachments/');
+        if(upload&&!path.startsWith(uploadDir,path.indexOf('/attachments/')))continue;
         if(workspace&&path.startsWith(workspace+'/'))path=path.slice(workspace.length+1);
-        else if(path.startsWith('/')&&path.includes(uploadDir))path=path.split(uploadDir).pop();
-        if(path.startsWith('/')||path.startsWith('~'))continue;
+        else if(path.startsWith('/')){
+          // Hermes vision also consumes local screenshots and cached images
+          // outside the workspace. Use the existing authenticated media route.
+          const cache=/^\/(?:[^/]+\/)*\.hermes\/(?:profiles\/([\w.-]+)\/)?cache\/(?:scratch|images|screenshots)\//.exec(path);
+          if(!upload&&(!cache||(cache[1]&&cache[1]!==session.profile)))continue;
+        }
+        if(path.startsWith('~'))continue;
         paths.add(path.replace(/^\.\//,''));
         if(paths.size>=12)break;
       }
       if(paths.size>=12)break;
     }
-    if(!paths.size)return;
+    if(!paths.size){previous?.remove();return;}
+    if(previous&&previous.dataset.session===session.session_id&&
+        previous.children.length===paths.size&&
+        Array.from(paths).every((path,i)=>previous.children[i].dataset.path===path))return;
     const nl=window.SynPulseFriendlyTools?.lang()==='nl';
     const strip=document.createElement('div');
     strip.className='step-images';
@@ -218,22 +255,19 @@
       button.innerHTML=li('plus',14);
       strip.append(button);
     }
-    detail._stepMarkup=detail.innerHTML;
-    const raw=document.createElement('details');
-    raw.className='step-original';
-    const label=document.createElement('summary');
-    label.textContent=nl?'Technische details':'Technical details';
-    raw.append(label,...detail.childNodes);
-    detail.append(strip,raw);
+    if(previous)previous.replaceWith(strip);
+    else node.append(strip);
   }
   function loadStepImages(root){
-    for(const strip of root.querySelectorAll('.tool-card.open .step-images')){
+    for(const strip of root.querySelectorAll('.step-images')){
       if(strip.dataset.session!==S.session?.session_id)continue;
       for(const button of strip.querySelectorAll('.step-image:not(:has(img)):not(:disabled)')){
         const img=document.createElement('img');
         img.alt=button.title;
         img.decoding='async';
-        img.src='api/file/raw?session_id='+encodeURIComponent(strip.dataset.session)+'&path='+encodeURIComponent(button.dataset.path);
+        const path=button.dataset.path;
+        const endpoint=path.startsWith('/')?'api/media?inline=1&':'api/file/raw?';
+        img.src=endpoint+'session_id='+encodeURIComponent(strip.dataset.session)+'&path='+encodeURIComponent(path);
         button.prepend(img);
       }
     }
@@ -382,9 +416,10 @@
       const target=node.querySelector('.tool-card-header');if(!target)return;
       if(target.querySelector('.step-app-icon'))mailDetails(node);
       else putGlyph(target.querySelector('.tool-card-icon'),actionGlyph(node._tcData));
-      if(node._tcData&&['image','vision','read'].includes(window.SynPulseFriendlyTools?.family(node._tcData))){
-        stepImages(node,node._tcData);
-      }
+      const tc=node._tcData;
+      if(tc&&['image','vision','read'].includes(window.SynPulseFriendlyTools?.family(tc))){
+        stepImages(node,tc);
+      }else node.querySelector(':scope > .step-images')?.remove();
       let number=target.querySelector('.work-step-number');
       if(!number){number=document.createElement('span');number.className='work-step-number';target.prepend(number);}
       const status=statuses[index]||'unknown';

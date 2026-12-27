@@ -3160,8 +3160,8 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio.js:162",
-        "static/studio.js:350",
+        "static/studio.js:164",
+        "static/studio.js:359",
         "api/studio.py:253"
       ]
     },
@@ -3174,7 +3174,7 @@
         "static/workplace.js:319",
         "api/org_structure.py",
         "static/index.html:152",
-        "static/workspace-shell.js:24"
+        "static/workspace-shell.js:27"
       ]
     },
     {
@@ -3182,9 +3182,9 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio.js:248",
-        "api/studio.py:308",
-        "static/studio.js:223"
+        "static/studio.js:251",
+        "api/studio.py:317",
+        "static/studio.js:226"
       ]
     },
     {
@@ -3192,8 +3192,8 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio.js:268",
-        "api/studio.py:335",
+        "static/studio.js:271",
+        "api/studio.py:344",
         "api/studio.py:207"
       ]
     },
@@ -3202,9 +3202,9 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio.js:303",
-        "api/studio.py:362",
-        "static/studio.js:285"
+        "static/studio.js:306",
+        "api/studio.py:371",
+        "static/studio.js:288"
       ]
     },
     {
@@ -3212,8 +3212,8 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio.js:318",
-        "static/studio.js:388"
+        "static/studio.js:326",
+        "static/studio.js:397"
       ]
     },
     {
@@ -3221,8 +3221,8 @@
       "area": "studio",
       "status": "conditional",
       "source_refs": [
-        "static/studio.js:180",
-        "static/studio.js:476",
+        "static/studio.js:182",
+        "static/studio.js:485",
         "api/realtime_voice_runtime.py:38"
       ]
     },
@@ -3268,9 +3268,9 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio_library.js:143",
+        "static/studio_library.js:147",
         "static/studio_library.js:124",
-        "api/studio_library.py:263"
+        "api/studio_library.py:265"
       ]
     },
     {
@@ -3278,9 +3278,9 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio_library.js:208",
-        "static/studio_library.js:237",
-        "api/studio_library.py:367"
+        "static/studio_library.js:212",
+        "static/studio_library.js:241",
+        "api/studio_library.py:369"
       ]
     },
     {
@@ -3288,9 +3288,66 @@
       "area": "studio",
       "status": "available",
       "source_refs": [
-        "static/studio_library.js:165",
-        "static/studio_library.js:177",
-        "api/studio_library.py:342"
+        "static/studio_library.js:169",
+        "static/studio_library.js:181",
+        "api/studio_library.py:344"
+      ]
+    },
+    {
+      "id": "webui.studio.tasks",
+      "area": "studio",
+      "status": "conditional",
+      "source_refs": [
+        "static/studio_tasks.js:784",
+        "static/studio_tasks.js:872",
+        "api/studio_tasks.py:435",
+        "api/studio_tasks.py:568"
+      ]
+    },
+    {
+      "id": "webui.studio.schedule",
+      "area": "studio",
+      "status": "conditional",
+      "source_refs": [
+        "static/studio_tasks.js:590",
+        "static/studio_tasks.js:606",
+        "static/studio_tasks.js:671",
+        "api/routes.py:16425"
+      ]
+    },
+    {
+      "id": "webui.studio.attention",
+      "area": "studio",
+      "status": "conditional",
+      "source_refs": [
+        "static/today.js:176",
+        "static/today.js:203",
+        "api/studio_tasks.py:501",
+        "api/studio_tasks.py:657",
+        "api/studio_tasks.py:670"
+      ]
+    },
+    {
+      "id": "webui.studio.proposals",
+      "area": "studio",
+      "status": "conditional",
+      "source_refs": [
+        "static/studio_proposals.js:96",
+        "static/studio_proposals.js:186",
+        "api/studio_proposals.py:66",
+        "api/studio_proposals.py:342"
+      ]
+    },
+    {
+      "id": "webui.studio.return",
+      "area": "studio",
+      "status": "conditional",
+      "source_refs": [
+        "static/studio.js:552",
+        "static/studio_tasks.js:333",
+        "static/studio_tasks.js:269",
+        "api/studio_tasks.py:385",
+        "api/value_tracking.py:797"
       ]
     },
     {
@@ -3356,7 +3413,7 @@
       "status": "conditional",
       "source_refs": [
         "static/orgmgmt.js:804",
-        "api/value_tracking.py:585"
+        "api/value_tracking.py:701"
       ]
     },
     {
@@ -3366,7 +3423,7 @@
       "source_refs": [
         "static/orgmgmt.js:936",
         "static/orgmgmt.js:1070",
-        "api/value_tracking.py:95"
+        "api/value_tracking.py:111"
       ]
     },
     {
@@ -3385,7 +3442,7 @@
       "status": "conditional",
       "source_refs": [
         "static/orgmgmt.js:1103",
-        "api/value_tracking.py:486"
+        "api/value_tracking.py:602"
       ]
     },
     {
@@ -3394,7 +3451,7 @@
       "status": "available",
       "source_refs": [
         "static/studio_prompts.js:115",
-        "api/studio_library.py:457",
+        "api/studio_library.py:459",
         "static/messages.js:824"
       ]
     },
@@ -3404,8 +3461,8 @@
       "status": "conditional",
       "source_refs": [
         "static/studio_prompts.js:159",
-        "api/studio_library.py:654",
-        "api/studio_library.py:550"
+        "api/studio_library.py:673",
+        "api/studio_library.py:552"
       ]
     },
     {
@@ -3415,8 +3472,8 @@
       "source_refs": [
         "static/studio_intake.js:321",
         "static/intake_chat.js",
-        "api/studio_library.py:786",
-        "api/studio_library.py:752"
+        "api/studio_library.py:805",
+        "api/studio_library.py:771"
       ]
     },
     {
@@ -3425,8 +3482,8 @@
       "status": "conditional",
       "source_refs": [
         "static/studio_intake.js:201",
-        "api/studio_library.py:539",
-        "api/studio_library.py:550"
+        "api/studio_library.py:541",
+        "api/studio_library.py:552"
       ]
     }
   ],
@@ -3446,7 +3503,7 @@
       "label": "Overview",
       "source_refs": [
         "static/index.html:152",
-        "static/workspace-shell.js:24"
+        "static/workspace-shell.js:27"
       ],
       "feature_id": "webui.studio.overview"
     },
@@ -8910,6 +8967,7 @@
     "webui.sessions.rename",
     "webui.settings.composer_visibility",
     "webui.skills.use",
+    "webui.studio.attention",
     "webui.studio.backlog",
     "webui.studio.build",
     "webui.studio.conversation",
@@ -8923,6 +8981,10 @@
     "webui.studio.playbook_run",
     "webui.studio.playbooks",
     "webui.studio.prompts",
+    "webui.studio.proposals",
+    "webui.studio.return",
+    "webui.studio.schedule",
+    "webui.studio.tasks",
     "webui.studio.usecases"
   ],
   "commands": {

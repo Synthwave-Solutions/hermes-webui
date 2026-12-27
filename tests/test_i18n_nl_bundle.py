@@ -14,7 +14,8 @@ const src=fs.readFileSync(process.argv[1]+'/static/i18n.js','utf8');
 const helpers=src.slice(src.indexOf('function _i18nProcessedElapsed('),src.indexOf('window.__registerHermesLocale'));
 eval(helpers.replace(/^const /gm,'var ')+';'+fs.readFileSync(process.argv[1]+'/static/i18n/en.js','utf8')+';'+fs.readFileSync(process.argv[1]+'/static/i18n/nl.js','utf8'));
 const errs=[];for(const k in b.nl){if(typeof b.nl[k]==='function'){try{b.nl[k](2,3,'a','b','c','d','e');}catch(e){errs.push(k);}}}
-process.stdout.write(JSON.stringify({en:Object.keys(b.en),nl:Object.keys(b.nl),errs,label:b.nl._label,sample:b.nl.processed_elapsed('4s')}));
+process.stdout.write(JSON.stringify({en:Object.keys(b.en),nl:Object.keys(b.nl),errs,label:b.nl._label,permissions:['granted','denied','default'].map(b.nl.notifications_permission_status),
+sample:b.nl.processed_elapsed('4s')}));
 """
 
 
@@ -31,6 +32,9 @@ def test_nl_bundle_is_complete_and_valid():
     assert not missing, sorted(missing)[:10]
     assert data["errs"] == []
     assert data["label"] == "Nederlands"
+    assert data["permissions"] == [
+        "Toestemming: verleend", "Toestemming: geweigerd", "Toestemming: nog niet gekozen",
+    ]
     assert data["sample"] == "Verwerkt 4s"
 
 

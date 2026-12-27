@@ -137,7 +137,7 @@
   function transcript(){
     const name = firstName();
     let html = agent(H(name ? w('hello', { name }) : w('hello_plain'))) + agent(H(w('hello2'))) + agent(H(w('hello3')));
-    if (C.phase === 'welcome') return html;
+    if (C.phase === 'welcome') return '<sp-surfer welcome></sp-surfer>' + html;
     QUESTIONS.forEach((q, i) => {
       const done = C.done[q.key];
       if (i > C.at && (!done || C.phase === 'ask')) return;

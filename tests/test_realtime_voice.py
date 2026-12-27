@@ -253,3 +253,27 @@ def test_live_sends_direct_tools_on_authorized_sessions(monkeypatch, surface):
         expected |= runtime.STUDIO_TOOL_NAMES
     assert set(names) == expected
     assert len(names) == len(expected)
+
+
+def test_personal_watch_has_only_the_super_agent_and_status(monkeypatch):
+    from api import routes, realtime_voice_runtime as runtime, watch_agents
+    from api.governance import enforce
+    actor = "owner@example.test"
+    monkeypatch.setattr(watch_agents, "allowed", lambda email: email == actor)
+    monkeypatch.setattr(enforce, "_request_identity", lambda h: {"email":actor})
+    monkeypatch.setattr(routes, "get_session", lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr(routes, "_session_visible_to_request", lambda *a: True)
+    monkeypatch.setattr(runtime, "live_access", lambda h, studio=False: True)
+    calls, registered = [], []
+    monkeypatch.setattr(runtime, "register", registered.append)
+    monkeypatch.setattr(voice, "create_call", lambda *a, **kw: calls.append(kw) or ("v=0", "rtc_fixture"))
+    handler = Handler({"session_id":"voicefixture1","model":voice.LIVE_MODEL,"sdp":"v=0","surface":"watch"})
+    voice.handle(handler)
+    assert handler.status == 200 and registered[0].bridge.watch_super
+    live = calls[0]["module_config"]
+    native = voice.session_config(actor, "voicefixture1", watch=True)
+    for config in [live["delegation"]["responses"], native]:
+        assert {t["name"] for t in config["tools"]} == {"ask_super_agent","get_work_status"}
+        assert "WhatsApp" in config["instructions"] and "find_tools" not in config["instructions"]
+    assert "ask_super_agent" in live["instructions"]
+    assert "ask_super_agent" not in voice.session_config(actor, "voicefixture1")["instructions"]

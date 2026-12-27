@@ -22,6 +22,58 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     return;
   }
+  // A native client opens only this server's OIDC start URL in the system
+  // browser. Keep the PKCE verifier in this tab, never in the browser URL.
+  if (/\bSynthPulseApp\/1\b/.test(navigator.userAgent)) {
+    var handoff = 'synthpulse.oidc.app';
+    var link = document.getElementById('oidc-login');
+    var appCode = /^#sp-app=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+    function retrySSO() {
+      showErr('Aanmelden is onderbroken of verlopen. Kies SSO om het opnieuw te proberen.');
+    }
+
+    if (appCode) {
+      var clean = new URL(location.href);
+      clean.hash = '';
+      clean.searchParams.delete('sp_return');
+      history.replaceState(null, '', clean.pathname + clean.search);
+      try {
+        var pending = JSON.parse(sessionStorage.getItem(handoff));
+        sessionStorage.removeItem(handoff);
+        if (!pending || Date.now() > pending.expires || !/^[A-Za-z0-9_-]{43}$/.test(pending.verifier)) {
+          throw new Error();
+        }
+        fetch('/api/auth/oidc/app', {
+          method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+          headers: {'Content-Type': 'application/json', 'X-SynthPulse-Login': '1'},
+          body: JSON.stringify({code: appCode[1], verifier: pending.verifier})
+        }).then(function (response) {
+          if (!response.ok) throw new Error();
+          return response.json();
+        }).then(function (result) {
+          if (result.password === true) {
+            location.replace('/login?next=' + encodeURIComponent(_safeNextPath()));
+          } else if (result.password === false) {
+            location.replace(_safeNextPath());
+          } else throw new Error();
+        }).catch(retrySSO);
+      } catch (_) { retrySSO(); }
+    }
+
+    if (link) {
+      link.addEventListener('click', async function (event) {
+        event.preventDefault();
+        try {
+          var verifier = bytesToB64u(crypto.getRandomValues(new Uint8Array(32)));
+          var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+          sessionStorage.setItem(handoff, JSON.stringify({verifier: verifier, expires: Date.now() + 600000}));
+          location.assign('/api/auth/oidc/start?app_challenge=' + bytesToB64u(new Uint8Array(digest)));
+        } catch (_) { retrySSO(); }
+      });
+    }
+  }
+
+
   if (!form || !input) return;
 
   var invalidPw = form.getAttribute('data-invalid-pw') || 'Invalid password';

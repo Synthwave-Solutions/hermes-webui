@@ -1,0 +1,61 @@
+/* The composer and conversation menu share one permission picker. */
+#yoloPill[data-permission] {
+  flex:0 0 auto; gap:5px; padding:6px 9px; font:inherit; font-size:12px;
+  line-height:1.35; font-weight:600; color:var(--muted); background:transparent;
+  border:1px solid var(--border); transform:none; white-space:nowrap;
+}
+#yoloPill[data-permission]:hover, #yoloPill[aria-expanded=true] {background:var(--hover-bg);color:var(--text)}
+#yoloPill[data-permission=yolo] {
+  text-transform:none; letter-spacing:normal;
+  background:color-mix(in srgb,var(--warning) 10%,transparent);
+  color:color-mix(in srgb,var(--warning) 72%,var(--text));
+  border-color:color-mix(in srgb,var(--warning) 33%,transparent);
+}
+#yoloPill svg:last-child {width:12px;height:12px}
+dialog.chat-permissions {
+  position:fixed; margin:0; inset:auto; padding:12px; width:342px;
+  max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px); overflow:auto;
+  color:var(--text); background:var(--bg); border:1px solid var(--border);
+  border-radius:18px; box-shadow:0 10px 40px #071a3726,0 2px 6px #071a370a;
+  font-size:14px; line-height:1.4; text-align:left; overscroll-behavior:contain;
+}
+.chat-permissions::backdrop {background:rgba(8,19,40,.12)}
+.chat-permissions header {display:flex;align-items:center;justify-content:space-between;padding:0 0 0 9px}
+.chat-permissions h2 {font:inherit;font-weight:650;font-size:15px;letter-spacing:-.02em;color:inherit;margin:0}
+.chat-permissions button {font:inherit;cursor:pointer;border:none}
+.chat-permissions .cp-close {display:grid;place-items:center;width:30px;height:30px;color:var(--muted);border-radius:50%;background:none}
+.chat-permissions .cp-chat {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0 9px;color:var(--muted);font-size:12px}
+.chat-permissions .cp-chat:empty {display:none}
+.chat-permissions fieldset {border:0;margin:10px 0 0;padding:0;min-width:0;display:grid;gap:3px}
+.chat-permissions label {
+  position:relative;display:grid;grid-template-columns:18px minmax(0,1fr) 17px;
+  gap:10px;align-items:start;padding:11px 10px;cursor:pointer;
+  border-radius:12px;color:var(--text);transition:background .12s ease;
+}
+.chat-permissions label:hover,.chat-permissions .cp-close:hover {background:var(--hover-bg)}
+.chat-permissions label:has(:checked) {background:var(--accent-bg-strong);color:var(--accent-text)}
+.chat-permissions input {position:absolute;width:1px;height:1px;opacity:0}
+.chat-permissions label:has(:focus-visible),.chat-permissions button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.chat-permissions label:has(:disabled) {cursor:default}
+.chat-permissions label svg {margin-top:1px}
+.chat-permissions label:not(:has(:checked)) svg:last-child {visibility:hidden}
+.chat-permissions strong {color:inherit;font-size:14px;font-weight:600}
+.chat-permissions small {display:block;margin-top:3px;color:var(--muted);font-size:12.5px;line-height:1.4}
+.chat-permissions [role=status] {color:var(--muted);font-size:12px;margin:12px 9px}
+.chat-permissions [role=status].cp-error {color:var(--error)}
+.chat-permissions .cp-save {width:100%;padding:10px;border-radius:11px;font-weight:600;background:var(--text);color:var(--bg)}
+.chat-permissions .cp-save:disabled {background:var(--hover-bg);color:var(--muted);cursor:default}
+@media (max-width:1100px) {
+  #yoloPill:not([data-permission=yolo]) span, #yoloPill svg:last-child {display:none}
+}
+@media (max-width:560px) {
+  dialog.chat-permissions {inset:auto 0 max(10px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:100%}
+  .chat-permissions::backdrop {background:rgba(8,19,40,.32)}
+  .chat-permissions .cp-close {height:36px;width:36px}
+  .chat-permissions .cp-save {min-height:44px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  dialog.chat-permissions[open] {animation:cp-show .12s ease-out}
+  @keyframes cp-show {from {opacity:0}}
+}
+@media (prefers-reduced-motion:reduce) {.chat-permissions label {transition:none}}

@@ -379,3 +379,22 @@ desktop width in `hermes-sidebar-w`. The mobile menu keeps its full-width drawer
 Section and conversation emoji belong to the viewer's sidebar organization.
 Use the same markers on the overview and in the conversation list. Keep
 them separate from titles, shared metadata and messages.
+### Super Agent on first use
+
+On the default and SynthPulse skins, a new Super Agent conversation replaces
+the small welcome mark with the surfer. The same character introduces the
+personal intake until the first question. Select the introduction to replay the
+one-shot animation. Hiding the welcome panel keeps the title, suggestions and
+logo hidden. In Super Agent mode the rider then appears on its own above the
+composer until the first message. The surfer rides continuously in an empty
+Super Agent chat. Select the rider to pause or resume. Ordinary chat stays empty
+when the welcome panel is hidden.
+
+In Studio, choosing an example fills the question field and replays the motion.
+It does not send anything. Reduced motion and data saver use the still.
+
+When two to four helpers are actively working in the same conversation, select
+a surfer to expand the corresponding Teamwork card. Only a group whose members
+all report completion rejoins. The existing dock owns the status, counts and
+access to details. A page refresh or a historical result alone does not trigger
+a completion animation.

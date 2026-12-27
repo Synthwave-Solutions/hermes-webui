@@ -27,6 +27,13 @@ store's ``state.db``. Bot chats are collected the same way from each
 profile's ``state.db``. ``collect()`` is idempotent and cheap; the read
 endpoints call it at most every few minutes.
 
+A completed run is not always work: a check that found nothing also
+completes. ``runs.outcome`` keeps them apart: ``work``, ``quiet`` (checked,
+nothing to report) or NULL when the output file of the run was already gone.
+Studio counts saved time only for ``work``, at the value the job has now
+(``saved_for_jobs``); Management counts every completed run, and per run at
+the value it had then.
+
 Pricing
 -------
 Model routes here mostly run through OmniRoute combos and a subscription
@@ -41,11 +48,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
 import threading
 import time
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -62,6 +71,13 @@ USD_TO_EUR = float(os.environ.get("SP_VALUE_USD_TO_EUR", "0.92"))
 COLLECT_MIN_INTERVAL = int(os.environ.get("SP_VALUE_COLLECT_INTERVAL", "180"))
 CHAT_SOURCES = ("webui", "api_server", "telegram", "slack", "teams", "gchat")
 _USE_CASE_RE = re.compile(r"^uc_[a-f0-9]{12}$")
+# More unconfirmed minutes per day than this is probably a wrong estimate;
+# the same limit as the "check_high" decision in Management.
+HIGH_MINUTES_PER_DAY = 240
+# The engine saves the output file after the work and before it closes the run,
+# on the same clock. The slack only covers a small clock correction.
+OUTPUT_SLACK_SECONDS = 2
+BACKFILL_BATCH = 500
 _COLLECT_LOCK = threading.Lock()
 _last_collect = 0.0
 
@@ -252,7 +268,8 @@ CREATE TABLE IF NOT EXISTS runs (
   review_minutes INTEGER,
   value_source TEXT,
   value_confidence TEXT,
-  collected_at REAL
+  collected_at REAL,
+  outcome TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_runs_finished ON runs(finished_at);
 CREATE INDEX IF NOT EXISTS idx_runs_job ON runs(job_id);
@@ -296,7 +313,20 @@ def _connect() -> sqlite3.Connection:
                 conn.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")
             except sqlite3.OperationalError:
                 pass     # another process added it first
+    _add_outcome_column(conn)
     return conn
+
+
+def _add_outcome_column(conn) -> None:
+    """Databases from before 26 Dec 2026 have a ``runs`` table without it."""
+    if any(row["name"] == "outcome" for row in conn.execute("PRAGMA table_info(runs)")):
+        return
+    try:
+        conn.execute("ALTER TABLE runs ADD COLUMN outcome TEXT")
+    except sqlite3.OperationalError as exc:
+        # Another process added it between the check and the change.
+        if "duplicate column" not in str(exc).lower():
+            raise
 
 
 def _readonly(path: Path) -> sqlite3.Connection | None:
@@ -366,6 +396,45 @@ def _provider_cost(row) -> float | None:
     return None
 
 
+def _output_files(home: Path, job_id: str) -> list[tuple[float, str]]:
+    """``(written_at, path)`` of the saved outputs of a job, oldest first."""
+    if job_id in ("", ".", "..") or Path(job_id).name != job_id:
+        return []
+    files = []
+    try:
+        with os.scandir(Path(home) / "cron" / "output" / job_id) as entries:
+            for entry in entries:
+                if not entry.name.endswith(".md"):
+                    continue
+                try:
+                    files.append((entry.stat().st_mtime, entry.path))
+                except FileNotFoundError:  # pruned by the engine meanwhile
+                    continue
+    except OSError:
+        return []
+    return sorted(files)
+
+
+def _run_outcome(files: list[tuple[float, str]], started: float | None, finished: float | None) -> str | None:
+    """``work`` or ``quiet`` from the output file written during the run, None
+    when that file is not there (any more). The engine saves an empty file when
+    the script before the agent had nothing to pass on."""
+    from api.cron_webui_delivery import output_is_silent
+
+    if started is None or finished is None:
+        return None
+    near = files[bisect_left(files, started - OUTPUT_SLACK_SECONDS, key=lambda f: f[0]):
+                 bisect_right(files, finished + OUTPUT_SLACK_SECONDS, key=lambda f: f[0])]
+    if not near:
+        return None
+    inside = [f for f in near if started <= f[0] <= finished]
+    try:
+        text = Path((inside or near)[-1][1]).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return "quiet" if not text.strip() or output_is_silent(text) else "work"
+
+
 def _job_team(job: dict, structure: dict) -> str:
     from api import org_structure
 
@@ -397,6 +466,7 @@ def collect(force: bool = False) -> dict:
                 jobs = {str(j.get("id")): j for j in cron_bots.read_store_jobs(home) if isinstance(j, dict)}
                 state = _readonly(home / "state.db")
                 execs = _readonly(home / "cron" / "executions.db")
+                outputs: dict[str, list] = {}
                 try:
                     if execs is not None:
                         mark_key = f"exec_mark:{profile}"
@@ -411,17 +481,23 @@ def collect(force: bool = False) -> dict:
                             exec_key = f"{profile}:{row['id']}"
                             if conn.execute("SELECT 1 FROM runs WHERE exec_id=?", (exec_key,)).fetchone():
                                 continue
-                            job = jobs.get(str(row["job_id"])) or {}
+                            job_id = str(row["job_id"])
+                            job = jobs.get(job_id) or {}
                             name = str(job.get("name") or "")
                             started, finished = _ts(row["started_at"]), _ts(row["finished_at"])
                             session = _session_for_run(state, name, started, finished)
                             value = job_value(job) or {}
+                            outcome = None
+                            if row["status"] == "completed":
+                                if job_id not in outputs:
+                                    outputs[job_id] = _output_files(home, job_id)
+                                outcome = _run_outcome(outputs[job_id], started, finished)
                             conn.execute(
                                 "INSERT OR IGNORE INTO runs(exec_id,store,job_id,job_name,bot,team,owner_email,status,"
                                 "started_at,finished_at,duration_s,session_id,model,tokens_in,tokens_out,tokens_cache,"
                                 "provider_cost_usd,before_minutes,review_minutes,value_source,value_confidence,collected_at,"
-                                "use_case,value_per)"
-                                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                "use_case,value_per,outcome)"
+                                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                 (exec_key, profile, str(row["job_id"]), name,
                                  cron_bots.job_bot(job, profile) if job else profile,
                                  _job_team(job, structure) if job else "",
@@ -437,7 +513,7 @@ def collect(force: bool = False) -> dict:
                                  None if value.get("unknown") else value.get("before_minutes"),
                                  None if value.get("unknown") else value.get("review_minutes"),
                                  value.get("source"), value.get("confidence"), now,
-                                 value.get("use_case"), None if value.get("unknown") else value.get("per", "run")))
+                                 value.get("use_case"), None if value.get("unknown") else value.get("per", "run"), outcome))
                             stats["runs"] += 1
                         if newest != mark:
                             _meta_set(conn, mark_key, newest)
@@ -455,6 +531,46 @@ def collect(force: bool = False) -> dict:
         return stats
     finally:
         _COLLECT_LOCK.release()
+
+
+def backfill_outcomes() -> int:
+    """Once per store: the outcome of runs collected before it was recorded, as
+    far as their output file is still there. Returns how many were filled in.
+
+    Runs in the collector thread, not in ``collect()``: that one also runs
+    inside requests. Files are read outside the write transactions, and each
+    transaction is small. A job that moved took its output folder along, so
+    runs are matched on job id, whatever store they ran in.
+    """
+    from api import cron_bots
+
+    count = 0
+    conn = _connect()
+    try:
+        for profile, home in cron_bots.store_homes():
+            mark_key = f"outcome_backfill:{profile}"
+            if _meta_get(conn, mark_key):
+                continue
+            output = Path(home) / "cron" / "output"
+            for job_id in sorted(os.listdir(output)) if output.is_dir() else []:
+                files = _output_files(home, job_id)
+                if not files:
+                    continue
+                rows = conn.execute(
+                    "SELECT exec_id, started_at, finished_at FROM runs WHERE job_id=? AND status='ok' "
+                    "AND outcome IS NULL AND finished_at >= ?",
+                    (job_id, files[0][0] - OUTPUT_SLACK_SECONDS)).fetchall()
+                found = [(_run_outcome(files, r["started_at"], r["finished_at"]), r["exec_id"]) for r in rows]
+                found = [f for f in found if f[0]]
+                for i in range(0, len(found), BACKFILL_BATCH):
+                    conn.executemany("UPDATE runs SET outcome=? WHERE exec_id=?", found[i:i + BACKFILL_BATCH])
+                    conn.commit()
+                count += len(found)
+            _meta_set(conn, mark_key, str(time.time()))
+            conn.commit()
+    finally:
+        conn.close()
+    return count
 
 
 def _collect_chats(conn, state, profile: str, structure: dict, now: float) -> int:
@@ -733,6 +849,92 @@ def run_money(run: dict, rate: float | None, pricing: dict) -> dict:
             "net_eur": net, "review_minutes": review if ok else 0}
 
 
+def saved_for_jobs(jobs: Iterable[dict], start: float, end: float) -> dict[str, dict]:
+    """What each job really gave back between ``start`` and ``end``, by job id.
+
+    ``runs`` did work, ``quiet`` had nothing to report, ``unchecked`` is the
+    part of ``runs`` for which that is not known. An agent job's run without a
+    session never reached the agent, so it is quiet too unless its output says
+    otherwise. Runs are found on job id alone: a job that moved keeps its history.
+
+    ``minutes`` is what the job saves by its value now, times the runs known to
+    have done work, or the days or ISO weeks with such a run. So a corrected
+    value, or one filled in later, holds for the whole period. It is None when
+    the job has no usable value. ``first_at`` is the first run in the period.
+    """
+    by_id = {str(job.get("id") or ""): job for job in jobs}
+    by_id.pop("", None)
+    if not by_id:
+        return {}
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT job_id, CAST(finished_at / 86400 AS INTEGER) AS day, "
+            "CASE WHEN status <> 'ok' THEN 'failed' WHEN outcome IS NOT NULL THEN outcome "
+            "WHEN session_id IS NULL THEN 'no_session' ELSE 'unchecked' END AS kind, "
+            "COUNT(*) AS n, MIN(finished_at) AS first_at "
+            f"FROM runs WHERE job_id IN ({','.join('?' * len(by_id))}) AND finished_at >= ? AND finished_at < ? "
+            "GROUP BY job_id, day, kind", (*by_id, start, end)).fetchall()
+    finally:
+        conn.close()
+    groups: dict[str, list] = {job_id: [] for job_id in by_id}
+    for row in rows:
+        groups[row["job_id"]].append(row)
+    days = max(1, (end - start) / 86400)
+    return {job_id: _job_return(job, groups[job_id], days) for job_id, job in by_id.items()}
+
+
+def _job_return(job: dict, groups: list, days: float) -> dict:
+    from api.management import _value_label
+
+    value = job_value(job)
+    label = _value_label(value)
+    per = (value or {}).get("per", "run")
+    out = {"runs": 0, "quiet": 0, "failed": 0, "unchecked": 0, "minutes": None, "per": per, "label": label,
+           "high": False, "first_at": min((g["first_at"] for g in groups), default=None)}
+    work_days = set()
+    for group in groups:
+        kind = group["kind"]
+        if kind == "no_session":
+            kind = "unchecked" if job.get("no_agent") else "quiet"
+        if kind == "work":
+            work_days.add(group["day"])
+        else:
+            out[kind] += group["n"]
+        if kind in ("work", "unchecked"):
+            out["runs"] += group["n"]
+    if label in ("missing", "unknown"):
+        return out
+    # 28 times 24 hours touch 29 calendar days and mostly 5 ISO weeks; count no more than fit.
+    if per == "run":
+        times = out["runs"] - out["unchecked"]
+    elif per == "day":
+        times = min(len(work_days), round(days))
+    else:
+        weeks = {time.strftime("%G-%V", time.gmtime(day * 86400)) for day in work_days}
+        times = min(len(weeks), math.ceil(round(days) / 7))
+    out["minutes"] = max(0, value["before_minutes"] - value["review_minutes"]) * times
+    out["high"] = label != "confirmed" and out["minutes"] / days > HIGH_MINUTES_PER_DAY
+    return out
+
+
+def total_saved(returns: Iterable[dict]) -> dict:
+    """The sum over jobs from ``saved_for_jobs``, confirmed and estimated apart.
+    Minutes that look too high are left out and counted in ``high``."""
+    total = {"runs": 0, "quiet": 0, "failed": 0, "unchecked": 0, "minutes_confirmed": 0, "minutes_estimated": 0,
+             "no_value": 0, "high": 0}
+    for row in returns:
+        for key in ("runs", "quiet", "failed", "unchecked"):
+            total[key] += row[key]
+        if row["minutes"] is None:
+            total["no_value"] += 1
+        elif row["high"]:
+            total["high"] += 1
+        else:
+            total["minutes_confirmed" if row["label"] == "confirmed" else "minutes_estimated"] += row["minutes"]
+    return total
+
+
 def iter_store_jobs() -> Iterable[tuple[str, dict]]:
     from api import cron_bots
 
@@ -877,6 +1079,10 @@ def _collector_loop() -> None:
             collect(force=True)
         except Exception:
             logger.warning("value collector run failed", exc_info=True)
+        try:
+            backfill_outcomes()
+        except Exception:
+            logger.warning("value outcome backfill failed", exc_info=True)
         if os.environ.get("SP_VALUE_LABELER", "1") != "0":
             try:
                 label_chats()

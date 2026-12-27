@@ -908,6 +908,22 @@ Each case appears once. The selected solution supplies its impact and effort. Un
 
 Choose **All matrix options** on the timeline to compare every solution identified in your quickscans. An alternative can be prepared as its own case. It retains the source evidence and audience, has its own pilot and schedule, and replaces its proposed row. Opening the same alternative again reuses its independent case.
 
+### Scheduled tasks in Studio
+
+**Studio → Scheduled tasks** shows which scheduled task carries out which playbook or use case, with its last run, next run and failures. The same tasks appear on the playbook, in the Measure step of a use case and, as **Belongs to**, in the task screen. For tasks without a link Studio suggests playbooks from matching words. **Search further with AI** also lets a model compare them. A person approves every link.
+
+Linking never changes a task. Links and refused suggestions are stored in `STATE_DIR/studio/tasks/links.json`, not in the job file. Playbooks that already name a task in `links.tasks` (its id or exact name) count as linked. People see only the tasks they may see in the task screen and their own; for other linked tasks they get a number.
+
+**Schedule this** on a playbook writes an instruction from its steps and creates a paused task through the normal task API, linked to the playbook. It runs only after someone switches it on.
+
+A person's own tasks that failed three or more times in a row are listed on the Studio home page. **Repair** opens the task's chat with a question in the message box and sends nothing. **Work out in Studio** makes a linked use case. Hiding a task is stored per person and lasts until the task has worked again.
+
+The backlog proposes ideas from the person's own recurring work: their intake, their own chats of the last 30 days and the reports of their own Scouts. A model reads titles and first lines of those chats and parts of the reports, at most once a week unless the person asks. Proposals stay in a private file per person until that person keeps one. `SP_STUDIO_PROPOSALS=0` switches off the search in chats and reports; ideas from the intake remain.
+
+The Measure step counts real runs from the value ledger (`STATE_DIR/value/value.db`). The column `runs.outcome` is `work`, `quiet` (checked, nothing to report) or empty when that is not known. It is added to an existing database automatically. Quiet runs do not count as time saved here; Management still counts every completed run.
+
+Studio reads and stores all of this through one route, `/api/studio/tasks`. It requires `cron:read` to look and `cron:write` to change something. A role or group with a route list in the governance policy is refused until that route is on its list. `scripts/governance_add_studio_routes.py --plan` shows how many Studio routes each internal role and group misses. `--apply` adds them and first makes a backup of the policy.
+
 ### Studio process maps
 
 In **Studio → Playbooks → Process maps**, select a map to see how published organisation playbooks connect. Select a step to open its playbook. From there, follow a labelled handoff or return to the map. The step list also presents branches and return paths as text.

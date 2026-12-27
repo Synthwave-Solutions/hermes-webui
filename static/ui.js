@@ -5354,7 +5354,8 @@ function _fitComposerFooter(){
   // A refresh often rewrites identical chip text. Avoid cycling through
   // every responsive state and flushing the layout for each one.
   const signature=[width,window.innerWidth,document.documentElement.lang,
-    document.documentElement.dataset.fontSize,footer.className,
+    document.documentElement.dataset.fontSize,
+    Array.from(footer.classList).filter(name=>!['cf-some','cf-icons','cf-burger'].includes(name)).join(' '),
     ...Array.from(left.children,el=>[el.className,el.hidden,el.style.cssText,el.textContent].join('~'))
   ].join('|');
   if(footer._fitSignature===signature && (footer.classList.contains('cf-burger') || left.scrollWidth<=width+1)) return;
@@ -5741,6 +5742,7 @@ function _applyChatModeChip(mode) {
 }
 
 function _syncChatModeChip() {
+  if(typeof window!=='undefined') window.ChatPermissions?.sync();
   if (typeof S === 'undefined' || !S || !S.session) {
     _applyChatModeChip((typeof S !== 'undefined' && S && S._pendingChatMode) || 'super');
     return;
@@ -6152,6 +6154,7 @@ async function submitGroupPeoplePicker() {
   if (!S.session) {
     // Staged: the people travel with /api/session/new on the first message.
     S._pendingParticipants = picked;
+    if(typeof window!=='undefined') window.ChatPermissions?.sync(true);
     syncGroupPeopleChip();
     closeGroupPeoplePicker();
     showToast(picked.length ? t('group_people_staged') : t('group_people_cleared'));
@@ -6167,6 +6170,7 @@ async function submitGroupPeoplePicker() {
     if (r && r.ok) {
       S.session.participants = Array.isArray(r.participants) ? r.participants : [];
       S.session.bot_participants = Array.isArray(r.bot_participants) ? r.bot_participants : [];
+      if(typeof window!=='undefined') window.ChatPermissions?.sync(true);
       syncGroupPeopleChip();
       closeGroupPeoplePicker();
       showToast(_currentParticipants().length ? t('group_people_saved') : t('group_people_cleared'));
@@ -19596,7 +19600,7 @@ function buildToolCard(tc){
   const detailLeadLabel=typeof _toolDetailLeadLabel==='function'?_toolDetailLeadLabel(toolKind):(toolKind==='shell'?'Shell':'Input');
   const detailLead=handoffTask?`<div class="sp-handoff-brief">${esc(handoffTask)}</div>`
     :detailLeadText?`<div class="tool-card-detail-lead"><div class="tool-card-detail-lead-label">${esc(detailLeadLabel)}</div><pre>${esc(detailLeadText)}</pre></div>`:'';
-  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?(typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(tc.args)):Object.entries(tc.args)):[];
+  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?Object.entries(tc.args):[];
   // Don't print the same path twice when it's the only input shown.
   const repeatedInput=friendly&&argsEntries.length===1&&String(argsEntries[0][1])===detailLeadText;
   const visibleArgs=(detailLeadText&&(toolKind==='shell'||repeatedInput))?[]:argsEntries;
@@ -20897,10 +20901,14 @@ function renderMermaidBlocks(container){
     if(!_mermaidLoading){
       _mermaidLoading=true;
       const script=document.createElement('script');
-      script.src='https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js';
+      script.src='static/vendor/mermaid/10.9.3/mermaid.min.js';
       script.integrity='sha384-R63zfMfSwJF4xCR11wXii+QUsbiBIdiDzDbtxia72oGWfkT7WHJfmD/I/eeHPJyT';
-      script.crossOrigin='anonymous';
+      script.onerror=()=>{
+        _mermaidLoading=false;
+        script.remove();
+      };
       script.onload=()=>{
+        _mermaidLoading=false;
         if(typeof mermaid!=='undefined'){
           mermaid.initialize({startOnLoad:false,theme:document.documentElement.classList.contains('dark')?'dark':'default',themeVariables:{
             fontFamily:'inherit',fontSize:'14px',

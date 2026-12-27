@@ -123,6 +123,9 @@ def evaluate_request(identity: dict | None, method: str, path: str) -> Decision:
     from api.share_routes import is_public_share_request
     if is_public_share_request(route_path, method):
         return Decision(True, "public_share", "", "enforce")
+    from api.phone_public import is_public_request as is_phone_public
+    if is_phone_public(route_path, method):
+        return Decision(True, "phone_public", "", "enforce")
 
     # Pre-auth public login surface: exempt BEFORE the policy is even read, so
     # these endpoints stay reachable under enforce AND under a broken policy.
@@ -306,6 +309,11 @@ def _request_identity(handler) -> dict | None:
         _bearer_identity = _atok.identity(handler)
         if _bearer_identity:
             return _bearer_identity
+        from api import device_token as _dtok
+
+        _device_identity = _dtok.identity(handler)
+        if _device_identity:
+            return _device_identity
         if not auth.is_auth_enabled():
             return _auth_disabled_identity()
         get_identity = getattr(auth, "get_session_identity", None)
