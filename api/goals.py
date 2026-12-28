@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -31,12 +32,16 @@ GoalManager = _NativeGoalManager  # type: ignore
 _DB_CACHE: dict[str, Any] = {}
 
 
-def _default_max_turns() -> int:
+def _display_limit(limit: int) -> int | str:
+    return "∞" if limit >= sys.maxsize else limit
+
+
+def _default_max_turns(profile_home: str | Path | None = None) -> int:
     """Return the configured /goal turn budget, defaulting to Hermes' 20 turns."""
     try:
         from api import config as _config
 
-        cfg = getattr(_config, "cfg", {}) or {}
+        cfg = _config.get_config_for_profile_home(profile_home)
         goals_cfg = cfg.get("goals", {}) if isinstance(cfg, dict) else {}
         if not isinstance(goals_cfg, dict):
             return int(DEFAULT_MAX_TURNS or 20)
@@ -83,6 +88,12 @@ class _ProfileGoalManager:
         self.profile_home = Path(profile_home).expanduser().resolve()
         self.default_max_turns = int(default_max_turns or DEFAULT_MAX_TURNS or 20)
         self._state = self._load()
+        # Upgrade standing goals with the old default on their next use.
+        # Leave custom budgets, completed goals and pause state intact.
+        if (self.default_max_turns >= sys.maxsize and self._state is not None
+                and self._state.status in ("active", "paused")
+                and self._state.max_turns == DEFAULT_MAX_TURNS):
+            self._state.max_turns = self.default_max_turns
 
     @property
     def state(self):
@@ -124,7 +135,7 @@ class _ProfileGoalManager:
         s = self._state
         if s is None or s.status in ("cleared",):
             return "No active goal. Set one with /goal <text>."
-        turns = f"{s.turns_used}/{s.max_turns} turns"
+        turns = f"{s.turns_used}/{_display_limit(s.max_turns)} turns"
         if s.status == "active":
             return f"⊙ Goal (active, {turns}): {s.goal}"
         if s.status == "paused":
@@ -191,9 +202,12 @@ class _ProfileGoalManager:
         state.last_turn_at = time.time()
 
         if judge_goal is None:
-            verdict, reason = "continue", "goal judge unavailable"
+            verdict, reason = "blocked", "goal judge unavailable"
         else:
-            verdict, reason = judge_goal(state.goal, str(last_response or ""))
+            # Hermes returns either a pair or additional parse/wait/transport flags.
+            verdict, reason, *flags = judge_goal(state.goal, str(last_response or ""))
+            if (flags and flags[0]) or (len(flags) >= 3 and flags[2]):
+                verdict = "blocked"
         state.last_verdict = verdict
         state.last_reason = reason
 
@@ -209,9 +223,16 @@ class _ProfileGoalManager:
                 "message": f"✓ Goal achieved: {reason}",
             }
 
+        if verdict != "continue":
+            self.pause(reason)
+            return {
+                "status": "paused", "should_continue": False, "continuation_prompt": None,
+                "verdict": verdict, "reason": reason, "message": f"⏸ Goal paused: {reason}",
+            }
+
         if state.turns_used >= state.max_turns:
             state.status = "paused"
-            state.paused_reason = f"turn budget exhausted ({state.turns_used}/{state.max_turns})"
+            state.paused_reason = f"turn budget exhausted ({state.turns_used}/{_display_limit(state.max_turns)})"
             self._save(state)
             return {
                 "status": "paused",
@@ -220,7 +241,7 @@ class _ProfileGoalManager:
                 "verdict": "continue",
                 "reason": reason,
                 "message": (
-                    f"⏸ Goal paused — {state.turns_used}/{state.max_turns} turns used. "
+                    f"⏸ Goal paused — {state.turns_used}/{_display_limit(state.max_turns)} turns used. "
                     "Use /goal resume to keep going, or /goal clear to stop."
                 ),
             }
@@ -232,7 +253,7 @@ class _ProfileGoalManager:
             "continuation_prompt": self.next_continuation_prompt(),
             "verdict": "continue",
             "reason": reason,
-            "message": f"↻ Continuing toward goal ({state.turns_used}/{state.max_turns}): {reason}",
+            "message": f"↻ Continuing toward goal ({state.turns_used}/{_display_limit(state.max_turns)}): {reason}",
         }
 
     def next_continuation_prompt(self) -> Optional[str]:
@@ -249,7 +270,7 @@ def _manager(session_id: str, *, profile_home: str | Path | None = None):
             return _ProfileGoalManager(
                 session_id=session_id,
                 profile_home=profile_home,
-                default_max_turns=_default_max_turns(),
+                default_max_turns=_default_max_turns(profile_home),
             )
         except Exception as exc:
             logger.debug("Profile-scoped GoalManager unavailable: %s", exc)
@@ -313,6 +334,7 @@ def _goal_status_payload(state: Any, *, default_message: str | None = None) -> D
         return {"message": default_message, "message_key": "goal_status_none"}
     turns_used = int(getattr(state, "turns_used", 0) or 0)
     max_turns = int(getattr(state, "max_turns", 0) or 0)
+    max_turns = _display_limit(max_turns)
     goal = str(getattr(state, "goal", "") or "")
     if status == "active":
         return {
@@ -372,6 +394,8 @@ def _goal_decision_payload(
             "message_key": "goal_achieved",
             "message_args": [reason],
         }
+    if status == "paused" and decision.get("verdict") not in (None, "continue"):
+        return {**decision, "message_key": "goal_paused", "message_args": [reason]}
     if status == "paused":
         return {
             **decision,
@@ -382,7 +406,7 @@ def _goal_decision_payload(
         return {
             **decision,
             "message_key": "goal_continuing",
-            "message_args": [turns_used, max_turns, reason],
+            "message_args": [turns_used, _display_limit(max_turns), reason],
         }
     return decision
 
@@ -519,12 +543,12 @@ def goal_command_payload(
     return _payload(
         action="set",
         message=(
-            f"⊙ Goal set ({state.max_turns}-turn budget): {state.goal}\n"
+            f"⊙ Goal set ({_display_limit(state.max_turns)}-turn budget): {state.goal}\n"
             "I'll keep working until the goal is done, you pause/clear it, or the budget is exhausted.\n"
             "Controls: /goal status · /goal pause · /goal resume · /goal clear"
         ),
         message_key="goal_set",
-        message_args=[state.max_turns, state.goal],
+        message_args=[_display_limit(state.max_turns), state.goal],
         state=state,
         kickoff_prompt=state.goal,
     )

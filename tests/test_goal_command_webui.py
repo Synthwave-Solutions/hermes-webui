@@ -161,9 +161,8 @@ def test_goal_continuation_decision_emits_status_and_normal_user_prompt(monkeypa
     assert decision["continuation_prompt"].startswith("[Continuing toward your standing goal]")
 
 
-@pytest.mark.parametrize("gateway_owned", [False, True])
 def test_goal_endpoint_sets_goal_and_starts_kickoff_stream(
-    monkeypatch, tmp_path, gateway_owned
+    monkeypatch, tmp_path
 ):
     """POST /api/goal uses GoalManager state and launches the first goal turn."""
     from api import goals as webui_goals
@@ -202,11 +201,6 @@ def test_goal_endpoint_sets_goal_and_starts_kickoff_stream(
     monkeypatch.setattr(webui_goals, "GoalManager", FakeGoalManager)
     monkeypatch.setattr(routes, "get_session", lambda sid: FakeSession())
     monkeypatch.setattr(routes, "resolve_trusted_workspace", lambda workspace: tmp_path)
-    monkeypatch.setattr(
-        routes,
-        "webui_gateway_chat_enabled",
-        lambda _cfg: gateway_owned,
-    )
     monkeypatch.setattr(routes, "get_config", lambda: {})
     monkeypatch.setattr(
         routes,
@@ -238,7 +232,8 @@ def test_goal_endpoint_sets_goal_and_starts_kickoff_stream(
     assert result["payload"]["stream_id"] == "goal-stream"
     assert started and started[0]["msg"] == "ship the feature"
     assert started[0]["model_provider"] == "openai-codex"
-    assert started[0]["external_runtime_owned"] is gateway_owned
+    assert started[0].get("external_runtime_owned") is None
+    assert started[0]["goal_related"] is True
 
 
 def test_goal_endpoint_preserves_response_shape_under_runtime_adapter_flag(monkeypatch, tmp_path):
@@ -387,7 +382,8 @@ def test_routes_register_goal_endpoint_and_kickoff_stream():
     assert "_start_chat_stream_for_session" in ROUTES_PY
 
 
-def test_chat_start_forwards_goal_related_to_gateway_worker(monkeypatch, tmp_path):
+@pytest.mark.parametrize("gateway_owned", [False, True])
+def test_chat_start_forwards_goal_related_to_selected_worker(monkeypatch, tmp_path, gateway_owned):
     from api import routes
     import api.turn_journal as turn_journal
 
@@ -422,7 +418,7 @@ def test_chat_start_forwards_goal_related_to_gateway_worker(monkeypatch, tmp_pat
     monkeypatch.setattr(routes, "publish_session_list_changed", lambda *args, **kwargs: None)
     monkeypatch.setattr(routes, "set_last_workspace", lambda *args, **kwargs: None)
     monkeypatch.setattr(turn_journal, "append_turn_journal_event", lambda *args, **kwargs: {})
-    monkeypatch.setattr(routes, "webui_gateway_chat_enabled", lambda *args, **kwargs: True)
+    monkeypatch.setattr(routes, "webui_gateway_chat_enabled", lambda *args, **kwargs: gateway_owned)
     monkeypatch.setattr(routes.threading, "Thread", FakeThread)
     monkeypatch.setattr(routes.uuid, "uuid4", lambda: SimpleNamespace(hex="goal-stream-id"))
 
@@ -437,7 +433,7 @@ def test_chat_start_forwards_goal_related_to_gateway_worker(monkeypatch, tmp_pat
     )
 
     assert response["stream_id"] == "goal-stream-id"
-    assert captured["target"] is routes._run_gateway_chat_streaming
+    assert captured["target"] is (routes._run_gateway_chat_streaming if gateway_owned else routes._run_agent_streaming)
     assert captured["kwargs"]["goal_related"] is True
     assert captured["kwargs"]["model_provider"] == "openai-codex"
     assert captured["started"] is True
@@ -475,7 +471,7 @@ def test_frontend_has_goal_slash_command_and_status_event_handler():
     assert "goal'" in MESSAGES_JS
     assert "source.addEventListener('goal'" in MESSAGES_JS
     assert "source.addEventListener('goal_continue'" in MESSAGES_JS
-    assert "['steer','interrupt','queue','terminal','goal','yolo'].includes(_pc.name)" in MESSAGES_JS
+    assert "['steer','interrupt','queue','terminal','goal','bypass'].includes(_pc.name)" in MESSAGES_JS
     assert "queueSessionMessage" in MESSAGES_JS
 
 
@@ -485,3 +481,51 @@ def test_frontend_goal_evaluating_state_uses_calm_composer_indicator():
     assert "if(goalState==='evaluating')" in MESSAGES_JS
     assert "setComposerStatus(goalEvaluatingMessage);" in MESSAGES_JS
     assert "return;" in MESSAGES_JS
+
+
+def test_profile_goal_continues_past_old_budget(monkeypatch, tmp_path):
+    import sys
+    from api import config, goals
+
+    class State(SimpleNamespace):
+        def to_json(self):
+            return json.dumps(vars(self))
+
+        @classmethod
+        def from_json(cls, raw):
+            return cls(**json.loads(raw))
+
+    store = {}
+    db = SimpleNamespace(get_meta=store.get, set_meta=store.__setitem__)
+    monkeypatch.setattr(goals, "_profile_db", lambda home: db)
+    monkeypatch.setattr(goals, "GoalState", State)
+    monkeypatch.setattr(goals, "GoalManager", object)
+    monkeypatch.setattr(goals, "_NativeGoalManager", object)
+    monkeypatch.setattr(goals, "CONTINUATION_PROMPT_TEMPLATE", "Continue: {goal}")
+    monkeypatch.setattr(config, "get_config_for_profile_home", lambda home: {
+        "goals": {"max_turns": sys.maxsize if home == tmp_path else 2}
+    })
+    monkeypatch.setattr(goals, "judge_goal", lambda *_: ("continue", "working", False, None, False))
+    goals._ProfileGoalManager("old", profile_home=tmp_path).set("finish")
+    for sid in ("old", "new"):
+        if sid == "new":
+            result = goals.goal_command_payload(sid, "finish", profile_home=tmp_path)
+            assert result["message_args"][0] == "∞"
+        for _ in range(25):
+            result = goals.evaluate_goal_after_turn(sid, "progress", profile_home=tmp_path)
+            assert result["should_continue"] and result["continuation_prompt"] == "Continue: finish"
+        assert result["message_args"][:2] == [25, "∞"]
+    other = tmp_path / "other"
+    goals.goal_command_payload("finite", "finish", profile_home=other)
+    for _ in range(2):
+        result = goals.evaluate_goal_after_turn("finite", "progress", profile_home=other)
+    assert result["status"] == "paused"
+    goals.goal_command_payload("old", "pause", profile_home=tmp_path)
+    assert not goals.has_active_goal("old", profile_home=tmp_path)
+    monkeypatch.setattr(goals, "judge_goal", lambda *_: ("done", "finished"))
+    assert goals.evaluate_goal_after_turn("new", "finished", profile_home=tmp_path)["status"] == "done"
+    goals.goal_command_payload("old", "resume", profile_home=tmp_path)
+    monkeypatch.setattr(goals, "judge_goal", lambda *_: ("continue", "judge failed", False, None, True))
+    failed = goals.evaluate_goal_after_turn("old", "progress", profile_home=tmp_path)
+    assert failed["status"] == "paused" and not failed["should_continue"]
+    assert failed["message_key"] == "goal_paused"

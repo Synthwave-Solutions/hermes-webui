@@ -13,3 +13,5 @@ delegation:
   oneshot_max_children: 0
 code_execution:
   max_tool_calls: 9223372036854775807
+goals:
+  max_turns: 9223372036854775807
