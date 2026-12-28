@@ -1,0 +1,15 @@
+# Opt-in SynthPulse Super Agent profile. Merge these keys into the selected
+# profile's config.yaml, keeping all other keys. Never replace the whole file.
+# The WebUI reads the merged config at turn creation. This file is not auto-loaded.
+# 64-bit Hermes uses sys.maxsize for unlimited turns. The other integer
+# counters use the same practical ceiling, since zero can block calls or
+# reduce parallelism to one. Only the one-shot child budget uses zero.
+# Large parallel batches can exhaust host resources or provider quotas.
+agent:
+  max_turns: 9223372036854775807
+delegation:
+  max_iterations: 9223372036854775807
+  max_concurrent_children: 9223372036854775807
+  oneshot_max_children: 0
+code_execution:
+  max_tool_calls: 9223372036854775807
