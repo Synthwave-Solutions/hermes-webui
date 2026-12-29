@@ -2,10 +2,11 @@
 
 The existing engine owns desktops and the durable human lease. This adapter
 owns WebUI authorization, confirmation challenges, audit and WebSocket lifetime.
-A human lease hides frames from all other viewers, including after link loss.
+Only an explicitly shared, live team lease allows additional authenticated viewers.
 """
 from contextlib import contextmanager
 import hashlib
+import json
 import secrets
 import socket
 import select
@@ -13,7 +14,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from api import auth
+from api import auth, screen_team as team
 from api.governance import loader
 from api.governance.audit import append_audit_event
 from api.helpers import j
@@ -164,16 +165,45 @@ def _may_watch(lease, viewer):
     return lease.holder == 'agent' or lease.viewer_id == viewer
 
 
-def _snapshot(home, viewer, rights):
+def _team_enabled(bot):
+    # Explicitly opt other profiles in via their existing screen policy.
+    row = _policy().get(bot, {})
+    return isinstance(row, dict) and row.get('collaboration', bot == 'default') is True
+
+
+def _generation(home):
+    try:
+        info = (home / 'bot-desktop' / 'rfb.sock').stat()
+        return (info.st_dev, info.st_ino, info.st_ctime_ns)
+    except OSError:
+        return None
+
+
+def _snapshot(home, viewer, rights, bot):
+    with _screen_lock(home):
+        return _locked_snapshot(home, viewer, rights, bot)
+
+
+def _locked_snapshot(home, viewer, rights, bot):
     with _runtime(home) as (runtime, leases):
         st = runtime.status().as_dict()
         lease = leases.get(profile_key=str(home))
+    room = team.room(home)
+    generation = _generation(home) if _team_enabled(bot) else None
+    room.expire()
+    shared = bool(generation and st.get('running') and room.shared(lease) and room.generation == generation)
+    mine = room.owner == viewer if shared else lease.holder == 'human' and lease.viewer_id == viewer
     return {'running': bool(st.get('running')), 'supported': bool(st.get('supported')),
             'missing': st.get('missing', st.get('missing_binaries', [])),
             'can_start': bool(st.get('installed')) and not st.get('blocker'),
             'start_blocked_reason': st.get('blocker'),
-            'holder': lease.holder, 'mine': lease.holder == 'human' and lease.viewer_id == viewer,
-            'private': not _may_watch(lease, viewer), 'rights': rights}
+            'holder': lease.holder, 'mine': mine and rights['control'],
+            'epoch': lease.epoch, 'collaboration': bool(generation),
+            'protected': lease.reason == team.PRIVATE,
+            'orphan': room.can_retire(lease, shared),
+            'team_lease': lease.reason in (team.PRIVATE, team.SHARED),
+            'team': room.status(viewer) if shared else None,
+            'private': not shared and not _may_watch(lease, viewer), 'rights': rights}
 
 
 def _screen_lock(home):
@@ -211,6 +241,12 @@ def _status_row(email, bot, rights):
     if lease.holder == 'human':
         with _LOCK:
             holder = _HOLDERS.get(str(home))
+        if lease.reason == team.SHARED:
+            with _screen_lock(home):
+                room = team.room(home)
+                owner = room.peers.get(room.owner) if room.shared(lease) else None
+                return {**row, 'state': 'human', 'by': owner.name if owner else '',
+                        'mine': bool(owner and owner.email == email)}
         by = holder[1] if holder and holder[0] == lease.viewer_id else ''
         return {**row, 'state': 'human', 'by': by, 'mine': bool(by) and by == email}
     if reason or help_since:
@@ -264,17 +300,17 @@ def handle_get(handler, parsed):
             return j(handler, {'bots': rows, 'csrf': auth.csrf_token_for_session(cookie)}, extra_headers={'Cache-Control': 'no-store'})
         _, cookie, rights, home = _authorize(handler, bot)
         viewer = _viewer(cookie, bot, query.get('tab', [''])[0])
-        return j(handler, _snapshot(home, viewer, rights), extra_headers={'Cache-Control': 'no-store'})
+        return j(handler, _snapshot(home, viewer, rights, bot), extra_headers={'Cache-Control': 'no-store'})
     except ScreenError as exc:
         return j(handler, {'error': exc.code}, status=exc.status, extra_headers={'Cache-Control': 'no-store'})
 
 
 def handle_post(handler, body):
     try:
-        if not isinstance(body, dict) or set(body) - {'bot', 'tab', 'action', 'challenge', 'operation'}:
+        if not isinstance(body, dict) or set(body) - {'bot', 'tab', 'action', 'challenge', 'operation', 'epoch', 'request'}:
             raise ScreenError('invalid_request', 422)
         bot, action = body.get('bot'), body.get('action')
-        if action not in ('start', 'stop', 'confirm', 'takeover', 'release', 'recover'):
+        if not isinstance(action, str) or (action not in team.ACTIONS and action not in ('start', 'stop', 'confirm', 'takeover', 'release', 'recover')):
             raise ScreenError('invalid_action', 422)
         email, cookie, rights, home = _authorize(handler, bot, 'admin' if action in ('stop', 'recover') else 'control')
         viewer = _viewer(cookie, bot, body.get('tab'))
@@ -295,32 +331,58 @@ def handle_post(handler, body):
         with _screen_lock(home), _runtime(home) as (runtime, leases):
             _authorize(handler, bot, 'admin' if action in ('stop', 'recover') else 'control')
             lease = leases.get(profile_key=str(home))
-            if action == 'start':
+            room = team.room(home)
+            if action in ('release', 'recover', 'stop', 'takeover') and body.get('epoch', lease.epoch) != lease.epoch:
+                raise ScreenError('team_changed', 409)
+            if action in team.ACTIONS:
+                if not _team_enabled(bot):
+                    raise ScreenError('screen_forbidden')
+                if not runtime.status().running:
+                    raise ScreenError('screen_stopped', 409)
+                room.change(action, viewer, body, lease, leases, home, _generation(home), ScreenError)
+                _audit(email, bot, action)
+                owner = room.peers.get(room.owner)
+                with _LOCK:
+                    _HOLDERS[str(home)] = (room.key, owner.name) if owner else (viewer, email)
+            elif action == 'start':
                 _audit(email, bot, action)
                 runtime.start()
             elif action == 'takeover':
                 if not runtime.status().running:
                     raise ScreenError('screen_stopped', 409)
-                if lease.holder == 'human' and lease.viewer_id != viewer:
+                if lease.holder == 'human':
                     raise ScreenError('another_controller', 409)
                 _audit(email, bot, action)
-                leases.acquire(viewer, profile_key=str(home), reason='SynthPulse private takeover')
+                private = leases.acquire(viewer, profile_key=str(home), reason='SynthPulse private takeover')
+                room.barrier = private.epoch
                 with _LOCK:
                     _HOLDERS[str(home)] = (viewer, email)
             elif action == 'release':
                 if lease.holder == 'human' and lease.viewer_id != viewer:
                     raise ScreenError('another_controller', 409)
                 _audit(email, bot, action)
+                if viewer in room.peers:
+                    room.peers[viewer].release()
                 leases.release(viewer, profile_key=str(home))
             elif action == 'recover':
+                if lease.reason in (team.SHARED, team.PRIVATE) and runtime.status().running:
+                    active = room.shared(lease) and room.generation == _generation(home)
+                    if body.get('epoch') != lease.epoch or not room.can_retire(lease, active):
+                        raise ScreenError('hand_back_first', 409)
+                    # Orphaned sessions are retired without re-exposing their contents.
+                    _audit(email, bot, 'retire')
+                    runtime.stop()
+                    if runtime.status().running or _generation(home):
+                        raise ScreenError('screen_unavailable', 503)
                 _audit(email, bot, action)
-                leases.release(profile_key=str(home))
+                if lease.holder == 'human' and lease.viewer_id:
+                    leases.release(lease.viewer_id, profile_key=str(home))
             elif action == 'stop':
                 if lease.holder == 'human':
                     raise ScreenError('hand_back_first', 409)
                 _audit(email, bot, action)
                 runtime.stop()
-        return j(handler, _snapshot(home, viewer, rights), extra_headers={'Cache-Control': 'no-store'})
+        return j(handler, _snapshot(home, viewer, rights, bot), extra_headers={'Cache-Control': 'no-store'})
     except ScreenError as exc:
         return j(handler, {'error': exc.code}, status=exc.status)
     except Exception:
@@ -362,15 +424,23 @@ def _stream(handler, query):
     bot = query.get('bot', [''])[0]
     email, cookie, rights, home = _authorize(handler, bot)
     viewer = _viewer(cookie, bot, query.get('tab', [''])[0])
-    with _runtime(home) as (runtime, leases):
-        if not _may_watch(leases.get(profile_key=str(home)), viewer):
+    modern = query.get('team') == ['1'] and _team_enabled(bot)
+    room = team.room(home)
+    generation = _generation(home)
+    def sharing(current):
+        return (modern and generation and room.generation == generation and
+                room.shared(current) and generation == _generation(home) and _team_enabled(bot))
+
+    with _screen_lock(home), _runtime(home) as (runtime, leases):
+        initial = leases.get(profile_key=str(home))
+        if not (_may_watch(initial, viewer) or sharing(initial)):
             raise ScreenError('screen_private')
         if not runtime.status().running:
             raise ScreenError('screen_stopped', 409)
     if not _STREAMS.acquire(blocking=False):
         raise ScreenError('busy', 429)
     lock = _screen_lock(home)
-    ws = endpoint = relay = None
+    ws = endpoint = relay = peer = None
     stop = threading.Event()
     pump = None
     try:
@@ -392,19 +462,76 @@ def _stream(handler, query):
             identity = auth.get_session_identity(cookie)
             if not identity or identity.get('email', '').strip().lower() != email:
                 return False
-            if not _rights(email, bot, identity)['view']:
+            current_rights = _rights(email, bot, identity)
+            if not current_rights['view'] or initial.epoch < room.barrier:
                 return False
-            return _may_watch(leases.get(profile_key=str(home)), viewer)
-        def can_input():
+            if peer and room.peers.get(viewer) is not peer:
+                return False
+            current = leases.get(profile_key=str(home))
+            if not current_rights['control'] and (current.viewer_id == viewer or
+                                                 (room.shared(current) and room.owner == viewer)):
+                return False
+            return _may_watch(current, viewer) or sharing(current)
+
+        def authorized():
             identity = auth.get_session_identity(cookie)
             return bool(identity and identity.get('email', '').strip().lower() == email
-                        and _rights(email, bot, identity)['control']
-                        and leases.viewer_may_send_input(viewer, profile_key=str(home)))
-        rfb_filter = RfbClientFilter(can_input)
+                        and _rights(email, bot, identity)['control'])
+
+        def can_input():
+            current = leases.get(profile_key=str(home))
+            if initial.epoch != current.epoch or not authorized():
+                return False
+            if sharing(current):
+                return room.owner == viewer and room.peers.get(viewer) is peer
+            return current.holder == 'human' and current.viewer_id == viewer
+
+        def write(data):
+            if endpoint:
+                endpoint.sendall(data)
+            else:
+                writer.write(data)
+                writer.flush()
+
+        rfb_filter = team.input_filter(RfbClientFilter, can_input, write,
+                                       lambda: room.shared(leases.get(profile_key=str(home))))
+        if modern and generation:
+            with lock:
+                if generation != _generation(home):
+                    return True
+                previous = room.peers.get(viewer)
+                if previous and previous.epoch == initial.epoch and (
+                        room.owner == viewer or initial.viewer_id == viewer):
+                    # Do not let a duplicated tab displace the active connection.
+                    return True
+                name = email.partition('@')[0][:32]
+                peer = team.Peer(name, authorized, initial.epoch, rfb_filter.neutralize)
+                peer.email = email
+                if not room.owner or viewer != room.owner or authorized():
+                    used = {p.slot for p in room.peers.values()}
+                    peer.slot = previous.slot if previous else next(i for i in range(8) if i not in used)
+                    if initial.viewer_id == viewer:
+                        room.orphan = None
+                    room.expire()
+                    room.peers[viewer] = peer
+                else:
+                    return True
         def upstream():
+            last, sent = None, 0
             try:
                 while not stop.is_set():
-                    if not select.select([reader], [], [], 0.25)[0]:
+                    if peer and room.key and time.monotonic() - sent >= 0.065:
+                        sent = time.monotonic()
+                        with lock:
+                            current = leases.get(profile_key=str(home))
+                            if sharing(current):
+                                positions = (current.epoch, room.positions(viewer))
+                                if positions != last:
+                                    if not valid():
+                                        break
+                                    ws.send(json.dumps(positions))
+                                    last = positions
+                    if not select.select([reader], [], [], 0.067 if peer and room.key else 0.25)[0]:
                         continue
                     data = endpoint.recv(65536) if endpoint else __import__('os').read(reader.fileno(), 65536)
                     if not data:
@@ -432,6 +559,11 @@ def _stream(handler, query):
                 data = ws.recv(timeout=0.5)
             except TimeoutError:
                 continue
+            if peer and isinstance(data, str):
+                with lock:
+                    if valid() and sharing(leases.get(profile_key=str(home))):
+                        room.point(peer, data)
+                continue
             if not isinstance(data, bytes):
                 break
             with lock:
@@ -439,11 +571,7 @@ def _stream(handler, query):
                     break
                 permitted = rfb_filter.feed(data)
                 if permitted:
-                    if endpoint:
-                        endpoint.sendall(permitted)
-                    else:
-                        writer.write(permitted)
-                        writer.flush()
+                    write(permitted)
     except ScreenError:
         raise
     except Exception:
@@ -451,6 +579,17 @@ def _stream(handler, query):
             return j(handler, {'error': 'screen_unavailable'}, status=503)
     finally:
         stop.set()
+        if peer:
+            with lock:
+                if room.peers.get(viewer) is peer:
+                    try:
+                        current = leases.get(profile_key=str(home))
+                        if current.epoch == initial.epoch and (current.viewer_id == viewer or
+                                                              (room.owner == viewer and room.shared(current))):
+                            peer.release()
+                    except OSError:
+                        pass
+                    room.leave(viewer, peer)
         if ws:
             ws.close()
         if endpoint:
