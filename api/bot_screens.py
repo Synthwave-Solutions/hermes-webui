@@ -71,7 +71,9 @@ def screen_prompt(profile):
             f"[Bot Screen](/static/bot-screens.html?bot={profile}). "
             "The chat opens it interactively. Never guess a screen from the user's name, "
             "another bot, the active account or a previous turn. Never link to a local port. "
-            "Do not claim the screen is running or controllable unless verified.")
+            "Do not claim the screen is running or controllable unless verified. "
+            "If a tool reports human_has_control, include the link and say they can choose "
+            "Teruggeven (Hand back) there, even when the screen is off. Never hand back control yourself.")
 
 
 def _screen_names():

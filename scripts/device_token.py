@@ -24,6 +24,7 @@ def main(argv=None) -> int:
     c.add_argument("--label", required=True, help="device name, e.g. 'Xiaomi 18 Pro Yaser'")
     c.add_argument("--days", type=int, default=None)
     c.add_argument("--ip", action="append", default=[], help="pin to this tailnet IP (repeatable)")
+    c.add_argument("--voice", action="store_true", help="may also open SynthPulse realtime voice calls")
     c.add_argument("--out", help="write the token to this file (mode 0600) instead of stdout")
     r = sub.add_parser("revoke")
     r.add_argument("token_id")
@@ -53,7 +54,7 @@ def main(argv=None) -> int:
                 print(f"error: cannot create {out}: {exc}", file=sys.stderr)
                 return 2
         try:
-            tid, token = dt.create(a.owner, a.label, a.days, a.ip)
+            tid, token = dt.create(a.owner, a.label, a.days, a.ip, voice=a.voice)
         except ValueError as exc:
             if out is not None:
                 out.unlink(missing_ok=True)

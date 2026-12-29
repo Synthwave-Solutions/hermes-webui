@@ -1,4 +1,5 @@
 """Local Whisper command adapter. The optional user service keeps one model warm."""
+import fcntl
 import io
 import json
 import os
@@ -10,6 +11,12 @@ import threading
 from pathlib import Path
 
 MAX_RECORDING = 32 * 1024 * 1024
+# Above this many seconds batched turbo beats the small warm model on accuracy
+# and still finishes well inside the recording's own length on CPU.
+LONG_RECORDING = 90
+# Outside ~/.cache on purpose: a cache cleanup removed the model once and left
+# every recording failing.
+MODEL_DIR = Path(sys.prefix).parent / "models"
 
 
 def socket_path():
@@ -17,11 +24,38 @@ def socket_path():
     return Path(runtime) / "synthpulse-watch-stt" / "whisper.sock"
 
 
-def load_model():
+def _open_model(name, **options):
     from faster_whisper import WhisperModel
 
-    return WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=3, num_workers=2,
-                        local_files_only=True)
+    root = str(MODEL_DIR) if MODEL_DIR.is_dir() else None
+    return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=True,
+                        download_root=root, **options)
+
+
+def load_model():
+    return _open_model("small", cpu_threads=3, num_workers=2)
+
+
+def recording_seconds(source):
+    """Length from the container, or 0 when unknown (the short route handles it)."""
+    try:
+        import av
+
+        with av.open(str(source)) as media:
+            return (media.duration or 0) / av.time_base
+    except Exception:
+        return 0
+
+
+def long_transcript(source):
+    """One long recording at a time: two would starve every other service."""
+    from faster_whisper import BatchedInferencePipeline
+
+    with (MODEL_DIR.parent / "long-recording.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        model = BatchedInferencePipeline(_open_model("large-v3-turbo", cpu_threads=8))
+        segments, _ = model.transcribe(str(source), batch_size=8, beam_size=3)
+        return " ".join(s.text.strip() for s in segments).strip()
 
 
 def transcript(model, source, language):
@@ -105,7 +139,10 @@ def warm_transcript(source, language):
 def main(input_path, output_dir):
     source = Path(input_path)
     language = "nl" if source.name.startswith("webui-watch-nl-") else None
-    text = warm_transcript(source, language)
+    if recording_seconds(source) > LONG_RECORDING:
+        text = long_transcript(source)
+    else:
+        text = warm_transcript(source, language)
     if text is None:
         text = transcript(load_model(), str(source), language)
     (Path(output_dir) / "transcript.txt").write_text(text, encoding="utf-8")

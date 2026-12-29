@@ -12,6 +12,8 @@ function defaultAssistantDisplayName(value){
   return /^(?:Hermes(?: Agent| WebUI)?|SynPulse|SynthPulse)(?: Control)?$/.test(name)?'SynthPulse':name;
 }
 function assistantDisplayName(){
+  // A compact pane shows one bot's chat while the browser's active bot may differ.
+  if(window.__HERMES_PANE_BOT) return window.__HERMES_PANE_BOT;
   if(S.activeProfile&&S.activeProfile!=='default') return S.activeProfile.charAt(0).toUpperCase()+S.activeProfile.slice(1);
   return defaultAssistantDisplayName(window._botName);
 }

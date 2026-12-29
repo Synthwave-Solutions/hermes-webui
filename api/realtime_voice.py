@@ -387,7 +387,7 @@ def handle(handler, *, capability=False):
         if body.get("model", MODEL) not in (LIVE_MODEL, MODEL):
             return bad(handler, "Unknown voice model", 400)
         studio_id = module_config = draft_mode = None
-        scout_work_enabled = direct = False
+        scout_work_enabled = direct = sees = False
         if body.get("model") == LIVE_MODEL:
             direct = live_access(handler, studio=True)
             if body.get("surface") == "studio":
@@ -419,7 +419,9 @@ def handle(handler, *, capability=False):
                     })
                 if watch_super:
                     from api import watch_delegation
-                    watch_delegation.configure(module_config, actor, STUDIO_BACKEND)
+                    # Only a room device offers video in its call; the watch never does.
+                    sees = bool(re.search(r"^m=video ", str(body.get("sdp") or ""), re.M))
+                    watch_delegation.configure(module_config, actor, STUDIO_BACKEND, camera=sees)
                 else:
                     enable(module_config, STUDIO_BACKEND, actor=actor)
             if route.kind != "direct" or not live_access(handler):
@@ -439,6 +441,7 @@ def handle(handler, *, capability=False):
         bridge.transcriber = transcriber
         bridge.watch = watch
         bridge.watch_super = watch_super and bridge.direct_tools
+        bridge.camera = sees
         def access_check():
             try:
                 bridge.check()

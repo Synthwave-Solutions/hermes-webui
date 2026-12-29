@@ -13,6 +13,10 @@ Design, mirroring ``api.automation_token``:
 - A bearer request is accepted only on ``POST /api/phone/ask``,
   ``GET /api/phone/status/<run_id>``, ``GET /api/phone/current`` and
   ``POST /api/phone/listening``; every other route answers 403.
+- A token created with ``--voice`` may also open, follow and end a SynthPulse
+  realtime voice call (``VOICE_ROUTES``), for a device without a browser such as
+  a room microphone. The call's own server side bridge then reaches the few chat
+  routes it needs (``BRIDGE_ROUTES``) with a secret that never leaves this process.
 - The direct peer must be loopback (the tailnet-only ``tailscale serve`` proxy
   or a local caller). A forwarded client address, when present, must be a
   tailnet address, and must match the token's IP pin when one is set.
@@ -53,6 +57,19 @@ STATUS_PREFIX = "/api/phone/status/"
 CURRENT_PATH = "/api/phone/current"
 LISTEN_PATH = "/api/phone/listening"
 AUDIO_PATH = "/api/phone/ask-audio"
+VOICE_SESSION_PATH = "/api/phone/voice-session"
+VOICE_ROUTES = frozenset({
+    ("POST", VOICE_SESSION_PATH), ("POST", "/api/voice/realtime/call"),
+    ("POST", "/api/voice/realtime/end"), ("GET", "/api/voice/realtime/status"),
+})
+# Only api.realtime_voice_runtime.LoopbackBridge calls these, for a call that a
+# voice token opened. The device itself cannot: it does not know the secret.
+BRIDGE_ROUTES = frozenset({
+    ("GET", "/api/session"), ("GET", "/api/session/status"), ("GET", "/api/approval/pending"),
+    ("GET", "/api/clarify/pending"), ("POST", "/api/session/new"), ("POST", "/api/chat/start"),
+})
+BRIDGE_HEADER = "X-SynthPulse-Device-Voice"
+_BRIDGE_SECRET = secrets.token_urlsafe(32)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_SECONDS = 60
 TRANSCRIBE_TTL = 120
@@ -142,7 +159,7 @@ def _known_owner(email: str) -> bool:
 
 # ── management (scripts/device_token.py) ───────────────────────────────────
 
-def create(owner_email: str, label: str, days: int | None = None, allowed_ips=None) -> tuple[str, str]:
+def create(owner_email: str, label: str, days: int | None = None, allowed_ips=None, *, voice: bool = False) -> tuple[str, str]:
     """Create a token. Returns ``(token_id, token)``; the token is shown once."""
     owner = (owner_email or "").strip().lower()
     label = (label or "").strip()
@@ -178,6 +195,8 @@ def create(owner_email: str, label: str, days: int | None = None, allowed_ips=No
             "session_id": "",
             "runs": {},
         }
+        if voice:
+            data["tokens"][tid]["voice"] = True
         _save(data)
     return tid, token
 
@@ -322,6 +341,7 @@ def status() -> list[dict]:
             "expires_at": rec.get("expires_at"),
             "revoked_at": rec.get("revoked_at"),
             "allowed_ips": rec.get("allowed_ips") or [],
+            "voice": rec.get("voice") is True,
             "session_id": rec.get("session_id") or "",
             "run_count": len(rec.get("runs") or {}),
         })
@@ -454,6 +474,18 @@ def _route_allowed(method: str, path: str) -> bool:
     return False
 
 
+def _from_bridge(handler, fwd_ip: str) -> bool:
+    presented = str(handler.headers.get(BRIDGE_HEADER) or "")
+    return bool(presented and not fwd_ip and hmac.compare_digest(presented.encode(), _BRIDGE_SECRET.encode()))
+
+
+def bridge_headers(handler) -> dict:
+    """Headers with which a voice call's bridge acts as the device that opened it."""
+    if not (get_ctx(handler) or {}).get("voice"):
+        return {}
+    return {"Authorization": str(handler.headers.get("Authorization") or ""), BRIDGE_HEADER: _BRIDGE_SECRET}
+
+
 def authenticate(handler, parsed) -> bool:
     """Judge a request with an ``hdt_`` bearer. True = proceed, False = answered."""
     from api import auth
@@ -473,7 +505,10 @@ def authenticate(handler, parsed) -> bool:
         audit(deny, method, path, "denied_rate_limited")
         _reply(handler, 429, "Too many attempts")
         return False
-    if not _route_allowed(method, path):
+    phone_route = _route_allowed(method, path)
+    from_bridge = _from_bridge(handler, fwd_ip)
+    voice_route = (method, path) in VOICE_ROUTES or (from_bridge and (method, path) in BRIDGE_ROUTES)
+    if not phone_route and not voice_route:
         audit(deny, method, path, "denied_route_not_allowed")
         _reply(handler, 403, "forbidden")
         return False
@@ -502,8 +537,14 @@ def authenticate(handler, parsed) -> bool:
         return False
 
     ctx = {"owner_email": owner, "label": str(rec.get("label") or ""), "token_id": tid}
+    if rec.get("voice") is True:
+        ctx["voice"] = True
+    elif not phone_route:
+        audit(ctx, method, path, "denied_route_not_allowed")
+        _reply(handler, 403, "forbidden")
+        return False
     pins = rec.get("allowed_ips") or []
-    if pins and fwd_ip not in pins:
+    if pins and fwd_ip not in pins and not from_bridge:
         audit(ctx, method, path, "denied_ip_not_pinned")
         _reply(handler, 403, "forbidden")
         return False
@@ -562,16 +603,16 @@ _NL_DAYS = ("ma", "di", "wo", "do", "vr", "za", "zo")
 _NL_MONTHS = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 
 
-def _phone_title(now: float | None = None) -> str:
+def _phone_title(now: float | None = None, name: str = "Telefoon") -> str:
     """'Telefoon · do 17 dec', in Dutch time."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     d = datetime.fromtimestamp(time.time() if now is None else now, ZoneInfo("Europe/Amsterdam"))
-    return f"Telefoon \u00b7 {_NL_DAYS[d.weekday()]} {d.day} {_NL_MONTHS[d.month - 1]}"
+    return f"{name} \u00b7 {_NL_DAYS[d.weekday()]} {d.day} {_NL_MONTHS[d.month - 1]}"
 
 
-def _new_session(handler) -> tuple[str, str]:
+def _new_session(handler, name: str = "Telefoon") -> tuple[str, str]:
     from api import routes
 
     cap = _Capture(handler, "POST", "/api/session/new", {})
@@ -587,7 +628,7 @@ def _new_session(handler) -> tuple[str, str]:
 
         s = get_session(sid)
         # A manual title: the automatic (LLM) titles leave it alone.
-        apply_session_title_rename(s, _phone_title())
+        apply_session_title_rename(s, _phone_title(name=name))
         s.save()
     except Exception:
         logger.debug("could not title phone session", exc_info=True)
@@ -1056,6 +1097,16 @@ def handle_current(handler) -> bool:
     if out["state"] == "error" and now - float(latest.get("started_at") or 0) > DONE_VISIBLE + 600:
         out = {**out, "state": "idle"}
     return _j(handler, out)
+
+
+def handle_voice_session(handler) -> bool:
+    """A fresh private conversation for one voice call of this device."""
+    ctx = get_ctx(handler) or {}
+    if not ctx.get("voice"):
+        return _j(handler, {"error": "forbidden"}, 403)
+    sid, err = _new_session(handler, ctx.get("label") or "Spraak")
+    audit(ctx, "POST", VOICE_SESSION_PATH, "voice_session" if sid else "session_failed")
+    return _j(handler, {"session_id": sid} if sid else {"error": err}, 200 if sid else 502)
 
 
 def handle_listening(handler, body) -> bool:

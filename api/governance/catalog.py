@@ -192,6 +192,8 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/goal",                "chat:use", "chat:use", match="exact"),
     RouteRule("/api/approval",            "chat:use", "chat:use"),
     RouteRule("/api/clarify",             "chat:use", "chat:use"),
+    # Own credential card in a running turn; the handler checks the person.
+    RouteRule("/api/secure-prompt",       "chat:use", "chat:use"),
     # Bounded personal clarification preferences; no governance decisions.
     RouteRule("/api/interaction/preferences", "chat:use", "chat:use", match="exact"),
     RouteRule("/api/voice/realtime/",      "chat:use", "chat:use"),

@@ -86,7 +86,9 @@ interpreter and scripts/watch_local_transcribe.py with {input_path} and {output_
 On Linux the optional user unit `deploy/synthpulse-watch-stt.service` preloads
 the same local model once and serves recordings over a private Unix socket.
 Dutch watch recordings skip automatic language detection. Other recordings
-keep automatic detection.
+keep automatic detection. Recordings longer than 90 seconds use batched
+large-v3-turbo instead, one at a time. Keep both models in the `models` folder
+next to the speech environment, not in `~/.cache`, where a cleanup can remove them.
 The command adapter still runs standalone when the service is absent. With
 the paths shown above, install the unit under `~/.config/systemd/user/` and
 run `systemctl --user enable --now synthpulse-watch-stt.service`. The warm

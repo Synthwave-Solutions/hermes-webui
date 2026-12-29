@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from api import integrations as _intg
+from api import integrations as _intg, mcp_oauth_connections as _native
 
 _TIMEOUT = 60
 _MAX_BODY = 2 * 1024 * 1024
@@ -161,7 +161,14 @@ class Resolver:
         for item in _intg._list_integrations():
             key = str(item.get("unique_key") or "")
             provider = str(item.get("provider") or key)
-            out[key] = {"provider": provider, "entry": entries.get(provider) or {}}
+            entry = entries.get(provider) or {}
+            if provider == _intg.CUSTOM_API_PROVIDER:
+                # The catalog's base URL is a placeholder; Nango uses the one in this integration.
+                entry = {**entry, "display_name": item.get("display_name") or key, "proxy": {}, "docs": None}
+            out[key] = {"provider": provider, "entry": entry}
+        for key, provider in _native.PROVIDERS.items():
+            out[key] = {"provider": key, "entry": {**(entries.get(key) or {}), "auth_mode": "MCP_OAUTH2",
+                                                   "display_name": provider["display_name"], "proxy": {"base_url": provider["mcp_url"]}}}
         return out
 
     def _pick(self, integration: str, connection_id: str | None) -> tuple[dict, dict]:
@@ -279,6 +286,11 @@ class Resolver:
         row, info = self._pick(integration, connection_id)
         if str(info["entry"].get("auth_mode") or "") != "MCP_OAUTH2":
             raise ValueError(f"'{integration}' is not an MCP connector: use action='request'.")
+        if _native.is_native(integration):
+            if _intg.provider_approval(integration, self._email)["approval"] != _intg.APPROVAL_APPROVED:
+                raise PermissionError(f"{info['entry']['display_name']} is not approved by an administrator.")
+            return (row, _native.PROVIDERS[integration]["mcp_url"],
+                    _native.access_token(self._email, integration, row["connection_id"]))
         data = _intg._nango_request("GET", f"/connection/{urllib.parse.quote(row['connection_id'], safe='')}",
                                     query={"provider_config_key": integration})
         creds = data.get("credentials") if isinstance(data.get("credentials"), dict) else {}
@@ -290,7 +302,9 @@ class Resolver:
     @staticmethod
     def _rpc(url: str, token: str, payload: dict, session: str | None) -> tuple[dict | None, str | None]:
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                   "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": _MCP_PROTOCOL}
+                   "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": _MCP_PROTOCOL,
+                   # Named honestly: some providers block urllib's default outright.
+                   "User-Agent": _native.USER_AGENT}
         if session:
             headers["Mcp-Session-Id"] = session
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")

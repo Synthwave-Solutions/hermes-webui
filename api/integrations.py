@@ -41,6 +41,7 @@ Config (env, read at call time so profile .env switches are honoured):
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import logging
 import os
@@ -77,6 +78,9 @@ _SCALAR_FIELDS = ("display_name", "auth_mode", "docs", "alias")
 # never does (the route answers it with HTTP 202).
 CONNECT_STATUS_READY = "ready"
 CONNECT_STATUS_PENDING = "pending_approval"
+# Provider outside Nango (api/mcp_oauth_connections.py): the answer carries the
+# provider's own login address; the person pastes the result back.
+CONNECT_STATUS_NATIVE = "native_oauth"
 # No connect address on this installation (HERMES_WEBUI_NANGO_CONNECT_URL
 # unset): no session, no approval bookkeeping, no URL. The frontend shows the
 # i18n key; ``message`` is its English value for other API callers.
@@ -879,10 +883,15 @@ def get_catalog(owner_email: str | None = None, *, is_admin: bool = False) -> di
     default to an anonymous read, keeping the old ``get_catalog()`` call
     shape working.
     """
+    from api import mcp_oauth_connections as native
     items = {
         key: _catalog_item(key, entry)
         for key, entry in load_provider_entries().items()
     }
+    for key in native.PROVIDERS.keys() & items.keys():
+        items[key] = {**items[key], "configured": True, "unique_key": key, "native_oauth": True, "setup_required": False,
+                      "setup_message": "", "setup_guide_url": "", "setup_kind": "", "callback_url": "", "default_scopes": "",
+                      "credential_fields": []}
     nango: dict[str, Any] = {"available": True, "error": None, "dashboard": False}
     configured_items = []
     configured_providers = set()
@@ -896,7 +905,7 @@ def get_catalog(owner_email: str | None = None, *, is_admin: bool = False) -> di
         for row in _list_integrations():
             provider = str(row.get("provider") or "")
             unique_key = str(row.get("unique_key") or "")
-            if not provider or not unique_key:
+            if not provider or not unique_key or native.is_native(provider):
                 continue
             item = items.get(provider)
             if item is None:
@@ -907,6 +916,8 @@ def get_catalog(owner_email: str | None = None, *, is_admin: bool = False) -> di
             item = dict(item)
             item["configured"] = True
             item["unique_key"] = unique_key
+            if provider == CUSTOM_API_PROVIDER and row.get("display_name"):
+                item["display_name"] = str(row["display_name"])
             # Existence is not proof of a registered OAuth client: the public
             # API hides MCP credentials entirely. The dashboard row carries
             # oauth_client_id, so the setup state comes from there; without
@@ -955,6 +966,7 @@ def list_connections(owner_email: str | None, *, is_admin: bool = False) -> list
             return []
         own_id = end_user_id(owner_email)
         query["endUserId"] = own_id
+    from api import mcp_oauth_connections as native
     data = _nango_request("GET", "/connection", query=query)
     rows = data.get("connections")
     if not isinstance(rows, list):
@@ -974,6 +986,12 @@ def list_connections(owner_email: str | None, *, is_admin: bool = False) -> list
             "errors": errors if isinstance(errors, list) else [],
             "end_user": end_user,
         })
+    out = [row for row in out if not native.is_native(row["provider_config_key"])]
+    if owner_email:
+        # Only ever the caller's own, for administrators too.
+        email = str(owner_email).strip().lower()
+        me = {"id": end_user_id(email), "email": email, "display_name": email.split("@", 1)[0]}
+        out.extend({**row, "end_user": me} for row in native.rows(email))
     return out
 
 
@@ -1083,7 +1101,10 @@ def enable_integration(
         raise ValueError(f"unknown provider: {key}")
     auth_mode = str(entry.get("auth_mode") or "").upper()
     configured = {str(row.get("unique_key") or "") for row in _list_integrations()}
-    if key not in configured:
+    from api.mcp_oauth_connections import is_native
+    if key not in configured and not is_native(key):
+        if key == CUSTOM_API_PROVIDER:
+            raise ValueError("This one needs a base URL and header first. Use Add API key connection under Integrations.")
         if auth_mode == "MCP_OAUTH2":
             # Nango's public POST /integrations accepts MCP entries but skips
             # the client registration, leaving rows that fail at connect time
@@ -1116,6 +1137,57 @@ def enable_integration(
         # OAuth-family integrations need a client id/secret before connects work.
         "needs_credentials": False,
     }
+
+
+# Nango's own "any API with a key" provider: the base URL and header live in the
+# integration, each person's key in their own connection.
+CUSTOM_API_PROVIDER = "private-api-generic"
+_CUSTOM_HEADER_BLOCKED = {"host", "cookie", "content-length", "content-type", "transfer-encoding", "connection"}
+
+
+def _custom_base_url(value: object) -> str:
+    url = str(value or "").strip().rstrip("/")
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, _ = str(parts.hostname or "").lower(), parts.port
+    except ValueError:
+        host, parts = "", None
+    try:
+        public = ipaddress.ip_address(host).is_global
+    except ValueError:
+        public = "." in host and not host.replace(".", "").isdigit()
+    if (parts is None or not _public_https(url) or not public or parts.username is not None or parts.password is not None
+            or parts.query or parts.fragment or "\\" in url or "$" in url or any(c.isspace() for c in url)):
+        raise ValueError("Enter the public https base URL of the API, without credentials or a query.")
+    return url
+
+
+def create_custom_api(admin_email: str | None, name: object, base_url: object,
+                      header: object = "Authorization", prefix: object = "Bearer") -> dict:
+    """Admin: make an API that is not in the catalog connectable with a key.
+
+    No key is accepted here. Everyone connects their own through the normal
+    Connect flow afterwards, so it is stored in Nango under their own end user.
+    """
+    name, header, prefix = (str(v or "").strip() for v in (name, header, prefix))
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not slug or len(name) > 60 or not name.isprintable():
+        raise ValueError("Enter a name for this API (at most 60 characters).")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,63}", header) or header.lower() in _CUSTOM_HEADER_BLOCKED:
+        raise ValueError("Enter the header that carries the key, for example Authorization or X-Api-Key.")
+    if prefix and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,30}", prefix):
+        raise ValueError("The prefix is one word before the key, for example Bearer. Never enter the key itself here.")
+    url = _custom_base_url(base_url)
+    key = "custom-" + slug
+    if key in {str(row.get("unique_key") or "") for row in _list_integrations()}:
+        raise ValueError(f"'{name}' already exists. Choose another name.")
+    _nango_request("POST", "/integrations", payload={
+        "provider": CUSTOM_API_PROVIDER, "unique_key": key, "display_name": name,
+        "integration_config": {"keyPlacement": "header", "keyName": header, "baseUrl": url,
+                               "valueTemplate": f"{prefix} ${{apiKey}}".strip()},
+    })
+    _record_admin_approval(key, admin_email, _approval_entries().get(key))
+    return {"status": "enabled", "provider_config_key": key, "display_name": name}
 
 
 def _static_auth_payload(entry: dict, credentials: dict | None) -> dict:
@@ -1227,7 +1299,10 @@ def disable_integration(admin_email: str | None, provider_config_key: str) -> di
     key = str(provider_config_key or "").strip()
     if not key:
         raise ValueError("provider_config_key is required")
-    in_use = [
+    from api import mcp_oauth_connections as native
+    # Native logins are private to each person, so an admin cannot remove them. Without
+    # the approval they stop working at once (Resolver._mcp_target).
+    in_use = [] if native.is_native(key) else [
         str(c.get("connection_id") or "")
         for c in list_connections(None, is_admin=True)
         if str(c.get("provider_config_key") or "") == key
@@ -1246,6 +1321,43 @@ def disable_integration(admin_email: str | None, provider_config_key: str) -> di
     except Exception:
         logger.warning("Disabled %s but removing its approval entry failed", key, exc_info=True)
     return {"status": "disabled", "provider_config_key": key, "display_name": _provider_label(key)}
+
+
+def _connect_gate(owner_email: str | None, key: str, is_admin: bool) -> dict | None:
+    """None when this person may connect ``key`` now, else the pending answer; a
+    rejected provider raises. An admin's connect approves the provider."""
+    from api import approvals
+
+    entry = _approval_entries().get(key)
+    view = _approval_view(entry, owner_email, is_admin=is_admin)
+    if is_admin:
+        _record_admin_approval(key, owner_email, entry)
+    elif view["approval"] != APPROVAL_APPROVED:
+        if view["approval_status"] == approvals.STATUS_REJECTED:
+            label = _provider_label(key)
+            reason = view["approval_reason"]
+            raise PermissionError(
+                f"{label} was rejected by an admin"
+                + (f": {reason}" if reason else "")
+            )
+        # Not approved (and not rejected): record the ask, hand back a
+        # pending response instead of a session token.
+        return request_provider_approval(owner_email, key)
+    return None
+
+
+def complete_native_connect(owner_email: str | None, provider_config_key: str, callback_url: object,
+                            *, is_admin: bool = False) -> dict:
+    """Finish a native login with the address the person's browser ended on."""
+    from api import mcp_oauth_connections as native
+
+    if not owner_email:
+        raise PermissionError("Sign in with a personal account to connect this app.")
+
+    def authorize():
+        if _connect_gate(owner_email, provider_config_key, is_admin):
+            raise PermissionError("This app is no longer approved.")
+    return native.complete(owner_email, provider_config_key, callback_url, authorize)
 
 
 def create_connect_session(
@@ -1286,11 +1398,17 @@ def create_connect_session(
     minting NEW sessions only, so providers that are already connected keep
     working, and listing/deleting connections is unchanged.
     """
-    from api import approvals
+    from api import mcp_oauth_connections as native
 
     key = str(provider_config_key or "").strip()
     if not key:
         raise ValueError("provider_config_key is required")
+    if native.is_native(key):
+        if not owner_email:
+            raise PermissionError("Sign in with a personal account to connect this app.")
+        pending = _connect_gate(owner_email, key, is_admin)
+        return pending or {"status": CONNECT_STATUS_NATIVE, "provider_config_key": key,
+                           "display_name": native.PROVIDERS[key]["display_name"], **native.start(owner_email, key)}
     connect_url = _nango_connect_url()
     if not connect_url:
         return _connect_not_configured()
@@ -1316,21 +1434,9 @@ def create_connect_session(
         if setup["needs_setup"]:
             raise ValueError(setup["setup_message"] or f"{_provider_label(key)} is not set up yet")
 
-    entry = _approval_entries().get(key)
-    view = _approval_view(entry, owner_email, is_admin=is_admin)
-    if is_admin:
-        _record_admin_approval(key, owner_email, entry)
-    elif view["approval"] != APPROVAL_APPROVED:
-        if view["approval_status"] == approvals.STATUS_REJECTED:
-            label = _provider_label(key)
-            reason = view["approval_reason"]
-            raise PermissionError(
-                f"{label} was rejected by an admin"
-                + (f": {reason}" if reason else "")
-            )
-        # Not approved (and not rejected): record the ask, hand back a
-        # pending response instead of a session token.
-        return request_provider_approval(owner_email, key)
+    pending = _connect_gate(owner_email, key, is_admin)
+    if pending:
+        return pending
 
     end_user: dict[str, Any] = {"id": end_user_id(owner_email)}
     email = str(owner_email or "").strip().lower()
@@ -1378,6 +1484,11 @@ def delete_connection(
         raise ValueError("connection id is required")
     if not key:
         raise ValueError("provider_config_key is required")
+    from api import mcp_oauth_connections as native
+    if native.is_native(key):
+        if not owner_email:
+            raise PermissionError("you can only delete your own connections")
+        return native.disconnect(str(owner_email).strip().lower(), key, cid)
     if not is_admin:
         if not owner_email:
             raise PermissionError("you can only delete your own connections")

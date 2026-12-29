@@ -150,6 +150,10 @@ class LoopbackBridge:
                  "X-Hermes-CSRF-Token", "X-CSRF-Token", "X-Forwarded-Host", "X-Real-Host")
         self.headers = {name: handler.headers[name] for name in names if handler.headers.get(name)}
         self.identity_handler = SimpleNamespace(headers=self.headers)
+        # A device token has no cookie. Its bearer is judged again on every request.
+        from api import device_token
+        self.headers.update(device_token.bridge_headers(handler))
+        setattr(self.identity_handler, device_token.CTX_ATTR, device_token.get_ctx(handler))
 
     def request(self, method, path, body=None):
         # Call sites are fixed below; this is not a general-purpose model tool.
@@ -370,6 +374,7 @@ class VoiceController:
         self.last_work_turn = None
         self.watch_super = bool(self.direct_tools and getattr(bridge, "watch", False)
                                 and getattr(bridge, "watch_super", False))
+        self.camera = bool(self.watch_super and getattr(bridge, "camera", False))
         self.watch_lock = threading.Lock()
         self.watch_receipt = None
         self.watch_status_turn = None
@@ -533,7 +538,7 @@ class VoiceController:
                 self.persist()
                 if self.watch_super and role == "user":
                     from api.watch_delegation import fallback
-                    if fallback(text):
+                    if fallback(text) and not self._looks(text):
                         self.pool.submit(self._watch_fallback, key)
         self.respond_when_idle()
 
@@ -576,6 +581,10 @@ class VoiceController:
         doc = self.bridge.studio("POST", "/api/studio/usecase", body, timeout=20)
         return {"phase": doc.get("phase"), "view": doc.get("ui_view") or "matrix"}
 
+    def _looks(self, text):
+        from api.watch_delegation import looks
+        return self.camera and looks(text)
+
     def _watch_request(self, name, args, turn_id=None):
         """One gate for native calls, Live calls and a missing-function fallback."""
         from api import watch_agents, watch_delegation
@@ -598,6 +607,8 @@ class VoiceController:
                 if (not spoken or (turn_id and spoken["id"] != turn_id)
                         or not watch_delegation.usable(spoken["text"])):
                     return {"started": False, "error": "No current watch request"}
+                if self.camera and watch_delegation.looks(spoken["text"]):
+                    return {"started": False, "note": "The device shares its camera for this. Answer from the video frames."}
                 key = spoken["id"]
                 if self.watch_receipt and self.watch_receipt[0] == key:
                     return self.watch_receipt[1]
@@ -924,7 +935,8 @@ class VoiceController:
                 fallback_key = None
                 if self.watch_super and role == "assistant" and last and last["role"] == "user":
                     from api.watch_delegation import fallback
-                    if last["id"] not in (self.last_work_turn, self.watch_status_turn) and fallback(last["text"]):
+                    if last["id"] not in (self.last_work_turn, self.watch_status_turn) and fallback(last["text"]) \
+                            and not self._looks(last["text"]):
                         fallback_key = last["id"]
                 if not last or last["role"] != role or len(last["text"]) >= 12000:
                     self.transcript.append({"role": role, "id": role + ":" + uuid.uuid4().hex, "text": ""})

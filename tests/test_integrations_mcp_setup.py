@@ -16,9 +16,10 @@ ENTRIES = {
     'granola-mcp': {'display_name': 'Granola (MCP)', 'auth_mode': 'MCP_OAUTH2',
                    'client_registration': 'dynamic', 'default_scopes': ['offline_access'],
                    'docs': 'https://nango.dev/docs/api-integrations/granola-mcp'},
-    'lovable-mcp': {'display_name': 'Lovable (MCP)', 'auth_mode': 'MCP_OAUTH2',
-                   'client_registration': 'cimd',
-                   'docs': 'https://docs.lovable.dev/integrations/lovable-mcp-server'},
+    # Lovable itself no longer goes through Nango: tests/test_mcp_oauth_connections.py.
+    'cimd-mcp': {'display_name': 'Example (MCP)', 'auth_mode': 'MCP_OAUTH2',
+                 'client_registration': 'cimd',
+                 'docs': 'https://docs.example.test/mcp'},
     'slack-mcp': {'display_name': 'Slack (MCP)', 'auth_mode': 'MCP_OAUTH2',
                   'client_registration': 'static',
                   'docs': 'https://nango.dev/docs/api-integrations/slack-mcp'},
@@ -75,7 +76,7 @@ def dashboard(monkeypatch, mcp):
 
 # ── Without the dashboard API: refuse, never create an unusable row ──────────
 
-@pytest.mark.parametrize('key', ['attio-mcp', 'granola-mcp', 'lovable-mcp'])
+@pytest.mark.parametrize('key', ['attio-mcp', 'granola-mcp', 'cimd-mcp'])
 def test_enable_without_dashboard_refuses_and_points_at_nango(mcp, key):
     entries, configured, sent, approved = mcp
     with pytest.raises(ValueError, match='Nango') as exc:
@@ -119,9 +120,9 @@ def test_setup_guide_never_uses_unsafe_uri(mcp):
 
 def test_enable_cimd_mcp_goes_through_the_dashboard_when_nango_is_public(dashboard):
     entries, configured, sent, approved, rows, v1 = dashboard
-    result = integrations.enable_integration('admin@example.test', 'lovable-mcp')
+    result = integrations.enable_integration('admin@example.test', 'cimd-mcp')
     assert result['status'] == 'enabled'
-    assert v1 == [('POST', '/integrations', {'provider': 'lovable-mcp', 'integrationId': 'lovable-mcp', 'useSharedCredentials': False})]
+    assert v1 == [('POST', '/integrations', {'provider': 'cimd-mcp', 'integrationId': 'cimd-mcp', 'useSharedCredentials': False})]
 
 
 def test_enable_dynamic_mcp_registers_through_the_dashboard(dashboard):
@@ -137,7 +138,7 @@ def test_enable_cimd_mcp_is_refused_on_a_private_host(dashboard, monkeypatch):
     entries, configured, sent, approved, rows, v1 = dashboard
     monkeypatch.setattr(integrations, 'nango_callback_url', lambda: 'http://nango.internal:3003/oauth/callback')
     with pytest.raises(ValueError, match='internet'):
-        integrations.enable_integration('admin@example.test', 'lovable-mcp')
+        integrations.enable_integration('admin@example.test', 'cimd-mcp')
     assert v1 == [] and approved == []
 
 
@@ -209,9 +210,9 @@ def _neutral(text):
 
 def test_cimd_setup_message_names_no_network_product(dashboard):
     entries, configured, sent, approved, rows, v1 = dashboard
-    configured.append({'provider': 'lovable-mcp', 'unique_key': 'lovable-mcp'})
-    rows['lovable-mcp'] = {'unique_key': 'lovable-mcp', 'provider': 'lovable-mcp', 'oauth_client_id': None, 'missing_fields': []}
-    row = next(r for r in integrations.get_catalog(is_admin=True)['providers'] if r.get('unique_key') == 'lovable-mcp')
+    configured.append({'provider': 'cimd-mcp', 'unique_key': 'cimd-mcp'})
+    rows['cimd-mcp'] = {'unique_key': 'cimd-mcp', 'provider': 'cimd-mcp', 'oauth_client_id': None, 'missing_fields': []}
+    row = next(r for r in integrations.get_catalog(is_admin=True)['providers'] if r.get('unique_key') == 'cimd-mcp')
     assert row['needs_setup'] is True and row['setup_kind'] == 'cimd'
     assert 'reachable from the internet' in row['setup_message']
     assert _neutral(row['setup_message'])
@@ -220,7 +221,7 @@ def test_cimd_setup_message_names_no_network_product(dashboard):
 def test_private_host_refusal_names_no_network_product(dashboard, monkeypatch):
     monkeypatch.setattr(integrations, 'nango_callback_url', lambda: 'http://nango.internal:3003/oauth/callback')
     with pytest.raises(ValueError) as exc:
-        integrations.enable_integration('admin@example.test', 'lovable-mcp')
+        integrations.enable_integration('admin@example.test', 'cimd-mcp')
     assert 'internet' in str(exc.value)
     assert _neutral(str(exc.value))
 

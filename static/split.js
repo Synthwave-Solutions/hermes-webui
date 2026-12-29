@@ -40,6 +40,39 @@ window.__HERMES_PANE_MODE = _splitIsPaneMode();
 (function _splitPaneInit() {
   if (!window.__HERMES_PANE_MODE) return;
   document.documentElement.setAttribute('data-pane', '1');
+  // `compact=1`: only the conversation and its composer, for a chat inside a dialog.
+  const paneParams = new URLSearchParams(window.location.search || '');
+  if (paneParams.get('compact') === '1') {
+    window.__HERMES_PANE_BOT = (paneParams.get('bot') || '').slice(0, 80);
+    document.documentElement.setAttribute('data-pane-compact', '1');
+  }
+
+  // The embedding window hands over one message about one named context block.
+  // Resolves true once this pane's own composer took the message. From there the
+  // normal chat owns it, including restoring the text if the send is refused.
+  window.SPPaneAsk = async function ({ sid, text, context, label, timeout = 45000 }) {
+    const ready = () => typeof S !== 'undefined' && S._bootReady && S.session?.session_id === sid
+      && !(typeof _loadingSessionId !== 'undefined' && _loadingSessionId);
+    const deadline = Date.now() + timeout;
+    while (!ready()) {
+      // Booted without this conversation: it is gone or not accessible.
+      if (Date.now() > deadline || (typeof S !== 'undefined' && S._bootReady && !S.session)) return false;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const input = document.getElementById('msg');
+    if (!input) return false;
+    const draft = input.value;
+    if (context) _addNamedContextBlock(context, label);
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await send();
+    if (draft && !input.value) {
+      input.value = draft;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    input.focus({ preventScroll: true });
+    return true;
+  };
 
   // Keep pane-local UI state out of the shared localStorage: the parent window
   // owns "last session" and the sidebar preference. Everything else persists

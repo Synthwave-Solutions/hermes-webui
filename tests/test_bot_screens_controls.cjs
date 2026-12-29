@@ -7,7 +7,7 @@ function paint(state,connected=false,busy=false){
   const nodes={};
   const context={state,connected,busy,bot:'reviewer',rfb:{viewOnly:true},
     $:id=>nodes[id]||(nodes[id]={dataset:{}}),
-    w:()=>({controlMode:'control',privateMode:'private',viewMode:'view',idleMode:'idle'}),
+    w:()=>({controlMode:'control',privateMode:'private',viewMode:'view',idleMode:'idle',held:'held'}),
     document:{body:{classList:{toggle(){}}}}};
   vm.runInNewContext(src.slice(src.indexOf('function paint(){'),src.indexOf('async function refresh()'))+'\npaint();',context);
   return {nodes,rfb:context.rfb};
@@ -43,4 +43,11 @@ test('another private holder stays shielded, with recovery only for administrato
 test('busy action prevents duplicate starts',()=>{
   const {nodes}=paint({running:false,can_start:true,rights:{control:true}},false,true);
   assert.equal(nodes.start.disabled,true);assert.equal(nodes.bot.disabled,true);
+});
+test('an abandoned takeover on a stopped screen offers Hand back outside the menu',()=>{
+  const {nodes}=paint({running:false,private:true,holder:'human',can_start:true,rights:{control:true,admin:true}});
+  assert.equal(nodes.recover.hidden,false);assert.equal(nodes.recover.disabled,false);
+  assert.equal(nodes.status.textContent,'held');
+  const html=fs.readFileSync(require('node:path').join(__dirname,'../static/bot-screens.html'),'utf8');
+  assert.ok(html.indexOf('id="recover"')<html.indexOf('id="screenMore"'));
 });

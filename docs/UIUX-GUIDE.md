@@ -336,7 +336,8 @@ a routine no-change notice, the preview favours the next concrete finding or
 recommendation. Cards and the reader identify the author with the same profile
 photo as chat, falling back to the bot's initial when its photo is unavailable.
 Read update opens the original report in a keyboard-accessible
-reader with headings, lists and source links. Discuss in chat carries the original
+reader with headings, lists and source links. The reply field of a Scout report
+opens its conversation beside the report (below it on narrow screens). Discuss in chat carries the original
 delivery into its conversation as a removable context chip.
 
 ## Conversation motion

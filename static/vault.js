@@ -115,6 +115,7 @@ function _vaultDialog(title, description, fields, submit) {
       input.type = field.type || 'text'; input.autocomplete = input.type === 'password' ? 'new-password' : 'off';
       input.maxLength = field.maxLength || 4096; input.spellcheck = false;
       if (field.placeholder) input.placeholder = field.placeholder;
+      if (field.value) input.defaultValue = field.value;
     }
     label.append(input); form.append(label);
   }
@@ -131,8 +132,8 @@ function _vaultDialog(title, description, fields, submit) {
     const ok = await submit(values);
     // Drop references to secrets promptly; never retain them to refill a form.
     for (const key of Object.keys(values)) values[key] = '';
-    if (ok) dialog.close();
-    else { save.disabled = false; message.textContent = _vaultT('action_error', 'Could not complete this action. Check your details and try again.'); }
+    if (ok === true) dialog.close();
+    else { save.disabled = false; message.textContent = typeof ok === 'string' ? ok : _vaultT('action_error', 'Could not complete this action. Check your details and try again.'); }
   });
   dialog.addEventListener('close', () => { form.reset(); dialog.remove(); }, {once:true});
   document.body.append(dialog); dialog.showModal();

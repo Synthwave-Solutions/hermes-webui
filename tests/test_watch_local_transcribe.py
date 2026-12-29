@@ -46,3 +46,18 @@ def test_warm_and_standalone_transcripts(monkeypatch, allow_outbound_network):
             finally:
                 server.shutdown()
                 worker.join()
+
+
+@pytest.mark.parametrize("seconds, expected", [(0, "short"), (90, "short"), (91, "long")])
+def test_only_long_recordings_leave_the_warm_model(monkeypatch, tmp_path, seconds, expected):
+    monkeypatch.setattr(stt, "recording_seconds", lambda source: seconds)
+    monkeypatch.setattr(stt, "warm_transcript", lambda source, language: "short")
+    monkeypatch.setattr(stt, "long_transcript", lambda source: "long")
+    stt.main(tmp_path / "recording.ogg", tmp_path)
+    assert (tmp_path / "transcript.txt").read_text() == expected
+
+
+def test_unreadable_recording_uses_the_short_route(tmp_path):
+    broken = tmp_path / "broken.ogg"
+    broken.write_bytes(b"not audio")
+    assert stt.recording_seconds(broken) == 0

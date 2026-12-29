@@ -17,7 +17,7 @@
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', followups:'Opvolging', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
     previous_report:'Vorige', next_report:'Volgende',
-    findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', findings_older:'Eerdere updates ({n})',
+    findings_read:'Lees update', findings_close:'Sluit update', findings_chat:'Bespreek in chat', reply_label:'Reageer op dit bericht', reply_hint:'Bijv. maak het concept korter, of verstuur het', reply_send:'Stuur', reply_opening:'Gesprek openen…', reply_failed:'Het gesprek kon hier niet openen. Je bericht staat er nog. Probeer het opnieuw of kies Bespreek in chat.', reply_frame:'Gesprek met {bot}', findings_older:'Eerdere updates ({n})',
     recent_chats:'Recente gesprekken', recent_runs:'Laatst uitgevoerde taken', no_chats:'Nog geen recente gesprekken.', no_runs:'Nog geen uitgevoerde taken in deze weergave.',
     projects:'Projecten', chart:'Botorganogram', agenda:'Taakagenda', navigate:'Alle onderdelen',
     title: 'Overzicht', morning: 'Goedemorgen', afternoon: 'Goedemiddag', evening: 'Goedenavond',
@@ -51,7 +51,7 @@
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', followups:'Follow-ups', findings_empty:'When a bot finds something for you, its update appears here.',
     previous_report:'Previous', next_report:'Next',
-    findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', findings_older:'Earlier updates ({n})',
+    findings_read:'Read update', findings_close:'Close update', findings_chat:'Discuss in chat', reply_label:'Reply to this update', reply_hint:'E.g. make the draft shorter, or send it', reply_send:'Send', reply_opening:'Opening conversation…', reply_failed:'The conversation could not open here. Your message is still in the field. Try again or choose Discuss in chat.', reply_frame:'Conversation with {bot}', findings_older:'Earlier updates ({n})',
     recent_chats:'Recent conversations', recent_runs:'Recently run tasks', no_chats:'No recent conversations yet.', no_runs:'No task runs in this view yet.',
     projects:'Projects', chart:'Bot org chart', agenda:'Task calendar', navigate:'All destinations',
     title: 'Overview', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening',
@@ -580,7 +580,7 @@
   }
   function listenFinding(row) {
     if (!allowed('chat') || !scoutControl(row)) return;
-    const title = [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · ');
+    const title = findingTitle(row);
     return window.SPLive.start({mode:'scout', title, context:row.body, listen:true});
   }
   function findingCard(row, index) {
@@ -589,6 +589,17 @@
       <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>${reportFacts(row)}
       <div class="wp-finding-actions">${scoutControl(row)}<button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
       <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
+  }
+
+  // Unsent replies survive closing the reader or stepping to another update.
+  const replyDrafts = new Map();
+  const replyKey = row => JSON.stringify([findingScope(), row.session_id, row.run_at]);
+  const findingTitle = row => [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · ');
+  const canReply = row => !!row.session_id && (!row.kind || row.kind === 'scout') && !!row.body?.trim();
+  function replySends(ev) {
+    if (ev.key !== 'Enter' || ev.isComposing || ev.shiftKey) return false;
+    if (ev.ctrlKey || ev.metaKey) return true;
+    return (window._sendKey || 'enter') === 'enter' && !matchMedia('(pointer:coarse)').matches;
   }
 
   function readFinding(row, button, feed = [row], before = null) {
@@ -602,14 +613,77 @@
       <nav><button type="button" class="om-link" data-reader-prev>← ${H(w('previous_report'))}</button>
       <span role="status"></span>
       <button type="button" class="om-link" data-reader-next>${H(w('next_report'))} →</button></nav>
-      <div class="wp-finding-body"></div><footer></footer>`;
+      <div class="wp-reader-main"><div class="wp-finding-body"></div></div>
+      <form class="wp-reader-reply"><textarea rows="1" aria-label="${H(w('reply_label'))}" placeholder="${H(w('reply_hint'))}"></textarea>
+      <button type="submit" class="sm-btn primary">${H(w('reply_send'))}</button><p role="status" hidden></p></form>
+      <footer></footer>`;
     const body = dialog.querySelector('.wp-finding-body'), footer = dialog.querySelector('footer');
     const nav = dialog.querySelector('nav'), prev = nav.querySelector('[data-reader-prev]');
     const next = nav.querySelector('[data-reader-next]'), status = nav.querySelector('span');
+    const reply = dialog.querySelector('.wp-reader-reply'), replyText = reply.querySelector('textarea');
+    const replySend = reply.querySelector('button'), replyNote = reply.querySelector('p');
+    let chat = null, chatting = false;
     const dismiss = () => dialog.close();
     const current = () => scope === findingScope() && allowed('chat');
+    function note(text) { replyNote.textContent = text; replyNote.hidden = !text; }
+    function fitReply() {
+      replySend.disabled = !!chat || !replyText.value.trim();
+      replyText.style.height = 'auto';
+      replyText.style.height = Math.min(replyText.scrollHeight + 2, 140) + 'px';
+    }
+    function closeChat() {
+      chat?.remove();
+      chat = null; chatting = false;
+      dialog.classList.remove('has-chat');
+      replyText.readOnly = false;
+      reply.hidden = !canReply(row);
+      note('');
+    }
+    // The real conversation runs in the pane, so streaming, approvals and
+    // questions behave as they do in chat. The active bot stays unchanged.
+    async function ask() {
+      const text = replyText.value.trim();
+      if (!text || chat) return;
+      if (!current()) return dismiss();
+      const target = row, key = replyKey(row), frame = document.createElement('iframe');
+      chat = frame;
+      frame.className = 'wp-reader-chat';
+      frame.title = w('reply_frame', {bot:row.bot});
+      const url = new URL('./', document.baseURI);
+      url.search = new URLSearchParams({pane:'1', compact:'1', session:row.session_id, bot:row.bot});
+      frame.src = url.href;
+      replyText.readOnly = true;
+      fitReply();
+      note(w('reply_opening'));
+      const loaded = new Promise(resolve => { frame.onload = resolve; });
+      dialog.querySelector('.wp-reader-main').append(frame);
+      let taken = false;
+      try {
+        await loaded;
+        if (chat !== frame) return;
+        dialog.classList.add('has-chat');
+        taken = await frame.contentWindow.SPPaneAsk({sid:target.session_id, text, context:target.body, label:findingTitle(target)});
+      } catch (_e) { /* reported below, with the text kept in the field */ }
+      if (taken) replyDrafts.delete(key);
+      if (chat !== frame) return;
+      if (!taken) {
+        closeChat(); fitReply();
+        note(w('reply_failed'));
+        replyText.focus();
+        return;
+      }
+      chatting = true;
+      replyText.value = '';
+      note('');
+      reply.hidden = true;
+    }
+    replyText.oninput = () => { replyDrafts.set(replyKey(row), replyText.value); fitReply(); };
+    replyText.onkeydown = ev => { if (replySends(ev)) { ev.preventDefault(); void ask(); } };
+    reply.onsubmit = ev => { ev.preventDefault(); void ask(); };
     function draw() {
       row = rows[index];
+      closeChat();
+      replyText.value = replyDrafts.get(replyKey(row)) || '';
       nav.hidden = rows.length < 2 && !before;
       prev.disabled = index === 0;
       next.disabled = index === rows.length - 1 && !before;
@@ -621,6 +695,7 @@
       if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
       body.scrollTop = 0;
       footer.innerHTML = `${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>`;
+      fitReply();
     }
     async function move(step) {
       if (!current()) return dismiss();
@@ -653,10 +728,11 @@
     footer.onclick = ev => {
       const action = ev.target.closest('button');
       if (!action) return;
+      const discussed = chatting;
       dismiss();
       if (!current()) return;
       if (action.hasAttribute('data-finding-live')) void listenFinding(row);
-      else if (action.hasAttribute('data-reader-chat')) void discussFinding(row, button);
+      else if (action.hasAttribute('data-reader-chat')) void discussFinding(row, button, !discussed);
     };
     draw();
     document.body.append(dialog);
@@ -668,9 +744,11 @@
     window.addEventListener('popstate', dismiss);
     dialog.addEventListener('close', () => {
       window.removeEventListener('popstate', dismiss);
+      chat = null;
       dialog.remove();
     }, {once:true});
     dialog.showModal();
+    fitReply();
     dialog.querySelector('h2').focus({preventScroll:true});
   }
 
@@ -759,7 +837,7 @@
     const chip = _pendingSelections.find(item => item === selectedReport.chip);
     return chip ? (chip.name + '\n' + chip.text).slice(0,40000) : '';
   }
-  async function discussFinding(row, button) {
+  async function discussFinding(row, button, quote = true) {
     button.disabled = true;
     try {
       if (row.responsible && !row.session_id) {
@@ -774,8 +852,9 @@
             el.dataset.reportRun === row.run_at && el.dataset.reportJob === row.job_id);
           match?.scrollIntoView({block:'center'});
         }
-        const id = _addNamedContextBlock(row.body, [row.bot, row.job_name, findingDate(row)].filter(Boolean).join(' · '));
-        if (scoutControl(row) && typeof _pendingSelections !== 'undefined') {
+        // Already quoted when the conversation started inside the reader.
+        const id = quote ? _addNamedContextBlock(row.body, findingTitle(row)) : null;
+        if (quote && scoutControl(row) && typeof _pendingSelections !== 'undefined') {
           selectedReport = {sid:row.session_id, scope:findingScope(), chip:_pendingSelections.find(item=>item.id===id)};
         }
         document.getElementById('msg')?.focus({preventScroll:true});

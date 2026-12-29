@@ -537,6 +537,25 @@ def _session_owner_visible_to_request(owner_email, handler=None) -> bool:
     return row_visible_to(owner_email, handler)
 
 
+def _own_scout_chat_visible(session, who, handler) -> bool:
+    """A person's own Scout chat, reachable while another bot is active.
+
+    /api/me/findings already shows its owner these reports across bots. This
+    lets the reader answer one in place without switching the browser's bot.
+    Same bounds as that feed: the exact owner, a Scout link for the chat's own
+    bot, and a current grant for that bot. Never widened for admins.
+    """
+    from api.cron_bots import normalize_job_link, normalize_profile
+
+    who = str(who or "").strip().lower()
+    if not who or str(getattr(session, "owner_email", None) or "").strip().lower() != who:
+        return False
+    link = normalize_job_link(getattr(session, "cron_job", None))
+    profile = normalize_profile(getattr(session, "profile", None))
+    return bool(link and link.get("kind") == "scout" and normalize_profile(link["profile"]) == profile
+                and _chat_profile_target_allowed(handler, profile))
+
+
 def _session_visible_to_request(session, handler=None) -> bool:
     """Combined profile AND ownership visibility for a loaded session object.
 
@@ -552,8 +571,10 @@ def _session_visible_to_request(session, handler=None) -> bool:
     if not _session_visible_to_active_profile(getattr(session, "profile", None) or None, handler):
         from api.group_chat import shared_profile_visible
         from api.ownership import request_owner_email
-        return bool(handler is not None and not _is_isolated_profile_mode()
-                    and shared_profile_visible(session, request_owner_email(handler)))
+        if handler is None or _is_isolated_profile_mode():
+            return False
+        who = request_owner_email(handler)
+        return shared_profile_visible(session, who) or _own_scout_chat_visible(session, who, handler)
     if _session_owner_visible_to_request(getattr(session, "owner_email", None), handler):
         return True
     if handler is None:
@@ -14085,6 +14106,9 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/plugins/catalog":
         from api.plugin_catalog_ui import handle
         return handle(handler, "catalog")
+    if parsed.path == "/api/secure-prompt/pending":
+        from api.secure_prompt import handle
+        return handle(handler, {key: values[0] for key, values in parse_qs(parsed.query).items()})
     if parsed.path == "/api/vault/status":
         from api.vault import handle
         return handle(handler, "status")
@@ -16403,6 +16427,11 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "device token required", 403)
         return _dtok_listen.handle_listening(handler, body)
 
+    if parsed.path == "/api/phone/voice-session":
+        from api import device_token as _dtok_voice
+
+        return _dtok_voice.handle_voice_session(handler)
+
     if parsed.path == "/api/chat":
         return _handle_chat_sync(handler, body)
 
@@ -16663,6 +16692,9 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path in {"/api/plugins/install", "/api/plugins/toggle"}:
         from api.plugin_catalog_ui import handle
         return handle(handler, parsed.path.rsplit("/", 1)[-1], body)
+    if parsed.path == "/api/secure-prompt/respond":
+        from api.secure_prompt import handle
+        return handle(handler, body, write=True)
     if parsed.path in {"/api/vault/add", "/api/vault/remove", "/api/vault/configure",
                        "/api/vault/disconnect", "/api/vault/unlock", "/api/vault/lock", "/api/vault/items"}:
         from api.vault import handle
@@ -16695,6 +16727,20 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, result, status=202)
         return j(handler, result)
 
+    if parsed.path == "/api/integrations/native-oauth/complete":
+        from api.integrations import complete_native_connect
+        from api.ownership import request_is_admin, request_owner_email
+
+        try:
+            return j(handler, complete_native_connect(request_owner_email(handler), str(body.get("provider_config_key") or ""),
+                                                      body.get("callback_url"), is_admin=request_is_admin(handler)))
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+        except PermissionError as e:
+            return bad(handler, str(e), 403)
+        except RuntimeError as e:
+            return bad(handler, _sanitize_error(e), 502)
+
     if parsed.path == "/api/integrations/enable":
         # Admin-only: create the Nango integration for a catalog provider so
         # it becomes connectable, and record the implicit approval.
@@ -16720,6 +16766,20 @@ def handle_post(handler, parsed) -> bool:
         except RuntimeError as e:
             return bad(handler, _sanitize_error(e), 502)
         return j(handler, result)
+
+    if parsed.path == "/api/integrations/custom-api":
+        from api.integrations import create_custom_api
+        from api.ownership import request_is_admin, request_owner_email
+
+        if not request_is_admin(handler):
+            return j(handler, {"error": "admin required"}, status=403)
+        try:
+            return j(handler, create_custom_api(request_owner_email(handler), body.get("name"), body.get("base_url"),
+                                                body.get("header"), body.get("prefix")))
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+        except RuntimeError as e:
+            return bad(handler, _sanitize_error(e), 502)
 
     if parsed.path == "/api/integrations/repair":
         # Admin-only: finish the OAuth client setup of an integration that

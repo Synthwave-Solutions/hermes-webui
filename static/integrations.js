@@ -124,6 +124,8 @@ async function loadIntegrations() {
       ? _intgT('integrations_all_connections', 'All connections')
       : _intgT('integrations_my_connections', 'My connections');
   }
+  const customApi = $('intgCustomApi');
+  if (customApi) customApi.hidden = !_intgIsAdmin(_intgMe);
   if (typeof loadIntegrationTab === "function") await loadIntegrationTab();
   else await Promise.all([_intgLoadCatalog(), _intgRefreshConnections(), _intgRefreshRequests(), chLoadChannels(), chLoadMine()]);
   return true;
@@ -437,7 +439,7 @@ function _intgRenderGrid() {
         ? _intgT('integrations_request_access', 'Request access')
         : _intgT('integrations_connect', 'Connect');
       action = '<button type="button" class="intg-btn primary" data-intg-action="connect" data-key="' + _intgEsc(p.unique_key) + '"'
-        + (nangoUp ? '' : ' disabled')
+        + (nangoUp || p.native_oauth ? '' : ' disabled')
         + '>' + _intgEsc(label) + '</button>';
     } else if (isAdminUser && p.setup_required) {
       action = '<span class="intg-muted">' + _intgEsc(_intgT('integrations_setup_needed', 'Setup needed')) + '</span>';
@@ -628,7 +630,26 @@ function _intgCredentialDialog(provider, fields, opts) {
   });
 }
 
+// An API outside the catalog: the admin describes it, everyone connects their own key.
+function _intgAddCustomApi() {
+  _vaultDialog(_intgT('integrations_custom_api', 'Add API key connection'),
+    _intgT('integrations_custom_api_hint', 'Describe the API. Do not enter a key here: after saving, everyone connects their own key with Connect.'), [
+      {name:'name', label:_intgT('integrations_custom_name', 'Name'), maxLength:60, placeholder:'Mollie'},
+      {name:'base_url', label:_intgT('integrations_custom_url', 'Base URL'), type:'url', placeholder:'https://api.mollie.com'},
+      {name:'header', label:_intgT('integrations_custom_header', 'Header for the key'), maxLength:64, value:'Authorization'},
+      {name:'prefix', label:_intgT('integrations_custom_prefix', 'Word before the key (optional)'), maxLength:31, value:'Bearer', optional:true}
+    ], async values => {
+      try {
+        await api('/api/integrations/custom-api', {method:'POST', body:JSON.stringify(values), redirect401:false});
+      } catch (e) { return (e && e.message) || false; }
+      showToast(_intgT('integrations_enabled', 'Enabled. It can be connected now.'), 4000);
+      await loadIntegrations();
+      return true;
+    });
+}
+
 async function _intgEnable(providerKey) {
+  if (providerKey === 'private-api-generic') return _intgAddCustomApi();
   let data;
   try {
     const payload = await _intgEnablePayload(providerKey);
@@ -710,6 +731,38 @@ async function _intgRequestAccess(providerKey) {
   _intgRefreshRequests();
 }
 
+// Mirrors PROVIDERS in api/mcp_oauth_connections.py: no popup, a paste-back dialog.
+const _INTG_NATIVE_OAUTH = new Set(['lovable-mcp', 'canva-mcp']);
+
+function _intgNativeDialog(data) {
+  return new Promise(resolve => {
+    const name = data.display_name;
+    _vaultDialog(_intgT('integrations_native_title', 'Connect') + ' ' + name,
+      _intgT('integrations_native_intro', 'You sign in with your own account. At the end your browser shows a page that does not load. That is expected: it only holds the address you need here.'), [
+        {name:'callback_url', label:_intgT('integrations_native_paste', 'Paste the address here'), maxLength:8192, placeholder:data.redirect_uri + '?code=…'}
+      ], async values => {
+        try {
+          await api('/api/integrations/native-oauth/complete', {method:'POST', timeoutMs:70000, redirect401:false,
+            body:JSON.stringify({provider_config_key:data.provider_config_key, callback_url:values.callback_url})});
+        } catch (e) { return (e && e.message) || false; }
+        if (typeof showToast === 'function') showToast(_intgT('integrations_connected', 'Connected') + ' · ' + name, 4000);
+        return true;
+      });
+    const dialog = document.getElementById('vaultDialog');
+    const steps = _hubNode('ol', 'intg-native-steps');
+    const open = _hubNode('a', 'sm-btn', _intgT('integrations_native_open', 'Open the login page'));
+    open.href = data.authorize_url; open.target = '_blank'; open.rel = 'noopener noreferrer';
+    const first = _hubNode('li', '', _intgT('integrations_native_step1', 'Sign in and give permission.') + ' ');
+    first.append(open);
+    steps.append(first,
+      _hubNode('li', '', _intgT('integrations_native_step2', 'Does the page say it cannot be reached? Copy the complete address from the address bar. It starts with') + ' ' + data.redirect_uri),
+      _hubNode('li', '', _intgT('integrations_native_step3', 'Return here, paste the address and choose Save. This works for ten minutes. Do not share the address.')));
+    dialog.querySelector('form').before(steps);
+    dialog.addEventListener('close', () => resolve(), {once:true});
+    open.focus();
+  });
+}
+
 async function _intgConnect(providerConfigKey, connectionId, feedback) {
   const notify = (message, duration, level) => {
     if (feedback) feedback(message);
@@ -720,7 +773,7 @@ async function _intgConnect(providerConfigKey, connectionId, feedback) {
   // instead is what browsers block by default: the window.open no longer
   // counts as user-initiated, and the click silently did nothing.
   let popup = null;
-  try {
+  if (!_INTG_NATIVE_OAUTH.has(providerConfigKey)) try {
     popup = window.open('about:blank', 'hermesNangoConnect', 'popup=yes,width=480,height=720');
   } catch (_) { popup = null; }
   if (popup) {
@@ -755,6 +808,12 @@ async function _intgConnect(providerConfigKey, connectionId, feedback) {
     }
     _intgMarkPending(providerConfigKey);
     await _intgRefreshRequests();
+    return;
+  }
+  if (data && String(data.status || '') === 'native_oauth') {
+    closePopup();
+    await _intgNativeDialog(data);
+    await _intgRefreshConnections();
     return;
   }
   // No connect address on this platform: nothing was minted, nothing to open.

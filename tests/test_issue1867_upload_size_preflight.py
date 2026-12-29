@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_JS = ROOT / "static" / "ui.js"
-I18N_JS = ROOT / "static" / "i18n.js"
+I18N_JS = ROOT / "static" / "i18n" / "en.js"
 CONFIG_PY = ROOT / "api" / "config.py"
 UPLOAD_PY = ROOT / "api" / "upload.py"
 

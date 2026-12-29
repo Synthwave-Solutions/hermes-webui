@@ -2361,6 +2361,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     hideApprovalCard(true);
   }
   function _clearClarifyForOwner(reason){
+    if(typeof window!=='undefined') window.SynthPulseSecurePrompt?.sync(activeSid);
     _clearClarifyPendingForSession(activeSid);
     if(!_clarifyBelongsToOwner()) return;
     stopClarifyPolling();
@@ -5994,6 +5995,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       sendBrowserNotification('Clarification needed',d.question||'Tool clarification needed',{sid:activeSid});
     });
 
+    source.addEventListener('secure_prompt',()=>window.SynthPulseSecurePrompt?.sync(activeSid));
+
     source.addEventListener('state_saved',e=>{
       let d={};
       try{ d=JSON.parse(e.data||'{}'); }catch(_){}
@@ -6923,7 +6926,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       _setActivePaneIdleIfOwner();
     });
 
-    for(const _runJournalEventName of ['token','interim_assistant','reasoning','tool','tool_complete','todo_state','approval','clarify','state_saved','title','title_status','context_status','goal','goal_continue','done','stream_end','pending_steer_leftover','compressing','compressed','metering','apperror','warning','error','cancel']){
+    for(const _runJournalEventName of ['token','interim_assistant','reasoning','tool','tool_complete','todo_state','approval','clarify','secure_prompt','state_saved','title','title_status','context_status','goal','goal_continue','done','stream_end','pending_steer_leftover','compressing','compressed','metering','apperror','warning','error','cancel']){
       source.addEventListener(_runJournalEventName,_rememberRunJournalCursor);
     }
   }
@@ -8437,6 +8440,7 @@ function _renderPendingPromptsForActiveSession() {
   const sid = _promptActiveSessionId();
   _renderPendingApprovalForActiveSession();
   _renderPendingClarifyForActiveSession();
+  if (sid && typeof window !== 'undefined') window.SynthPulseSecurePrompt?.sync(sid);
   if (
     sid &&
     typeof activeSessionHasPendingPromptAttention === 'function' &&

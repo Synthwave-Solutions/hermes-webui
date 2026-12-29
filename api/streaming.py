@@ -942,6 +942,8 @@ def _webui_ephemeral_system_prompt(
             screen = screen_prompt(surface_context.get('profile') or 'default')
             if screen:
                 parts.append(screen)
+            from api.secure_prompt import connect_guidance
+            parts.append(connect_guidance())
         from api.bot_metadata import knowledge_prompt
         knowledge = knowledge_prompt(surface_context.get('profile'), surface_context.get('workspace'))
         if knowledge: parts.append(knowledge)
@@ -8113,6 +8115,16 @@ def _run_agent_streaming(
         except ImportError:
             logger.debug("Clarify module not available, falling back to polling")
 
+        # Private card for browser_vault (login, code, unlock). A watch or voice
+        # turn has no screen to show it on, so the tool reports that instead.
+        _uninstall_secure_prompt = None
+        if not watch_mode and not voice_parent:
+            try:
+                from api.secure_prompt import install as _install_secure_prompt
+                _uninstall_secure_prompt = _install_secure_prompt(session_id, _turn_identity, cancel_event, put)
+            except (ImportError, PermissionError):
+                logger.debug("Secure prompt unavailable for this turn")
+
         def _clarify_callback_impl(question, choices, sid, cancel_evt, put_event):
             """Bridge Hermes clarify prompts to the WebUI."""
             timeout = _clarify_timeout_seconds()
@@ -8852,13 +8864,15 @@ def _run_agent_streaming(
                         continue
                     _fallback_seen.add(_identity)
                     _fallback_chain.append(_fb_entry)
-            # An interactive automatic route may have a separate backup for a
-            # capacity outage. Explicitly selected models retain their own chain.
-            _capacity_backup = _cfg.get('webui_capacity_fallback')
-            if isinstance(_capacity_backup, dict) and _capacity_backup.get('source_model') == resolved_model:
-                for _entry in _fallback_entries(_capacity_backup):
-                    _fallback_chain.append({**_entry, 'capacity_only': True})
-            _fallback_resolved = _fallback_chain or None
+            # Only Auto delegates model choice to the profile. A named combo
+            # owns its internal failover. Never retry a rejected selection on
+            # a different route (including on later turns of a cached chat).
+            if resolved_model == 'synthwave-auto':
+                _capacity_backup = _cfg.get('webui_capacity_fallback')
+                if isinstance(_capacity_backup, dict) and _capacity_backup.get('source_model') == resolved_model:
+                    for _entry in _fallback_entries(_capacity_backup):
+                        _fallback_chain.append({**_entry, 'capacity_only': True})
+                _fallback_resolved = _fallback_chain or None
 
             # Build kwargs defensively — guard newer params so the WebUI
             # degrades gracefully when run against an older hermes-agent build.
@@ -10853,6 +10867,8 @@ def _run_agent_streaming(
                     _cleanup_gateway_pending_mirror()
                 except Exception:
                     logger.debug("Failed to reconcile gateway approval mirror")
+            if _uninstall_secure_prompt is not None:
+                _uninstall_secure_prompt()
             if _clarify_registered and _unreg_clarify_notify is not None:
                 try:
                     _unreg_clarify_notify(session_id)

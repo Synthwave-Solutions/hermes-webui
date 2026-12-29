@@ -45,7 +45,10 @@ def _max_extracted_bytes() -> int:
 _MAX_EXTRACTED_BYTES = 10 * MAX_UPLOAD_BYTES
 
 
-def parse_multipart(rfile, content_type, content_length) -> tuple:
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+
+def parse_multipart(rfile, content_type, content_length, *, file_upload=False) -> tuple:
     import re as _re, email.parser as _ep
     # Imported locally (not just module-level) so the function stays
     # self-contained — some tests exec() this function's source in an isolated
@@ -61,14 +64,16 @@ def parse_multipart(rfile, content_type, content_length) -> tuple:
     # Centralized length guard for ALL upload callers: a missing/garbage or
     # NEGATIVE Content-Length must never reach rfile.read(<0), which reads the
     # stream unbounded (read(-1) == read-to-EOF) and bypasses the per-handler
-    # size cap. Reject anything not in [0, MAX_UPLOAD_BYTES].
+    # size cap. Always bound the request before reading it.
     try:
         length = int(content_length)
     except (TypeError, ValueError):
         raise ValueError('Invalid Content-Length') from None
     if length < 0:
         raise ValueError('Invalid Content-Length (negative)')
-    if length > _MAX_UPLOAD_BYTES:
+    # File uploads include a multipart envelope. Callers check the file
+    # bytes separately, so a file exactly at the advertised limit fits.
+    if length > _MAX_UPLOAD_BYTES + (_MULTIPART_OVERHEAD_BYTES if file_upload else 0):
         raise ValueError(f'Upload too large (max {_MAX_UPLOAD_BYTES} bytes)')
     raw = rfile.read(length)
     fields = {}
@@ -220,9 +225,11 @@ def handle_upload(handler):
     try:
         content_type = handler.headers.get('Content-Type', '')
         content_length = int(handler.headers.get('Content-Length', 0) or 0)
-        if content_length > MAX_UPLOAD_BYTES:
+        if content_length > MAX_UPLOAD_BYTES + _MULTIPART_OVERHEAD_BYTES:
             return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
-        fields, files = parse_multipart(handler.rfile, content_type, content_length)
+        fields, files = parse_multipart(handler.rfile, content_type, content_length, file_upload=True)
+        if sum(len(data) for _, data in files.values()) > MAX_UPLOAD_BYTES:
+            return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
         session_id = fields.get('session_id', '')
         if 'file' not in files:
             return j(handler, {'error': 'No file field in request'}, status=400)
@@ -398,9 +405,11 @@ def handle_upload_extract(handler):
     try:
         content_type = handler.headers.get('Content-Type', '')
         content_length = int(handler.headers.get('Content-Length', 0) or 0)
-        if content_length > MAX_UPLOAD_BYTES:
+        if content_length > MAX_UPLOAD_BYTES + _MULTIPART_OVERHEAD_BYTES:
             return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
-        fields, files = parse_multipart(handler.rfile, content_type, content_length)
+        fields, files = parse_multipart(handler.rfile, content_type, content_length, file_upload=True)
+        if sum(len(data) for _, data in files.values()) > MAX_UPLOAD_BYTES:
+            return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
         session_id = fields.get('session_id', '')
         if 'file' not in files:
             return j(handler, {'error': 'No file field in request'}, status=400)
@@ -662,10 +671,12 @@ def handle_workspace_upload(handler):
     try:
         content_type = handler.headers.get('Content-Type', '')
         content_length = int(handler.headers.get('Content-Length', 0) or 0)
-        if content_length > MAX_UPLOAD_BYTES:
+        if content_length > MAX_UPLOAD_BYTES + _MULTIPART_OVERHEAD_BYTES:
             return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
 
-        fields, files = parse_multipart(handler.rfile, content_type, content_length)
+        fields, files = parse_multipart(handler.rfile, content_type, content_length, file_upload=True)
+        if sum(len(data) for _, data in files.values()) > MAX_UPLOAD_BYTES:
+            return j(handler, {'error': f'File too large (max {MAX_UPLOAD_BYTES//1024//1024}MB)'}, status=413)
         session_id = fields.get('session_id', '')
         subpath = fields.get('path', '')
 

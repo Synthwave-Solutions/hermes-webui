@@ -147,3 +147,35 @@ optionally saves screenshots. Coverage includes both themes, desktop/laptop/mobi
 and a reduced-height viewport, text contrast, keyboard focus, cancellation,
 required-field validation and clearing secrets during a mocked save. It does
 not establish a real password-manager connection or store live credentials.
+
+### Credentials during a chat
+
+When a bot needs a login, one-time code or vault unlock (`browser_vault`), the
+person who sent that message gets a private card above the composer. The values go
+from the request to the waiting tool in memory; a login is stored in that person's
+own vault. The chat event is only a wake-up without content. Other participants of
+a group chat can neither see nor answer the card. It closes after three minutes,
+on Stop, or with Not now. Watch and voice turns have no card.
+
+An API that is not in the catalog, or is listed with OAuth only, can be added by an
+administrator with **Add API key connection** (name, public HTTPS base URL, header
+and prefix). This creates a Nango `private-api-generic` integration and accepts no
+key. Each person then uses Connect to store their own key under their own account.
+
+```sh
+./scripts/test.sh -q tests/test_secure_prompt.py tests/test_custom_api_connection.py
+node tests/frontend/secure-prompt.cjs
+node --test tests/test_bot_screens_controls.cjs
+```
+
+## Lovable: login without Nango
+
+Lovable accepts only clients that finish the login on `127.0.0.1`, so `lovable-mcp` does not use Nango.
+`api/mcp_oauth_connections.py` runs the login itself (PKCE, single-use state bound to the signed-in person,
+ten minutes). The person's browser ends on an address that does not load; they paste it in the dialog.
+
+- Tokens: `personal_context/<person>/connectors/mcp-oauth/lovable-mcp.json` in the state directory, mode 600.
+- This installation's public client (no secret): `mcp_oauth_clients/lovable-mcp.json`, registered at the first Connect.
+- Provider approval is checked at the start, at the end and every time a bot uses the connection. Disabling
+  the provider stops all existing Lovable connections at once; only each person can delete their own.
+- The list of native providers is deliberately short. Other apps stay with Nango.
