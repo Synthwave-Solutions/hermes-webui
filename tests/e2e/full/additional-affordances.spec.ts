@@ -174,6 +174,8 @@ test('US-SP-AFFORDANCE-SKILL-LINKS linked markdown and Back work while traversal
     await expect(member.page.locator('.skill-name').filter({hasText: name})).toHaveCount(0);
     expect((await api(page, `/api/skills/content?name=${encodeURIComponent(name)}&file=references%2Fnotes.md`)).body.content).toContain('QA_LINKED_NEW_SECRET');
   } finally {
+    // Bots created later in this run copy every skill and refuse one that contains a symlink.
+    fs.rmSync(path.join(references, 'escape.md'), {force: true});
     await restorePolicy(page, originalPolicy);
     await closeMember(member, info);
   }
