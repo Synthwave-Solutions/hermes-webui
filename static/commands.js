@@ -187,9 +187,9 @@ function executeCommand(text){
   return {noEcho:!!cmd.noEcho};
 }
 
-// Commands a role does not see (YOLO for a customer's people, see yoloHiddenForRole in ui.js).
+// Commands a role does not see (/bypass for a customer's people, see yoloHiddenForRole in ui.js).
 function _commandShown(c){
-  return !(c&&c.name==='yolo'&&typeof yoloHiddenForRole==='function'&&yoloHiddenForRole());
+  return !(c&&(c.name==='bypass'||c.name==='yolo')&&typeof yoloHiddenForRole==='function'&&yoloHiddenForRole());
 }
 
 function getMatchingCommands(prefix){

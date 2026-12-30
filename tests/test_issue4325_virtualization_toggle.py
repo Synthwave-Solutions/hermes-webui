@@ -74,8 +74,13 @@ def test_panels_round_trip_and_hot_apply_virtualize_toggle():
     assert "renderMessages({preserveScroll:true})" in js
 
 
+def _locale_bundles():
+    """Every translation, from the per-language bundles that i18n.js loads on demand."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "static" / "i18n").glob("*.js")))
+
+
 def test_virtualize_toggle_i18n_all_locales():
-    js = I18N.read_text(encoding="utf-8")
+    js = _locale_bundles()
     assert js.count("settings_label_virtualize_transcript:") == 15
     assert js.count("settings_desc_virtualize_transcript:") == 15
 

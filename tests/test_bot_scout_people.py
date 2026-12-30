@@ -234,6 +234,8 @@ def collector(monkeypatch, tmp_path):
     spec = importlib.util.spec_from_file_location("scout_collect", SOURCE / "scout_collect.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # The real collector reads the person's own calendar; a test never may.
+    monkeypatch.setattr(module, "collect_calendar", lambda ctx, now, deadline: ("", []))
     module.TEST_HOME = home
     yield module
     for mod in ("scout_collect", "scout_ledger"):

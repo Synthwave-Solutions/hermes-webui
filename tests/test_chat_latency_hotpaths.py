@@ -21,7 +21,8 @@ def function(source, name):
 
 
 def node(script):
-    result = subprocess.run(['node', '-e', script], text=True, capture_output=True, check=True)
+    result = subprocess.run(['node', '-e', script], text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
 
@@ -60,7 +61,7 @@ def test_unchanged_thinking_preserves_text_node():
 def test_animation_frames_reuse_parse_until_content_or_reasoning_changes():
     result = node('''
       let assistantText='answer',liveReasoningText='reason',_cachedParsed=null,_cachedParsedText='',_cachedParsedReasoning='';
-      let _renderPending=false,_streamFinalized=false,_lastRenderMs=0,_pendingRafHandle=null;
+      let _renderPending=false,_streamFinalized=false,_lastRenderMs=0,_renderCostMs=0,_probeCompressionOnNextToken=false,_pendingRafHandle=null;
       let parses=0,frames=[],segmentStart=0,assistantBody=null;
       const window={};const performance={now:()=>10000};
       const requestAnimationFrame=fn=>{frames.push(fn);return frames.length};

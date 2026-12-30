@@ -90,7 +90,7 @@ for (const name of ['_getOptionProviderId','_providerFromModelValue','_modelStat
   vm.runInThisContext(fn(ui, name));
 }
 for(const name of ['_chatPayloadModel','_chatPayloadModelProvider','_chatPayloadModelState']) vm.runInThisContext(fn(messages,name));
-vm.runInThisContext(block(boot,"$('modelSelect').onchange=async()=>{","$('msg').addEventListener('input',()=>{"));
+vm.runInThisContext(block(boot,"$('modelSelect').onchange=async()=>{","// Composer runtime warmup:"));
 // Run the actual syncTopbar model reconciliation, including its initial fuzzy
 // match against static HTML. Unrelated title/workspace DOM stays outside this fixture.
 vm.runInThisContext('function syncTopbar(){'+block(ui,

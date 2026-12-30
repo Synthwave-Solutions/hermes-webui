@@ -542,8 +542,13 @@ def test_cron_form_save_payload_still_uses_visible_raw_schedule_only():
     assert "if(_cronNotifySupported) body.notify=notify;" in save_block
 
 
+def _locale_bundles():
+    """Every translation, from the per-language bundles that i18n.js loads on demand."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "static" / "i18n").glob("*.js")))
+
+
 def test_cron_form_i18n_has_preset_keys():
-    i18n = I18N_JS.read_text(encoding="utf-8")
+    i18n = _locale_bundles()
     required_keys = [
         "cron_schedule_preset_label",
         "cron_schedule_preset_hourly",

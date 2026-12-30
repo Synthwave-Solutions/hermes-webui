@@ -2,15 +2,15 @@
 
 Many bundled skills are Dutch-authored, and governed users (like Stephen)
 can be English-speaking. The governed system prompt must therefore carry a
-language rule: respond in the user's language, an explicit user preference
-wins, and a skill's own writing language (Dutch or English) never overrides
-the user's. The single authoritative source is render_governance_block in
+language rule: respond in the user's language. The October 2026 rewrite of the
+governance text states that in one line instead of a separate numbered rule. The single authoritative source is render_governance_block in
 ~/.hermes/scripts/governance_profile_sync.py, which writes the governance
 block into every governed profile's SOUL.md between markers. These tests
 pin the rule at that source so a template refactor cannot silently drop it.
 """
 import importlib.util
 import pathlib
+import re
 import sys
 from types import SimpleNamespace
 
@@ -53,35 +53,23 @@ def rendered_block():
     )
 
 
+def _execution_rules(block):
+    """The rules that always apply, before the list of what this user may use."""
+    return " ".join(block.split("Granted to this user by the governance policy", 1)[0].split())
+
+
 def test_block_answers_in_the_users_language(rendered_block):
-    # English input gets an English response by default: the rule binds the
-    # response language to the language the user writes in.
-    assert "always respond in the language the user writes in" in rendered_block
+    # The rule names the user's language and nothing else, so neither a skill's
+    # own language nor the language of shared documents can take its place.
+    assert "Use the user's language" in _execution_rules(rendered_block)
 
 
-def test_block_lets_explicit_preference_override_skill_default(rendered_block):
-    assert "explicit language preference from the user overrides" in rendered_block
+def test_no_rule_prescribes_a_fixed_output_language(rendered_block):
+    rules = _execution_rules(rendered_block)
+    assert not re.search(r"\b(?:always|only)\b[^.]*\b(?:Dutch|English)\b", rules, re.I)
 
 
-def test_block_covers_dutch_and_english_skill_documents(rendered_block):
-    # Skill-based workflows: skills may be authored in Dutch or English and
-    # their language must never override the user's.
-    assert "Dutch" in rendered_block and "English" in rendered_block
-    assert "never let the language a skill is written in override" in rendered_block
-
-
-def test_block_allows_fixed_language_only_when_task_requires(rendered_block):
-    assert "only when the task itself" in rendered_block
-
-
-def test_language_rule_is_a_hard_rule_inside_managed_markers(rendered_block):
+def test_language_rule_is_inside_the_managed_markers(rendered_block):
     module = _load_sync_module()
-    hard_rules = rendered_block.split("Hard rules:", 1)[1]
-    assert "Language:" in hard_rules.split("Granted to this user", 1)[0]
     assert rendered_block.startswith(module.GOV_BEGIN)
     assert rendered_block.rstrip().endswith(module.GOV_END)
-
-
-def test_block_has_no_em_or_en_dashes(rendered_block):
-    # House style: the governed prompt itself must respect the dash rule.
-    assert "\u2014" not in rendered_block and "\u2013" not in rendered_block

@@ -83,9 +83,10 @@ def test_script_order_guida_then_content_then_wrapper_then_boot():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     positions = []
     for path in HELP_SCRIPTS + ("static/boot.js",):
-        tag = _tag(path)
-        assert html.count(tag) == 1, path
-        positions.append(html.index(tag))
+        # A script may carry an extra cache suffix after the version token.
+        tags = list(re.finditer(rf'<script src="{re.escape(path)}\?v=__WEBUI_VERSION__[\w-]*" defer></script>', html))
+        assert len(tags) == 1, path
+        positions.append(tags[0].start())
     assert positions == sorted(positions)
     # The help stylesheet sits in the head like the other feature styles.
     css = '<link rel="stylesheet" href="static/help-tour.css?v=__WEBUI_VERSION__">'

@@ -26,6 +26,34 @@ def _json_payload(handler):
     return json.loads(body.decode('utf-8'))
 
 
+def _as(monkeypatch, identity):
+    from api import ownership
+    monkeypatch.setattr(ownership, "_request_identity", lambda _handler: identity)
+
+
+@pytest.fixture
+def local_admin(monkeypatch):
+    """Writes are admin only. The trusted single-user install is the plain admin."""
+    _as(monkeypatch, {"email": "", "groups": [], "method": "auth_disabled"})
+
+
+# Signed in without any role, and a request that carries no identity at all.
+NON_ADMINS = [{"email": "user@example.test", "groups": [], "method": "oidc"}, None]
+
+
+def _refused_write(monkeypatch, identity, call):
+    """Run a write as a non-admin on a configured server; it must change nothing."""
+    _as(monkeypatch, identity)
+    servers = {"target": {"command": "run"}}
+    h = _make_handler()
+    with patch("api.routes.get_config", return_value={"mcp_servers": servers}), \
+            patch("api.routes._save_yaml_config_file") as save:
+        call(h)
+    assert h.send_response.call_args[0][0] == 403
+    save.assert_not_called()
+    assert servers == {"target": {"command": "run"}}
+
+
 SAMPLE_MCP = {
     "searxng": {
         "command": "mcp-searxng",
@@ -142,7 +170,7 @@ class TestMcpList:
         """YAML numeric false-y values should not show a disabled server as enabled."""
         assert _parse_mcp_enabled(0) is False
 
-    def test_active_home_list_reads_external_config_override_used_by_writes(self, monkeypatch, tmp_path):
+    def test_active_home_list_reads_external_config_override_used_by_writes(self, monkeypatch, tmp_path, local_admin):
         """HERMES_CONFIG_PATH outside the active home remains the read/write authority."""
         from api import config, profiles, routes
 
@@ -178,8 +206,13 @@ class TestMcpList:
         assert 'new-srv' not in active_home_saved['mcp_servers']
 
 
+@pytest.mark.usefixtures("local_admin")
 class TestMcpSave:
     """PUT /api/mcp/servers/<name> — add or update."""
+
+    @pytest.mark.parametrize("identity", NON_ADMINS, ids=["user", "no-identity"])
+    def test_non_admin_edit_is_refused(self, monkeypatch, identity):
+        _refused_write(monkeypatch, identity, lambda h: _handle_mcp_server_update(h, 'target', {'command': 'other'}))
 
     @patch('api.routes.reload_config')
     @patch('api.routes._save_yaml_config_file')
@@ -253,8 +286,13 @@ class TestMcpSave:
         assert status == 400
 
 
+@pytest.mark.usefixtures("local_admin")
 class TestMcpDelete:
     """DELETE /api/mcp/servers/<name>."""
+
+    @pytest.mark.parametrize("identity", NON_ADMINS, ids=["user", "no-identity"])
+    def test_non_admin_delete_is_refused(self, monkeypatch, identity):
+        _refused_write(monkeypatch, identity, lambda h: _handle_mcp_server_delete(h, 'target'))
 
     @patch('api.routes.reload_config')
     @patch('api.routes._save_yaml_config_file')
@@ -364,8 +402,13 @@ class TestStripMaskedValues:
         assert _strip_masked_values({"k": "v"}, {}) == {"k": "v"}
 
 
+@pytest.mark.usefixtures("local_admin")
 class TestMcpToggle:
     """PATCH /api/mcp/servers/<name> — enable/disable."""
+
+    @pytest.mark.parametrize("identity", NON_ADMINS, ids=["user", "no-identity"])
+    def test_non_admin_toggle_is_refused(self, monkeypatch, identity):
+        _refused_write(monkeypatch, identity, lambda h: _handle_mcp_server_toggle(h, 'target', {'enabled': False}))
 
     @patch('api.routes.reload_config')
     @patch('api.routes._save_yaml_config_file')

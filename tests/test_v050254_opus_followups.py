@@ -8,6 +8,8 @@ their active turn the same way cross-tab churn used to do. Adds the guard.
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -25,11 +27,31 @@ def test_popstate_handler_guards_busy_state():
     src = (REPO / "static" / "sessions.js").read_text(encoding="utf-8")
     popstate_idx = src.find("addEventListener('popstate'")
     assert popstate_idx != -1, "popstate handler missing from sessions.js"
-    # Look at the next ~600 chars of the handler body.
-    body = src[popstate_idx : popstate_idx + 600]
-    assert "S.busy" in body, (
-        "popstate handler must check S.busy before calling loadSession() — "
-        "otherwise mid-stream users lose their turn when they hit browser Back. "
-        "Mirror the same guard the cross-tab storage handler had."
+    end = src.index("\n  });", popstate_idx) + len("\n  });")
+    handler = "window." + src[popstate_idx:end]
+
+    def go_back(*, busy, target, panel="chat"):
+        script = f"""
+const calls=[];let handler;
+const window={{addEventListener:(_,fn)=>{{handler=fn;}},location:{{search:''}}}};
+const S={{busy:{json.dumps(busy)},session:{{session_id:'current'}}}};
+let _currentPanel={json.dumps(panel)};
+const _sessionIdFromLocation=()=>{json.dumps(target)};
+const showToast=()=>calls.push('toast');
+const switchPanel=async name=>{{calls.push('panel:'+name);return true;}};
+const loadSession=async sid=>calls.push('load:'+sid);
+{handler}
+handler().then(()=>console.log(JSON.stringify(calls)));
+"""
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+    assert go_back(busy=True, target="other") == ["toast"], (
+        "popstate handler must check S.busy before calling loadSession(), "
+        "otherwise mid-stream users lose their turn when they hit browser Back."
     )
-    assert "loadSession" in body, "popstate handler must call loadSession when allowed"
+    # Leaving or returning to the running chat never reloads or replaces it.
+    assert go_back(busy=True, target=None) == []
+    assert go_back(busy=True, target="current", panel="tasks") == ["panel:chat"]
+    assert go_back(busy=False, target="other") == ["load:other"]

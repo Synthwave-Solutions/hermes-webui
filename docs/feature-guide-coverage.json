@@ -2884,6 +2884,36 @@
       ]
     },
     {
+      "id": "webui.apps.nodeterm",
+      "area": "apps",
+      "status": "conditional",
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ]
+    },
+    {
+      "id": "webui.apps.opencode",
+      "area": "apps",
+      "status": "conditional",
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ]
+    },
+    {
+      "id": "webui.apps.plainboard",
+      "area": "apps",
+      "status": "conditional",
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ]
+    },
+    {
       "id": "webui.apps.omniroute",
       "area": "apps",
       "status": "conditional",
@@ -3522,6 +3552,15 @@
       "label": "Menu",
       "source_refs": [
         "static/index.html:126"
+      ],
+      "feature_id": "webui.help.navigation"
+    },
+    {
+      "control": "btnSidebarToggle",
+      "tag": "button",
+      "label": "Toggle sidebar",
+      "source_refs": [
+        "static/index.html:176"
       ],
       "feature_id": "webui.help.navigation"
     },
@@ -8896,6 +8935,321 @@
         "static/index.html:2092"
       ],
       "feature_id": "webui.files.artifacts"
+    },
+    {
+      "control": "btnNewSkill",
+      "tag": "button",
+      "label": "new_skill",
+      "source_refs": [
+        "static/index.html:330"
+      ],
+      "feature_id": "webui.skills.edit"
+    },
+    {
+      "control": "chatScreenButton",
+      "tag": "button",
+      "label": "bot_screen",
+      "source_refs": [
+        "static/index.html:534"
+      ],
+      "feature_id": "webui.chat.bot_screens"
+    },
+    {
+      "control": "realtimeVoiceModel",
+      "tag": "button",
+      "label": "realtimeVoiceModel",
+      "source_refs": [
+        "static/index.html:555"
+      ],
+      "feature_id": "webui.voice.realtime"
+    },
+    {
+      "control": "realtimeVoiceCamera",
+      "tag": "button",
+      "label": "realtimeVoiceCamera",
+      "source_refs": [
+        "static/index.html:574"
+      ],
+      "feature_id": "webui.voice.realtime"
+    },
+    {
+      "control": "realtimeVoiceScreen",
+      "tag": "button",
+      "label": "realtimeVoiceScreen",
+      "source_refs": [
+        "static/index.html:575"
+      ],
+      "feature_id": "webui.voice.realtime"
+    },
+    {
+      "control": "chatScreenClose",
+      "tag": "button",
+      "label": "close",
+      "source_refs": [
+        "static/index.html:604"
+      ],
+      "feature_id": "webui.chat.bot_screens"
+    },
+    {
+      "control": "chatConnectorsButton",
+      "tag": "button",
+      "label": "chat_connect_title",
+      "source_refs": [
+        "static/index.html:758"
+      ],
+      "feature_id": "webui.connections.app_connectors"
+    },
+    {
+      "control": "skillLibraryBack",
+      "tag": "button",
+      "label": "skills_library_back",
+      "source_refs": [
+        "static/index.html:946"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "librarySkillQuery",
+      "tag": "input",
+      "label": "librarySkillQuery",
+      "source_refs": [
+        "static/index.html:961"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "librarySkillCategory",
+      "tag": "select",
+      "label": "librarySkillCategory",
+      "source_refs": [
+        "static/index.html:962"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "librarySkillStatus",
+      "tag": "select",
+      "label": "librarySkillStatus",
+      "source_refs": [
+        "static/index.html:963"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "libraryMoreSkills",
+      "tag": "button",
+      "label": "skills_library_more",
+      "source_refs": [
+        "static/index.html:967"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "intgCustomApi",
+      "tag": "button",
+      "label": "integrations_custom_api",
+      "source_refs": [
+        "static/index.html:1244"
+      ],
+      "feature_id": "webui.connections.app_connectors"
+    },
+    {
+      "control": "chatConnectorsClose",
+      "tag": "button",
+      "label": "help_tour_close",
+      "source_refs": [
+        "static/index.html:2307"
+      ],
+      "feature_id": "webui.connections.app_connectors"
+    },
+    {
+      "control": "chatConnectorsSearch",
+      "tag": "input",
+      "label": "chat_connect_search",
+      "source_refs": [
+        "static/index.html:2315"
+      ],
+      "feature_id": "webui.connections.app_connectors"
+    },
+    {
+      "control": "chatConnectorsRefresh",
+      "tag": "button",
+      "label": "refresh",
+      "source_refs": [
+        "static/index.html:2315"
+      ],
+      "feature_id": "webui.connections.app_connectors"
+    },
+    {
+      "control": "action:openCronScriptEditor",
+      "tag": "button",
+      "label": "action:openCronScriptEditor",
+      "source_refs": [
+        "static/cron_scripts.js:285"
+      ],
+      "feature_id": "webui.tasks.script"
+    },
+    {
+      "control": "gd-project",
+      "tag": "select",
+      "label": "gd-project",
+      "source_refs": [
+        "static/governance-desk.js:100"
+      ],
+      "feature_id": "webui.governance.preview"
+    },
+    {
+      "control": "gd-bot",
+      "tag": "select",
+      "label": "gd-bot",
+      "source_refs": [
+        "static/governance-desk.js:100"
+      ],
+      "feature_id": "webui.governance.preview"
+    },
+    {
+      "control": "gd-kind",
+      "tag": "select",
+      "label": "gd-kind",
+      "source_refs": [
+        "static/governance-desk.js:106"
+      ],
+      "feature_id": "webui.governance.preview"
+    },
+    {
+      "control": "gd-mode",
+      "tag": "select",
+      "label": "gd-mode",
+      "source_refs": [
+        "static/governance-desk.js:111"
+      ],
+      "feature_id": "webui.governance.preview"
+    },
+    {
+      "control": "gd-review",
+      "tag": "select",
+      "label": "gd-review",
+      "source_refs": [
+        "static/governance-desk.js:113"
+      ],
+      "feature_id": "webui.governance.approval_prompt"
+    },
+    {
+      "control": "gd-prompt",
+      "tag": "textarea",
+      "label": "gd-prompt",
+      "source_refs": [
+        "static/governance-desk.js:113"
+      ],
+      "feature_id": "webui.governance.approval_prompt"
+    },
+    {
+      "control": "gd-addskill",
+      "tag": "select",
+      "label": "gd-addskill",
+      "source_refs": [
+        "static/governance-desk.js:113"
+      ],
+      "feature_id": "webui.governance.approval_prompt"
+    },
+    {
+      "control": "gd-skills",
+      "tag": "input",
+      "label": "gd-skills",
+      "source_refs": [
+        "static/governance-desk.js:113"
+      ],
+      "feature_id": "webui.governance.approval_prompt"
+    },
+    {
+      "control": "gd-server",
+      "tag": "input",
+      "label": "gd-server",
+      "source_refs": [
+        "static/governance-desk.js:122"
+      ],
+      "feature_id": "webui.governance.mcp_map"
+    },
+    {
+      "control": "gd-tool",
+      "tag": "input",
+      "label": "gd-tool",
+      "source_refs": [
+        "static/governance-desk.js:122"
+      ],
+      "feature_id": "webui.governance.mcp_map"
+    },
+    {
+      "control": "gd-effect",
+      "tag": "select",
+      "label": "gd-effect",
+      "source_refs": [
+        "static/governance-desk.js:123"
+      ],
+      "feature_id": "webui.governance.mcp_map"
+    },
+    {
+      "control": "gd-msg",
+      "tag": "textarea",
+      "label": "gd-msg",
+      "source_refs": [
+        "static/governance-desk.js:131"
+      ],
+      "feature_id": "webui.governance.requests"
+    },
+    {
+      "control": "gd-target",
+      "tag": "select",
+      "label": "gd-target",
+      "source_refs": [
+        "static/governance-desk.js:160"
+      ],
+      "feature_id": "webui.governance.users"
+    },
+    {
+      "control": "gd-hours",
+      "tag": "select",
+      "label": "gd-hours",
+      "source_refs": [
+        "static/governance-desk.js:182"
+      ],
+      "feature_id": "webui.governance.users"
+    },
+    {
+      "control": "cronFormModelSearch",
+      "tag": "input",
+      "label": "cronFormModelSearch",
+      "source_refs": [
+        "static/panels.js:2758"
+      ],
+      "feature_id": "webui.tasks.profile"
+    },
+    {
+      "control": "action:loadSkills",
+      "tag": "button",
+      "label": "action:loadSkills",
+      "source_refs": [
+        "static/panels.js:6164"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "action:clearSkillFilters",
+      "tag": "button",
+      "label": "action:clearSkillFilters",
+      "source_refs": [
+        "static/panels.js:6297"
+      ],
+      "feature_id": "webui.skills.browse"
+    },
+    {
+      "control": "spTodayInput",
+      "tag": "input",
+      "label": "spTodayInput",
+      "source_refs": [
+        "static/today.js:307"
+      ],
+      "feature_id": "webui.studio.overview"
     }
   ],
   "method": "Inventory of concrete HTML controls and inline handlers, supplemented by manual review of generated conversation menus, bot builder and knowledge controls, composer customization and the embedded read-only memory dashboard. Save/cancel and equivalent responsive controls share a feature. Hidden vendor login, server settings and inactive legacy visualizers are excluded from user workflows.",
@@ -9016,7 +9370,8 @@
     "status": "webui.chat.status",
     "voice": "webui.voice.loop",
     "reasoning": "webui.chat.reasoning",
-    "yolo": "webui.governance.skip",
-    "branch": "webui.chat.fork"
+    "bypass": "webui.governance.skip",
+    "branch": "webui.chat.fork",
+    "openui": "webui.chat.slash"
   }
 }

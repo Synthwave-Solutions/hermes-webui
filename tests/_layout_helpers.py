@@ -131,6 +131,8 @@ function collectRenderViolations(scopeSelector, options) {
     var cur = node.parentElement
     while (cur && cur !== root.parentElement) {
       var cs = getComputed(cur)
+      // Content of a scroll container may continue below its edge.
+      if (/auto|scroll/.test(cs.overflowX + cs.overflowY)) return null
       if (cs.overflowX === "hidden" || cs.overflowY === "hidden") return cur
       cur = cur.parentElement
     }
@@ -141,6 +143,8 @@ function collectRenderViolations(scopeSelector, options) {
     if (node.nodeType !== 1) return
     var cs = getComputed(node)
     if (cs.display === "none" || cs.visibility === "hidden") return
+    // A closed <details> still reports boxes for its folded content.
+    if (node.tagName === "DETAILS" && !node.open) return
 
     var children = node.childNodes
     var visibleElements = []
@@ -186,7 +190,8 @@ function collectRenderViolations(scopeSelector, options) {
     for (var i = 0; i < visibleElements.length; i++) {
       var child = visibleElements[i]
 
-      if (enabled("clip") && bearsText(child)) {
+      // One pixel wide is the screen reader only pattern, not clipped text.
+      if (enabled("clip") && bearsText(child) && child.clientWidth !== 1) {
         var csc = getComputed(child)
         if (child.scrollWidth > child.clientWidth + clipTol) {
           if (csc.textOverflow.indexOf("ellipsis") === -1 &&

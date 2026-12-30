@@ -684,6 +684,11 @@ function extractFunc(src, name) {{
 }}
 function makeEl() {{ return {{ style: {{}}, disabled: false, classList: {{ add(){{}}, remove(){{}}, toggle(){{}} }}, setAttribute(){{}}, querySelectorAll(){{ return []; }} }}; }}
 const els = {{ composerReasoningWrap: makeEl(), composerReasoningLabel: makeEl(), composerReasoningChip: makeEl(), composerMobileReasoningAction: makeEl() }};
+// A profile switch also clears the previous bot's skill library.
+for (const id of ['skillsSearch', 'librarySkillQuery', 'librarySkillCategory', 'librarySkillStatus', 'librarySkillGrid', 'librarySkillCount']) els[id] = {{ value: 'old', textContent: '', replaceChildren(){{}} }};
+var skillReadGeneration = 0, skillListGeneration = 0, libraryLimit = 24;
+var _currentSkillDetail = null, _skillPreFormDetail = null;
+global.cancelSkillForm = () => {{}};
 global.$ = id => els[id] || null;
 global.window = {{}};
 global.document = {{ title: '' }};
@@ -735,7 +740,8 @@ global.api = (url) => {{
 }};
 fetchReasoningChip();
 (async () => {{
-  await switchToProfile('vops');
+  // switchToProfile reports failures as false instead of throwing.
+  if (await switchToProfile('vops') !== true) throw new Error('profile switch failed');
   const blankBoot = {{ hidden: els.composerReasoningWrap.style.display, urls: reasoningUrls.slice() }};
   pending[0]({{ reasoning_effort: 'low', supported_efforts: ['low', 'high'] }});
   const blankBootAfterOld = _currentReasoningEffort;

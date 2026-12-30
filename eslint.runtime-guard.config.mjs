@@ -32,5 +32,5 @@ export default [
       "no-import-assign": "error",
     },
   },
-  { files: ["static/bot-screens.js"], languageOptions: { sourceType: "module" } },
+  { files: ["static/bot-screens.js", "static/screen-team.js"], languageOptions: { sourceType: "module" } },
 ];

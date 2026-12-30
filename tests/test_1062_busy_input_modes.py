@@ -9,6 +9,7 @@ Pins the wiring for the three modes (queue / interrupt / steer):
 
 Issue: #720 (configurable busy-input behaviour)
 """
+import subprocess
 from pathlib import Path
 
 from tests.helpers import source_between as _source_between
@@ -377,7 +378,7 @@ class TestSendBusyBranchDispatch:
 
 
     def test_slash_commands_intercepted_before_busymode_routing(self):
-        """Busy-control slash commands (/steer /interrupt /queue /yolo) must be
+        """Busy-control slash commands (/steer /interrupt /queue /bypass) must be
         intercepted at the TOP of the busy block — before the busyMode routing — so
         they execute immediately while the agent is running.
 
@@ -391,10 +392,10 @@ class TestSendBusyBranchDispatch:
         busy_start = MESSAGES_JS.find("S.busy||compressionRunning", send_idx)
         assert busy_start >= 0, "busy block not found"
         # The intercept must appear BEFORE the busyMode assignment
-        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','yolo'", busy_start)
+        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','bypass'", busy_start)
         busymode_idx = MESSAGES_JS.find("_defaultMessageMode||'steer'", busy_start)
         assert intercept_idx >= 0, (
-            "send() must intercept /steer /interrupt /queue /terminal /goal /yolo before the busyMode "
+            "send() must intercept /steer /interrupt /queue /terminal /goal /bypass before the busyMode "
             "routing block — otherwise they queue instead of executing immediately"
         )
         assert intercept_idx < busymode_idx, (
@@ -402,15 +403,26 @@ class TestSendBusyBranchDispatch:
             "so /steer executes while the agent is running, not after the turn ends"
         )
         intercept_block = MESSAGES_JS[intercept_idx:busymode_idx]
-        assert "'yolo'" in intercept_block, (
-            "The busy-mode slash-command allowlist must include /yolo"
+        assert "'bypass'" in intercept_block, (
+            "The busy-mode slash-command allowlist must include /bypass"
         )
+        # /yolo was renamed to /bypass. The old name must still reach the same
+        # intercept, otherwise typing it mid-turn sends it to the agent as text.
+        start = COMMANDS_JS.index("function parseCommand(text){")
+        parse_fn = COMMANDS_JS[start:COMMANDS_JS.index("\n}", start) + 2]
+        result = subprocess.run(
+            ["node", "-e", parse_fn + ";console.log(parseCommand('/yolo').name)"],
+            capture_output=True, text=True, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "bypass"
+        assert "name:'bypass'" in COMMANDS_JS
 
     def test_steer_intercept_calls_handler_directly(self):
         """The busy-intercept must dispatch via _bc.fn(_pc.args), not queue the text."""
         send_idx = MESSAGES_JS.find("async function send(")
         busy_start = MESSAGES_JS.find("S.busy||compressionRunning", send_idx)
-        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','yolo'", busy_start)
+        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','bypass'", busy_start)
         assert intercept_idx >= 0
         # Get the intercept block (up to the next busyMode assignment)
         busymode_idx = MESSAGES_JS.find("_defaultMessageMode||'steer'", busy_start)
@@ -432,7 +444,7 @@ class TestSendBusyBranchDispatch:
         """
         send_idx = MESSAGES_JS.find("async function send(")
         busy_start = MESSAGES_JS.find("S.busy||compressionRunning", send_idx)
-        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','yolo'", busy_start)
+        intercept_idx = MESSAGES_JS.find("'steer','interrupt','queue','terminal','goal','bypass'", busy_start)
         busymode_idx = MESSAGES_JS.find("_defaultMessageMode||'steer'", busy_start)
         intercept_block = MESSAGES_JS[intercept_idx:busymode_idx]
         clear_idx = intercept_block.find("$('msg').value=''")

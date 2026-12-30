@@ -24,7 +24,8 @@ const src=require('fs').readFileSync(process.argv[1],'utf8');
 const statement=src.slice(src.indexOf('    let bodyHtml ='),src.indexOf('    if(!isUser&&m.provider_details)'));
 let calls=0;
 function _getCachedRender(text){calls++; return 'rendered:'+text;}
-function run(isProcessWakeup){const isUser=true, displayContent='log '.repeat(100000); eval(statement);}
+const window={};
+function run(isProcessWakeup){const isUser=true, jobReport=null, displayContent='log '.repeat(100000); eval(statement);}
 run(true); const backgroundCalls=calls;
 run(false);
 console.log(JSON.stringify({backgroundCalls,normalCalls:calls-backgroundCalls}));

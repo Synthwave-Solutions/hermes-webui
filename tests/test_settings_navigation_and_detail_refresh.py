@@ -89,7 +89,7 @@ class TestMasterDetailRefreshClearsRemovedSelections:
 
     def test_profiles_clear_missing_selected_profile(self):
         m = re.search(
-            r"if \(_currentProfileDetail && _profileMode !== 'create'\) \{.*?"
+            r"if \(refreshDetail && _currentProfileDetail && _profileMode !== 'create'\) \{.*?"
             r"if \(refreshed\) _renderProfileDetail\(refreshed, data.active\);\s*else _clearProfileDetail\(\);",
             PANELS_JS,
             re.DOTALL,
@@ -98,3 +98,8 @@ class TestMasterDetailRefreshClearsRemovedSelections:
             "loadProfilesPanel() must clear the detail pane when the selected "
             "profile disappears during refresh"
         )
+        # Searching the list redraws it without touching the detail pane; a real
+        # refresh must still ask for the detail check.
+        start = PANELS_JS.index("async function loadProfilesPanel()")
+        load = PANELS_JS[start : PANELS_JS.index("\n}\n", start)]
+        assert "_renderProfilesList(data, true);" in load

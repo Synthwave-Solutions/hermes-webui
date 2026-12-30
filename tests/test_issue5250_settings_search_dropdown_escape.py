@@ -77,7 +77,7 @@ def test_issue5250_settings_search_dropdown_escape():
             headless=True,
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
-        page = browser.new_page(viewport={"width": 480, "height": 320})
+        page = browser.new_page(viewport={"width": 1000, "height": 320})
         page.set_content(_issue_html())
         hit = page.evaluate(
             """

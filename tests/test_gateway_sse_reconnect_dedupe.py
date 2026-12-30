@@ -132,8 +132,13 @@ def test_load_session_persists_only_after_metadata_loads():
     # _mergePendingSessionMessage was lifted to a top-level helper for #6419,
     # so use a stable boundary inside loadSession instead.
     load = _block(src, "async function loadSession(sid)", "// Phase 2a:")
-    api_pos = load.index("data = await api(`/api/session")
-    persist_pos = load.index("localStorage.setItem('hermes-webui-session',S.session.session_id)")
+    # Cold switches and refreshes request the session in two shapes from one URL.
+    assert "const sessionUrl = '/api/session?session_id='+encodeURIComponent(sid);" in load
+    api_pos = load.rindex("await api(sessionUrl")
+    # A failed (401) or superseded response must return before anything is saved.
+    failed_pos = load.index("if (!data) {", api_pos)
+    stale_pos = load.index("if (!_isCurrentLoad()) {", failed_pos)
+    persist_pos = load.index("localStorage.setItem('hermes-webui-session'")
 
     assert "_persistActiveSession" not in src
-    assert persist_pos > api_pos
+    assert api_pos < failed_pos < stale_pos < persist_pos

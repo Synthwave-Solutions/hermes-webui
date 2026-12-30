@@ -574,7 +574,8 @@ def test_queue_card_cross_session_clear_called_before_draft_save(cleanup_test_se
         r"if \(currentSid && currentSid !== sid\) \{\s*"
         r"if\(typeof window\._clearPendingSelections==='function'\) window\._clearPendingSelections\(\);\s*"
         r"if\(typeof _clearQueueCardDisplay==='function'\) _clearQueueCardDisplay\(currentSid\);\s*"
-        r"await _saveComposerDraftNow\(currentSid",
+        r"const draftSave = _saveComposerDraftNow\(currentSid[^\n]*\n\s*"
+        r"if \(draftSave\) await draftSave;",
         re.S,
     )
     assert block_pattern.search(src), (

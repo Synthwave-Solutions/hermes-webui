@@ -277,10 +277,11 @@ test('step disclosure survives the streaming transition reset and scopes image p
       {live:true,settled:false});
   });
   assert.equal(await page.locator('.tool-worklog-summary .step-glyph').getAttribute('data-icon'),'terminal');
+  // Nothing loads while the steps are closed; opening them loads the previews.
+  assert.deepEqual(files,[]);
   await page.locator('.tool-worklog-summary').click();
   assert.match(await page.locator('.activity-body').evaluate(el=>getComputedStyle(el).transitionProperty), /grid-template-rows/);
   assert.deepEqual(await page.locator('.tool-card-header .step-glyph').evaluateAll(a=>a.map(el=>el.dataset.icon)),['image','file-text','terminal','terminal']);
-  assert.deepEqual(files,[]);
   await page.locator('.tool-card-header').first().press('Enter');
   await page.locator('.step-image img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
   assert.deepEqual(files.sort(),[['local','a.png'],['local','b.png']]);

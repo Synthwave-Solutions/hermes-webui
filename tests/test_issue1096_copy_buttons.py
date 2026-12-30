@@ -7,22 +7,30 @@ def _src(name: str) -> str:
         return f.read()
 
 
-def _py_src() -> str:
-    with open("api/helpers.py", encoding="utf-8") as f:
-        return f.read()
-
-
 class TestClipboardPermissions:
     """Permissions-Policy must allow clipboard-write for the origin."""
 
     def test_permissions_policy_includes_clipboard_write(self):
         """Permissions-Policy header must include clipboard-write=(self)."""
-        src = _py_src()
-        # Match the Permissions-Policy value string (may span lines)
-        m = re.search(r"Permissions-Policy',\s*'(.*?)'", src, re.DOTALL)
-        assert m, "Permissions-Policy header value must exist"
-        assert "clipboard-write=(self)" in m.group(1), \
-            "Permissions-Policy must include clipboard-write=(self)"
+        from api.helpers import _security_headers
+
+        class Handler:
+            def __init__(self):
+                self.sent = []
+
+            def send_header(self, name, value):
+                self.sent.append((name, value))
+
+        # Camera and screen capture open up only for the voice page; copying
+        # must work on both kinds of page.
+        for voice_capture in (False, True):
+            handler = Handler()
+            _security_headers(handler, voice_capture=voice_capture)
+            policies = [v for k, v in handler.sent if k == "Permissions-Policy"]
+            assert len(policies) == 1, "Permissions-Policy header must be sent once"
+            assert "clipboard-write=(self)" in policies[0], \
+                "Permissions-Policy must include clipboard-write=(self)"
+            assert ("camera=()" in policies[0]) is (not voice_capture)
 
 
 class TestCopyTextFunction:

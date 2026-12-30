@@ -99,13 +99,17 @@ def test_prime_creates_missing_index(tmp_path):
 
 
 def test_prime_is_noop_when_index_exists(tmp_path):
-    """When the agent already created the index, the prime must not duplicate
-    or error — the existing index is reused untouched."""
+    """When both indexes the listing uses exist, the prime must not duplicate
+    or error: the existing indexes are reused untouched."""
     db = tmp_path / "state.db"
     _full_schema_db(db)
     conn = sqlite3.connect(str(db))
     conn.execute(
         "CREATE INDEX idx_messages_session ON messages(session_id, timestamp)"
+    )
+    # Covering index the sidebar aggregate reads (created once per db otherwise).
+    conn.execute(
+        "CREATE INDEX idx_messages_session_role_ts ON messages(session_id, role, timestamp)"
     )
     conn.commit()
     conn.close()

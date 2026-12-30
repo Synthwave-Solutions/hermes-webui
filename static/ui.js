@@ -19602,7 +19602,7 @@ function buildToolCard(tc){
   const detailLeadLabel=typeof _toolDetailLeadLabel==='function'?_toolDetailLeadLabel(toolKind):(toolKind==='shell'?'Shell':'Input');
   const detailLead=handoffTask?`<div class="sp-handoff-brief">${esc(handoffTask)}</div>`
     :detailLeadText?`<div class="tool-card-detail-lead"><div class="tool-card-detail-lead-label">${esc(detailLeadLabel)}</div><pre>${esc(detailLeadText)}</pre></div>`:'';
-  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?Object.entries(tc.args):[];
+  const argsEntries=handoffTask===null&&tc.args&&Object.keys(tc.args).length?(typeof _toolArgRowsForViewer==='function'?_toolArgRowsForViewer(tc,Object.entries(tc.args)):Object.entries(tc.args)):[];
   // Don't print the same path twice when it's the only input shown.
   const repeatedInput=friendly&&argsEntries.length===1&&String(argsEntries[0][1])===detailLeadText;
   const visibleArgs=(detailLeadText&&(toolKind==='shell'||repeatedInput))?[]:argsEntries;

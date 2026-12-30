@@ -183,7 +183,7 @@ def test_worktree_status_endpoint_returns_session_owned_status(git_worktree, mon
     )
 
     handled = routes.handle_get(
-        object(),
+        SimpleNamespace(headers={}),
         urlparse("/api/session/worktree/status?session_id=route_wt"),
     )
 
@@ -212,7 +212,7 @@ def test_worktree_status_endpoint_rejects_non_worktree_session(tmp_path, monkeyp
     )
 
     handled = routes.handle_get(
-        object(),
+        SimpleNamespace(headers={}),
         urlparse("/api/session/worktree/status?session_id=plain"),
     )
 

@@ -89,7 +89,8 @@ def test_ae6_assets_load_before_ui_js_and_are_precached():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     css_tag = '<link rel="stylesheet" href="static/svg_visuals.css?v=__WEBUI_VERSION__">'
     js_tag = '<script src="static/svg_visuals.js?v=__WEBUI_VERSION__" defer></script>'
-    ui_tag = '<script src="static/ui.js?v=__WEBUI_VERSION__" defer></script>'
+    # ui.js carries an extra cache suffix, so match its tag by path only.
+    ui_tag = '<script src="static/ui.js?v=__WEBUI_VERSION__'
     assert f"{css_tag}\n{js_tag}\n{ui_tag}" in html
     # The module calls t() and li() at render time; both load earlier.
     for dep in ("static/i18n.js", "static/icons.js"):

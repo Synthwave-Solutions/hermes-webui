@@ -37,11 +37,20 @@ def test_bot_validation_existing_profile_and_grant(tmp_path,monkeypatch):
     from api import profiles
     (tmp_path/'config.yaml').write_text('model: {}')
     monkeypatch.setattr(profiles,'get_hermes_home_for_profile',lambda name:tmp_path)
-    monkeypatch.setattr(group_chat,'bot_allowed',lambda actor,bot:bot=='writer')
+    team=['writer']+['bot%d'%n for n in range(9)]
+    monkeypatch.setattr(group_chat,'bot_allowed',lambda actor,bot:bot in team)
     assert group_chat.validate_bots(['writer'],'a@example.test')==['writer']
     with pytest.raises(ValueError):group_chat.validate_bots(['reviewer'],'a@example.test')
     with pytest.raises(ValueError):group_chat.validate_bots(['../writer'],'a@example.test')
-    with pytest.raises(ValueError):group_chat.validate_bots(['writer']*7,'a@example.test')
+    with pytest.raises(ValueError):group_chat.validate_bots('writer','a@example.test')
+    with pytest.raises(ValueError):group_chat.validate_bots(['writer',7],'a@example.test')
+    # Teams have no size limit any more (they queue), a repeated bot counts once,
+    # and every single member is still checked, also past the old limit of six.
+    assert group_chat.validate_bots(team,'a@example.test')==team
+    assert group_chat.validate_bots(['writer']*7,'a@example.test')==['writer']
+    with pytest.raises(ValueError,match='reviewer'):group_chat.validate_bots(team+['reviewer'],'a@example.test')
+    (tmp_path/'config.yaml').unlink()
+    with pytest.raises(ValueError):group_chat.validate_bots(['writer'],'a@example.test')
 
 
 def test_group_bypasses_adapter_and_keeps_sender(monkeypatch):

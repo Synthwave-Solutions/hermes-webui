@@ -13,7 +13,8 @@ const requests=[],switches=[],onboarding=deferred(),session=deferred(),xterm=def
 const values=new Map(scenario.local?[['hermes-webui-session','saved']]:[]);
 const state={workspaceApplies:0,backend:'',loads:[],newSessions:0,binds:[],draft:'typed draft',ready:0};
 const toggle={disabled:false,title:'',classList:{toggle(){}},setAttribute(){}};
-const elements={emptyState:{style:{}},sessionSearch:{value:'old search'},msg:{value:'typed draft'}};
+const skillElement=()=>({value:'old',textContent:'',replaceChildren(){}});
+const elements={...Object.fromEntries(['skillsSearch','librarySkillQuery','librarySkillCategory','librarySkillStatus','librarySkillGrid','librarySkillCount'].map(id=>[id,skillElement()])),emptyState:{style:{}},sessionSearch:{value:'old search'},msg:{value:'typed draft'}};
 Object.assign(globalThis,{window:globalThis,S:{activeProfile:'alpha',session:null,messages:[],busy:false,_bootReady:false},
  document:{getElementById:id=>elements[id]},$:id=>elements[id],
  localStorage:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)},
@@ -32,7 +33,10 @@ Object.assign(globalThis,{window:globalThis,S:{activeProfile:'alpha',session:nul
  t:key=>key,showToast:text=>{state.toast=text;},_loadXterm:()=>{state.terminalStarts=(state.terminalStarts||0)+1;return scenario.terminalDelay?xterm.promise:Promise.resolve();},_ensureXterm:()=>scenario.terminalDelay?{}:null,
  _fitTerminal:()=>{},_terminalDimensions:()=>({rows:24,cols:80}),_connectTerminalOutput:()=>{},_resizeComposerTerminal:()=>{},
  toggleComposerTerminal:async()=>{state.toggles=(state.toggles||0)+1;},
- _clearSessionSceneCache:()=>{},_skillsData:null,_sessionListSkeletonActive:false,
+ _clearSessionSceneCache:()=>{},_skillsData:null,
+ // The skill library of the previous bot is cleared on a manual switch.
+ skillReadGeneration:0,skillListGeneration:0,libraryLimit:24,_currentSkillDetail:null,_skillPreFormDetail:null,cancelSkillForm:()=>{},
+ _sessionListSkeletonActive:false,
  _profileSwitchOpeningExistingSession:true,closeProfileDropdown:()=>{},_profileSwitchPanelLoad:async()=>{},
  _refreshProfileSwitchBackground:()=>{loadWorkspaceList();},
  loadOnboardingWizard:()=>onboarding.promise,

@@ -137,7 +137,7 @@ def test_streaming_sessiondb_uses_session_profile_state_db(tmp_path, monkeypatch
     monkeypatch.setattr(
         oauth,
         "resolve_runtime_provider_with_anthropic_env_lock",
-        lambda _resolver, requested=None: {
+        lambda _resolver, requested=None, target_model=None: {
             "provider": requested or "test-provider",
             "api_key": "synthetic-key",
             "base_url": None,
@@ -149,6 +149,11 @@ def test_streaming_sessiondb_uses_session_profile_state_db(tmp_path, monkeypatch
     monkeypatch.setitem(sys.modules, "hermes_cli", fake_hermes_cli)
     monkeypatch.setitem(sys.modules, "hermes_cli.runtime_provider", fake_runtime_module)
     monkeypatch.setitem(sys.modules, "hermes_state", fake_hermes_state)
+    # A cached agent takes its handle from the engine's shared registry, keyed by
+    # database path. A missing path there means the import-time default again.
+    fake_registry = types.ModuleType("hermes_state_registry")
+    fake_registry.acquire = fake_session_db
+    monkeypatch.setitem(sys.modules, "hermes_state_registry", fake_registry)
 
     with cfg.SESSION_AGENT_CACHE_LOCK:
         cfg.SESSION_AGENT_CACHE.clear()
@@ -177,7 +182,7 @@ def test_streaming_sessiondb_uses_session_profile_state_db(tmp_path, monkeypatch
             os.environ["HERMES_HOME"] = old_home
 
     assert session_db_instances, "streaming should construct a SessionDB for session_search"
-    assert session_db_instances[0].db_path == profile_home / "state.db"
+    assert {db.db_path for db in session_db_instances} == {profile_home / "state.db"}
     with cfg.SESSION_AGENT_CACHE_LOCK:
         agent = cfg.SESSION_AGENT_CACHE[fake_session.session_id][0]
     assert agent._session_db.db_path == profile_home / "state.db"

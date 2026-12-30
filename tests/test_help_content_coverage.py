@@ -34,6 +34,8 @@ ASSIGN = "window.SynthPulseHelpContent = "
 VIRTUAL_PAGES = {
     "group_chat", "voice_mode", "realtime_voice", "bot_builder", "profile_switching",
     "workspace_files", "plugins", "todos", "files", "logs",
+    # Opened from the space button under the message box, not from the menu.
+    "workspaces",
     # Organisation and Management are sections of the Studio screen (one nav item).
     "organisation", "management",
 }

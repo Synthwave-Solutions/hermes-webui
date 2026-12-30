@@ -116,6 +116,8 @@ let _cronPollGeneration=0;
 const _cronNewJobIds=new Set();
 let intervalCallback=null;
 let resolveApi;
+let bubblesClosed=0;
+global.window={{SPOrgUpdates:{{closeBubble:()=>{{ bubblesClosed+=1; }}}}}};
 global.document={{hidden:false}};
 global.setInterval=(callback)=>{{ intervalCallback=callback; return 1; }};
 global.api=()=>new Promise(resolve=>{{ resolveApi=resolve; }});
@@ -136,6 +138,7 @@ startCronPolling();
     unread:Array.from(_cronNewJobIds),
     count:_cronUnreadCount,
     generation:_cronPollGeneration,
+    bubblesClosed,
   }}));
 }})().catch(error=>{{ console.error(error); process.exit(1); }});
 """
@@ -143,7 +146,7 @@ startCronPolling();
         [NODE, "-e", script], check=True, capture_output=True, text=True, timeout=30
     )
     state = json.loads(result.stdout)
-    assert state == {"unread": [], "count": 0, "generation": 1}
+    assert state == {"unread": [], "count": 0, "generation": 1, "bubblesClosed": 1}
 
 
 @pytest.mark.skipif(NODE is None, reason="node not on PATH")
@@ -688,6 +691,7 @@ const _sessionStreamingById=new Map([['old-cron', true]]);
 const _sessionListSnapshotById=new Map([['old-cron', {{message_count:1, last_message_at:10}}]]);
 const _sessionListSourceById=new Map();
 global.S={{activeProfile:'profile-a',activeProfileIsDefault:false}};
+global.window={{}};
 global.renderSessionListFromCache=()=>{{}};
 global.updateCronBadge=()=>{{ _cronUnreadCount=_cronNewJobIds.size; }};
 function _getSessionViewedCounts(){{ return _sessionViewedCounts; }}

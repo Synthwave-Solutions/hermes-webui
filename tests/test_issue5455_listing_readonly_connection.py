@@ -115,13 +115,20 @@ def test_read_only_open_fallback_is_logged(tmp_path, monkeypatch, caplog):
 def test_index_present_performs_no_writable_connection(tmp_path, monkeypatch):
     db = tmp_path / "state.db"
     _make_db(db, with_index=True)
-    calls = _record_connects(monkeypatch)
-
+    # The covering index is ensured once per database per process, through its
+    # own short-lived connection. Every listing after that is purely read-only.
+    first = _record_connects(monkeypatch)
     read_importable_agent_session_rows(db, exclude_sources=None)
+    assert sum(not c["uri"] for c in first) <= 1, first
+    first.clear()
+
+    for _ in range(3):
+        read_importable_agent_session_rows(db, exclude_sources=None)
 
     # With the index already present, no self-heal write connection is opened:
     # every connection is the read-only URI form.
-    assert all(c["uri"] and "mode=ro" in c["target"] for c in calls), calls
+    assert len(first) >= 3
+    assert all(c["uri"] and "mode=ro" in c["target"] for c in first), first
 
 
 def test_missing_index_self_heals_via_separate_connection(tmp_path, monkeypatch):

@@ -117,6 +117,16 @@ def test_notify_policy_falls_back_when_the_engine_has_no_policy(monkeypatch):
     cron_pkg.__path__ = []  # a package without notify_policy (the live engine today)
     monkeypatch.setitem(sys.modules, "cron", cron_pkg)
     monkeypatch.delitem(sys.modules, "cron.notify_policy", raising=False)
+    # An installed engine can be found by its own import hook, whatever the
+    # package path says, so the missing module is simulated at the import.
+    real_import = cn.importlib.import_module
+
+    def _without_policy(name, *args, **kwargs):
+        if name == "cron.notify_policy":
+            raise ModuleNotFoundError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(cn.importlib, "import_module", _without_policy)
     assert cn.notify_policy() is fallback
 
 

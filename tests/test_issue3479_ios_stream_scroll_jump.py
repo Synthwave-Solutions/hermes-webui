@@ -116,7 +116,10 @@ def test_preserve_scroll_restores_reader_away_from_bottom_before_following():
 
     reader_idx = compact.index("constreaderAwayFromBottom=")
     follow_idx = compact.index("if(!readerAwayFromBottom&&!_messageUserUnpinned&&_followMessagesAfterDomReplace())return;")
-    restore_idx = compact.index("_restoreMessageScrollSnapshot(scrollSnapshot);")
+    # A cached conversation restores its own reading position before all of this.
+    scene_idx = compact.index("if(scrollSnapshot?.fromScene)return_restoreMessageScrollSnapshot(scrollSnapshot);")
+    assert scene_idx < reader_idx
+    restore_idx = compact.index("_restoreMessageScrollSnapshot(scrollSnapshot);", reader_idx)
 
     assert "Number(scrollSnapshot.bottom)>250" in compact
     assert reader_idx < follow_idx < restore_idx

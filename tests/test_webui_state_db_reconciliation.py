@@ -317,8 +317,27 @@ def test_state_db_duplicate_backfills_turn_duration():
     assert merged[0]["_turnDuration"] == 42.5
 
 
-def test_api_sessions_overlays_webui_state_db_summary_after_desktop_append(monkeypatch, tmp_path):
+@pytest.mark.parametrize("reuse", ["off", "default"])
+def test_api_sessions_overlays_webui_state_db_summary_after_desktop_append(monkeypatch, tmp_path, reuse):
+    import api.models as models
     import api.routes as routes
+
+    # Two short reuse windows sit in front of state.db: the overlay memo (8 s)
+    # and one stale list answer while a background rebuild runs. Off: the next
+    # request is right at once. Default: the list catches up once the windows
+    # have passed, and never keeps the old answer after that.
+    monkeypatch.setattr(models, "_SIDEBAR_STATE_DB_MEMO", {})
+    # Idle server: a running turn holds the list steady on purpose (#4672).
+    monkeypatch.setattr(routes, "_active_stream_ids", lambda: set())
+    for name in ("HERMES_WEBUI_STATE_DB_OVERRIDE_MEMO_SECONDS",
+                 "HERMES_WEBUI_SESSION_LIST_EXTERNAL_STALE_MAX_SECONDS"):
+        if reuse == "off":
+            monkeypatch.setenv(name, "0")
+        else:
+            monkeypatch.delenv(name, raising=False)
+    real_monotonic = models.time.monotonic
+    skipped = [0.0]
+    monkeypatch.setattr(models.time, "monotonic", lambda: real_monotonic() + skipped[0])
 
     sid = "webui_desktop_sidebar_reconcile"
     sidecar_messages = [
@@ -338,8 +357,8 @@ def test_api_sessions_overlays_webui_state_db_summary_after_desktop_append(monke
 
     # Simulate the official Hermes Desktop App continuing the same WebUI-origin
     # Hermes Agent session and settling its final rows into state.db. The second
-    # request happens immediately, so it only updates if the WebUI sidebar cache
-    # observes state.db changes even when the CLI/external-session tab is hidden.
+    # request only updates if the WebUI sidebar cache observes state.db changes
+    # even when the CLI/external-session tab is hidden.
     _append_state_db_rows(
         tmp_path / "state.db",
         sid,
@@ -349,10 +368,24 @@ def test_api_sessions_overlays_webui_state_db_summary_after_desktop_append(monke
         ],
     )
 
-    second = _GetHandler("/api/sessions?sidebar_source=webui")
-    routes.handle_get(second, urlparse(second.path))
-    assert second.status == 200
-    row = next(row for row in second.response_json["sessions"] if row["session_id"] == sid)
+    def poll():
+        handler = _GetHandler("/api/sessions?sidebar_source=webui")
+        routes.handle_get(handler, urlparse(handler.path))
+        assert handler.status == 200
+        return next(row for row in handler.response_json["sessions"] if row["session_id"] == sid)
+
+    if reuse == "default":
+        # A poll inside the window may still show the old count.
+        assert poll()["message_count"] in (2, 4)
+        skipped[0] = 11.0
+        # The first poll after it may start the background rebuild; give that
+        # rebuild a moment of real time, without moving the clock any further.
+        for _ in range(50):
+            if poll()["message_count"] == 4:
+                break
+            models.time.sleep(0.1)
+
+    row = poll()
     assert row["message_count"] == 4
     assert row["last_message_at"] == 1003.0
     assert row["updated_at"] == 1003.0

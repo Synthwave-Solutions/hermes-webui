@@ -8,6 +8,7 @@ and measures the drop end to end.
 from __future__ import annotations
 
 import json
+import re
 import sys
 
 import pytest
@@ -154,11 +155,17 @@ def test_the_skills_index_disappears_in_normal_mode(surfaces, tmp_path):
     assert 'qa-mode-review' in _emitted_index(super_defs)
 
 
-def test_the_tool_search_bridge_is_absent_in_normal_mode(surfaces):
-    """Normal mode stays under the deferrable-surface threshold, so an ordinary
-    chat turn does not pay a discovery round-trip."""
+def test_the_tool_search_bridge_reaches_only_the_task_list_in_normal_mode(surfaces):
+    """The engine always loads its task list on demand, so the bridge tools may
+    be present. They must not become a back door to tools normal mode left out."""
     _, _, normal_defs = surfaces
-    assert TOOL_SEARCH_BRIDGE & _tool_names(normal_defs) == set()
+    bridge = [d for d in normal_defs if _tool_names([d]) == {"tool_search"}]
+    if not bridge:
+        assert TOOL_SEARCH_BRIDGE & _tool_names(normal_defs) == set()
+        return
+    description = bridge[0].get("function", bridge[0])["description"]
+    assert description.startswith("Search 1 additional tools")
+    assert re.findall(r"^- (\w+)", description, re.M) == ["todo_list"]
 
 
 def test_the_mode_composes_with_governance_instead_of_racing_it(surfaces):

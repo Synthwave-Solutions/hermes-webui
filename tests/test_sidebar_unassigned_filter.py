@@ -23,10 +23,30 @@ break the chip.
 
 from __future__ import annotations
 
+import json
 import pathlib
+import subprocess
+from pathlib import Path
 
 JS = pathlib.Path(__file__).parent.parent / "static" / "sessions.js"
 CSS = pathlib.Path(__file__).parent.parent / "static" / "style.css"
+
+
+def _partition(rows, active_project):
+    """Run the real sidebar partitioning and return the visible session ids."""
+    src = (Path(__file__).parent.parent / "static" / "sessions.js").read_text(encoding="utf-8")
+    start = src.index("function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){")
+    fn = src[start:src.index("\n}\n", start) + 2]
+    script = (
+        "const NO_PROJECT_FILTER='__none__',window={_showCliSessions:true};"
+        "let _sessionSourceFilter='webui';const _showArchived=false,_archivedCliCount=0,_archivedWebuiCount=0;"
+        "const _sidebarRowHasVisibleMessages=()=>true,_isCliSession=()=>false;"
+        f"const _activeProject={json.dumps(active_project)};{fn}"
+        f"console.log(JSON.stringify(_partitionSidebarSessionRows({json.dumps(rows)},null).sessionsRaw.map(s=>s.session_id)));"
+    )
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
 
 
 def _js() -> str:
@@ -53,7 +73,7 @@ def test_no_project_filter_sentinel_declared():
 
 
 def test_unassigned_chip_filter_logic():
-    """The render function must filter to !s.project_id when the sentinel is active."""
+    """The render function must keep only rows without any project when the sentinel is active."""
     js = _js()
     assert "_activeProject===NO_PROJECT_FILTER" in js, (
         "renderSessionListFromCache must branch on the NO_PROJECT_FILTER sentinel"
@@ -61,9 +81,15 @@ def test_unassigned_chip_filter_logic():
     assert "if(_activeProject===NO_PROJECT_FILTER){" in js, (
         "The Unassigned filter must select sessions without a project_id"
     )
-    assert "if(s.project_id) continue;" in js, (
-        "The Unassigned filter must skip sessions with a project_id"
+    rows = [
+        {"session_id": "loose"},
+        {"session_id": "shared", "project_id": "p1"},
+        {"session_id": "private", "private_project_id": "p2"},
+    ]
+    assert _partition(rows, "__none__") == ["loose"], (
+        "The Unassigned filter must skip sessions with a shared or private project"
     )
+    assert _partition(rows, None) == ["loose", "shared", "private"]
 
 
 def test_unassigned_chip_only_shown_when_relevant():
@@ -76,7 +102,7 @@ def test_unassigned_chip_only_shown_when_relevant():
     — though that's vanishingly rare).
     """
     js = _js()
-    assert "const hasUnprojected=profileFiltered.some(s=>!s.project_id);" in js, (
+    assert "const hasUnprojected=profileFiltered.some(s=>!s.private_project_id&&!s.project_id);" in js, (
         "The render function must compute whether unassigned sessions exist"
     )
     assert "if(_allProjects.length>0||hasUnprojected){" in js, (

@@ -681,6 +681,8 @@ window.__registerHermesLocale('vi', {
     settings_desc_conversation_outline: 'Hiển thị danh sách nhảy nhanh cho các câu hỏi của người dùng trong cuộc trò chuyện hiện tại trên desktop. Mặc định tắt.',
     settings_label_hide_suggestions: 'Ẩn gợi ý chat mới',
     settings_desc_hide_suggestions: 'Ẩn ba nút gợi ý mặc định trên màn hình chat mới để tránh bấm nhầm.',
+    settings_label_hide_empty_state_panel: 'Ẩn bảng chào mừng cuộc trò chuyện mới',
+    settings_desc_hide_empty_state_panel: 'Ẩn biểu trưng, tiêu đề, phụ đề và các nút gợi ý trong cuộc trò chuyện mới trống.',
     settings_label_token_usage: 'Hiện mức sử dụng token',
     settings_label_token_speed: 'Hiện tốc độ token (TPS)',
     settings_desc_token_speed: 'Hiển thị token mỗi giây trong header tin nhắn assistant khi đang stream và sau khi hoàn tất phản hồi. Mặc định tắt.',

@@ -105,7 +105,7 @@ class TestWorkspaceListFiltering:
 
 
 class TestWorkspaceMutationGuards:
-    """Rename/remove of owned entries require owner/member/admin."""
+    """Remove needs owner/member/admin; rename needs owner/admin."""
 
     @patch("api.ownership.request_owner_scope", return_value=STEVE)
     @patch("api.routes.save_workspaces")
@@ -156,13 +156,26 @@ class TestWorkspaceMutationGuards:
     @patch("api.ownership.request_owner_scope", return_value=STEVE)
     @patch("api.routes.save_workspaces")
     @patch("api.routes.load_workspaces")
-    def test_rename_as_member_allowed(self, mock_load, mock_save, _scope):
+    def test_rename_as_member_forbidden(self, mock_load, mock_save, _scope):
+        """The name is shared by everyone in the space: a member may not change it."""
         mock_load.return_value = [
             {"path": "/home/user/assigned", "name": "A",
              "owner_email": MICHAEL, "members": [STEVE]},
         ]
         handler = _make_handler()
         _handle_workspace_rename(handler, {"path": "/home/user/assigned", "name": "New"})
+        handler.send_response.assert_called_with(403)
+        mock_save.assert_not_called()
+
+    @pytest.mark.parametrize("scope,owner", [(STEVE, STEVE), ("all", MICHAEL)], ids=["owner", "admin"])
+    @patch("api.routes.save_workspaces")
+    @patch("api.routes.load_workspaces")
+    def test_rename_as_owner_or_admin_allowed(self, mock_load, mock_save, scope, owner):
+        mock_load.return_value = [
+            {"path": "/home/user/space", "name": "A", "owner_email": owner},
+        ]
+        with patch("api.ownership.request_owner_scope", return_value=scope):
+            _handle_workspace_rename(_make_handler(), {"path": "/home/user/space", "name": "New"})
         mock_save.assert_called_once()
         assert mock_save.call_args[0][0][0]["name"] == "New"
 

@@ -85,11 +85,14 @@ class TestCronSkillCacheInvalidation:
         # toggleCronForm should set cache to null unconditionally
         # openCronCreate() opens the task create form (renamed from toggleCronForm
         # in the main-view refactor). It must null the skills cache before fetching.
+        # It takes an optional bot profile since the bot editor can open it too.
         m = re.search(
-            r'function openCronCreate\(\)\{.*?_cronSkillsCache\s*=\s*null',
+            r"function openCronCreate\([^)]*\)\{(.*?)\n\}",
             src, re.DOTALL
         )
-        assert m, (
+        assert m, "openCronCreate definition not found"
+        bust = re.search(r"^  _cronSkillsCache\s*=\s*null;", m.group(1), re.MULTILINE)
+        assert bust and bust.start() < m.group(1).index("api('/api/skills')"), (
             "openCronCreate must unconditionally null _cronSkillsCache "
             "before fetching skills"
         )
@@ -98,11 +101,11 @@ class TestCronSkillCacheInvalidation:
         src = self._panels_src()
         # openCronCreate must not gate the fetch behind an if(!_cronSkillsCache) guard.
         m = re.search(
-            r'function openCronCreate\(\)\{.*?\}',
+            r"function openCronCreate\([^)]*\)\{.*?\n\}",
             src, re.DOTALL
         )
         assert m, "openCronCreate definition not found"
-        assert "if(!_cronSkillsCache)" not in m.group(0), (
+        assert not re.search(r"if\s*\(\s*!\s*_cronSkillsCache", m.group(0)), (
             "openCronCreate should not use 'if(!_cronSkillsCache)' guard — "
             "cache must always be busted on open"
         )

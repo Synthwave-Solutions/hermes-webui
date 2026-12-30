@@ -3,7 +3,7 @@ import sys
 import types
 import re
 import yaml
-from api import profiles
+from api import profiles, yaml_utils
 
 
 def test_profile_rows_parse_unchanged_config_once(monkeypatch, tmp_path):
@@ -21,11 +21,11 @@ def test_profile_rows_parse_unchanged_config_once(monkeypatch, tmp_path):
     path = tmp_path / 'config.yaml'
     path.write_text('model:\n  default: first\n  provider: custom\n')
     loads = []
-    original = yaml.safe_load
+    original = yaml_utils.safe_load
     def counted(value):
         loads.append(1)
         return original(value)
-    monkeypatch.setattr(yaml, 'safe_load', counted)
+    monkeypatch.setattr(yaml_utils, 'safe_load', counted)
     def row(home=tmp_path):
         return profiles._build_profile_rows_fast(
             isolated=(home, 'example'), include_skill_counts=False)[0]

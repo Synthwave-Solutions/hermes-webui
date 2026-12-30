@@ -153,7 +153,9 @@ const turn={{
   setAttribute(){{}},
   querySelectorAll(){{return [];}},
 }};
-const blocks={{querySelectorAll(){{return [];}}}};
+const blocks={{querySelector(){{return null;}},querySelectorAll(){{return [];}}}};
+// Row reuse is available in the app; this turn has no earlier scene to reuse.
+const window={{reconcileWorkSteps(){{return true;}}}};
 function $(id){{
   if(id==='messages') return el;
   if(id==='msgInner') return msgInner;

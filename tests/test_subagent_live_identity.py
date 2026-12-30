@@ -5,7 +5,7 @@ from pathlib import Path
 def test_distinct_workers_never_merge_by_tool_name():
     source=Path("static/messages.js").read_text()
     start=source.index("  function _stableStringify(")
-    end=source.index("  let _lastRenderMs=0;",start)
+    end=source.index("  let _lastRenderMs=0",start)
     script="""
 const assert=require('node:assert/strict');
 const activeSid='session',INFLIGHT={},uploaded=[];

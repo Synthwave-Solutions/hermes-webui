@@ -100,6 +100,7 @@ class TestSessionPersistence(unittest.TestCase):
 
     def test_expired_sessions_pruned_on_load(self) -> None:
         """Sessions that expire between restarts must not be loaded."""
+        _TEST_STATE.mkdir(parents=True, exist_ok=True)
         sessions_file = _TEST_STATE / '.sessions.json'
         now = time.time()
         sessions_file.write_text(json.dumps({
@@ -168,8 +169,9 @@ class TestSessionPersistence(unittest.TestCase):
 
     def test_session_recursion_failure_warns_with_state_dir_and_starts_fresh(self) -> None:
         """Deeply nested JSON must warn and fall back to an empty session table."""
+        _TEST_STATE.mkdir(parents=True, exist_ok=True)
         sessions_file = _TEST_STATE / '.sessions.json'
-        depth = 50000
+        depth = 1_000_000  # beyond the C stack limit of every supported Python
         sessions_file.write_text('{"token":' * depth + '0' + '}' * depth)
         with self.assertLogs('api.auth', level='WARNING') as captured:
             self._simulate_restart()

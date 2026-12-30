@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 
@@ -23,7 +24,7 @@ def test_webui_session_metadata_load_skips_cli_metadata_scan(monkeypatch):
     )
 
     response = routes.handle_get(
-        object(),
+        SimpleNamespace(headers={}),
         urlparse("/api/session?session_id=webui_normal&messages=0&resolve_model=0"),
     )
 
@@ -61,7 +62,7 @@ def test_read_only_session_metadata_load_preserves_cli_metadata_lookup(monkeypat
     monkeypatch.setattr(routes, "_lookup_cli_session_metadata", fake_lookup)
 
     response = routes.handle_get(
-        object(),
+        SimpleNamespace(headers={}),
         urlparse("/api/session?session_id=readonly_sidecar&messages=0&resolve_model=0"),
     )
 
@@ -101,7 +102,7 @@ def test_messaging_session_metadata_load_preserves_cli_metadata_lookup(monkeypat
     monkeypatch.setattr(routes, "_lookup_cli_session_metadata", fake_lookup)
 
     response = routes.handle_get(
-        object(),
+        SimpleNamespace(headers={}),
         urlparse("/api/session?session_id=messaging_sidecar&messages=0&resolve_model=0"),
     )
 
@@ -121,6 +122,6 @@ def test_messaging_session_metadata_matches_full_display_merge(monkeypatch):
     monkeypatch.setattr(routes, "get_cli_session_messages", lambda _sid, profile=None: cli)
     monkeypatch.setattr(routes, "redact_session_data", lambda payload: payload)
     monkeypatch.setattr(routes, "j", lambda _handler, payload, status=200, extra_headers=None: payload)
-    full = routes.handle_get(object(), urlparse("/api/session?session_id=telegram_resume&messages=1&resolve_model=0"))["session"]
-    meta = routes.handle_get(object(), urlparse("/api/session?session_id=telegram_resume&messages=0&resolve_model=0"))["session"]
+    full = routes.handle_get(SimpleNamespace(headers={}), urlparse("/api/session?session_id=telegram_resume&messages=1&resolve_model=0"))["session"]
+    meta = routes.handle_get(SimpleNamespace(headers={}), urlparse("/api/session?session_id=telegram_resume&messages=0&resolve_model=0"))["session"]
     assert (meta["message_count"], meta["last_message_at"]) == (full["message_count"], full["last_message_at"])

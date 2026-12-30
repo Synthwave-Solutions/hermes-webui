@@ -208,10 +208,29 @@ def test_chat_start_body_profile_cannot_retag_visible_empty_session_without_acti
     assert captured["profile"] == "default"
 
 
+def _multipart_handler(handler, fields, filename, data):
+    """Give the handler a real multipart body, so the actual parser runs."""
+    boundary = "upload-test-boundary"
+    body = b"".join(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        for key, value in fields.items()
+    )
+    body += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    handler.headers = {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "Content-Length": str(len(body)),
+    }
+    handler.rfile = io.BytesIO(body)
+    return handler
+
+
 def test_attachment_upload_foreign_profile_session_returns_404_before_write(monkeypatch):
     handler = _FakeHandler()
     foreign = _SimpleSession("upload_foreign", profile="other")
-    monkeypatch.setattr(upload, "parse_multipart", lambda *_args: ({"session_id": "upload_foreign"}, {"file": ("note.txt", b"x")}))
+    _multipart_handler(handler, {"session_id": "upload_foreign"}, "note.txt", b"x")
     monkeypatch.setattr(upload, "get_session", lambda sid: foreign)
     monkeypatch.setattr(upload, "_get_active_profile_name", lambda: "default")
     monkeypatch.setattr(
@@ -229,7 +248,7 @@ def test_attachment_upload_foreign_profile_session_returns_404_before_write(monk
 def test_archive_upload_extract_foreign_profile_session_returns_404_before_extract(monkeypatch):
     handler = _FakeHandler()
     foreign = _SimpleSession("extract_foreign", profile="other")
-    monkeypatch.setattr(upload, "parse_multipart", lambda *_args: ({"session_id": "extract_foreign"}, {"file": ("archive.zip", b"zip")}))
+    _multipart_handler(handler, {"session_id": "extract_foreign"}, "archive.zip", b"zip")
     monkeypatch.setattr(upload, "get_session", lambda sid: foreign)
     monkeypatch.setattr(upload, "_get_active_profile_name", lambda: "default")
     monkeypatch.setattr(
@@ -247,7 +266,7 @@ def test_archive_upload_extract_foreign_profile_session_returns_404_before_extra
 def test_workspace_upload_foreign_profile_session_returns_404_before_workspace_resolution(monkeypatch):
     handler = _FakeHandler()
     foreign = _SimpleSession("workspace_foreign", profile="other", workspace="/workspace/foreign")
-    monkeypatch.setattr(upload, "parse_multipart", lambda *_args: ({"session_id": "workspace_foreign"}, {"file": ("note.txt", b"x")}))
+    _multipart_handler(handler, {"session_id": "workspace_foreign"}, "note.txt", b"x")
     monkeypatch.setattr(upload, "get_session", lambda sid: foreign)
     monkeypatch.setattr(upload, "_get_active_profile_name", lambda: "default")
     monkeypatch.setattr(

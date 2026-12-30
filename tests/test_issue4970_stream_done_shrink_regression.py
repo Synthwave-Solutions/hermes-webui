@@ -154,8 +154,10 @@ def test_forced_open_dom_is_not_cached_while_token_armed():
     )
     # Anchor it to the actual cache-write site: the armed check sits on the same
     # condition as the INFLIGHT / transient-UI guards that gate the cache .set().
-    cache_guard_idx = UI_JS.index("!_keepOpenArmed")
-    window = UI_JS[cache_guard_idx : cache_guard_idx + 400]
+    cache_guard_idx = UI_JS.index("&&!_keepOpenArmed){")
+    # The guarded block runs to the closing brace at the guard's own indent.
+    window = UI_JS[cache_guard_idx : UI_JS.index("\n  }\n", cache_guard_idx)]
+    assert UI_JS.count("_sessionHtmlCache.set(") == 1
     assert "_sessionHtmlCache.set(" in window, (
         "the !_keepOpenArmed guard must gate the "
         "_sessionHtmlCache.set() call, not some unrelated branch."

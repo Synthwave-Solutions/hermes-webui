@@ -592,6 +592,10 @@ def _hermes_blocked_socket_connect(self, address):
     )
 
 
+# The engine swaps socket.create_connection for its own IPv4/IPv6 racer on import,
+# unless the function already carries this mark. Without it, importing the engine
+# would silently lift the block for every test that follows.
+_hermes_blocked_create_connection._hermes_happy_eyeballs = True
 _hermes_test_socket.create_connection = _hermes_blocked_create_connection
 _hermes_test_socket.socket.connect = _hermes_blocked_socket_connect
 
@@ -634,6 +638,26 @@ def _strip_skip_onboarding_env():
     if prior is not None:
         os.environ["HERMES_WEBUI_SKIP_ONBOARDING"] = prior
 
+def _withdrawn_upstream():
+    """Entries of tests/withdrawn_upstream.txt: whole files and single tests."""
+    listing = pathlib.Path(__file__).with_name("withdrawn_upstream.txt")
+    lines = [line.strip() for line in listing.read_text(encoding="utf-8").splitlines()]
+    entries = {line for line in lines if line and not line.startswith("#")}
+    return {e for e in entries if "::" not in e}, {e for e in entries if "::" in e}
+
+
+_WITHDRAWN_FILES, _WITHDRAWN_TESTS = _withdrawn_upstream()
+# These import names that no longer exist, so they cannot be collected at all.
+collect_ignore = [entry.removeprefix("tests/") for entry in sorted(_WITHDRAWN_FILES)]
+
+
+def _mark_withdrawn_tests(items):
+    marker = pytest.mark.xfail(reason="upstream code withdrawn in 8da74b66f", strict=False)
+    for item in items:
+        if item.nodeid in _WITHDRAWN_TESTS:
+            item.add_marker(marker)
+
+
 def pytest_collection_modifyitems(config, items):
     """Auto-skip agent-dependent tests when hermes-agent is not available.
 
@@ -642,6 +666,8 @@ def pytest_collection_modifyitems(config, items):
     This keeps the test files clean and ensures new cron/skills tests
     get auto-skipped without manual annotation.
     """
+    _mark_withdrawn_tests(items)
+
     if AGENT_MODULES_AVAILABLE:
         return  # everything available, run all tests
 

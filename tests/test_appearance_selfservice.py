@@ -326,13 +326,41 @@ def test_report_only_appearance_writes_stay_unaudited(inject_policy):
 def test_settings_post_branch_calls_the_guard_first():
     marker = ROUTES.index('if parsed.path == "/api/settings":',
                           ROUTES.index("Settings (POST)"))
-    branch_head = ROUTES[marker:marker + 900]
+    branch_head = ROUTES[marker:ROUTES.index("save_settings(", marker)]
     assert "settings_write_denial_for" in branch_head, (
         "POST /api/settings must run the api.settings_scope body-sink guard "
         "before doing any settings work (appearance self-service, 26 Aug 2026)."
     )
     # The guard runs before the password/auth handling that follows.
     assert branch_head.index("settings_write_denial_for") < branch_head.index("from api.auth import")
+
+
+def test_denied_settings_post_is_403_and_saves_nothing(monkeypatch):
+    from io import BytesIO
+    from types import SimpleNamespace
+    from urllib.parse import urlparse
+
+    from api import auth, routes, settings_scope
+
+    def _unexpected(*_args, **_kwargs):
+        raise AssertionError("a denied settings write must stop at the guard")
+
+    monkeypatch.setattr(routes, "_check_csrf", lambda _handler: True)
+    monkeypatch.setattr(settings_scope, "settings_write_denial_for", lambda _handler, _body: {"error": "denied"})
+    monkeypatch.setattr(routes, "save_settings", _unexpected)
+    monkeypatch.setattr(auth, "is_auth_enabled", _unexpected)
+    body = json.dumps({"bot_name": "X", "_set_password": "new"}).encode()
+    handler = SimpleNamespace(
+        path="/api/settings", command="POST", client_address=("127.0.0.1", 1), status=None,
+        headers={"Content-Type": "application/json", "Content-Length": str(len(body))},
+        rfile=BytesIO(body), wfile=BytesIO(), send_header=lambda *_a: None, end_headers=lambda: None,
+    )
+    handler.send_response = lambda status: setattr(handler, "status", status)
+
+    routes.handle_post(handler, urlparse("/api/settings"))
+
+    assert handler.status == 403
+    assert json.loads(handler.wfile.getvalue())["error"] == "denied"
 
 
 def test_ui_appearance_autosave_persists_and_confirms():

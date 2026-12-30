@@ -30,7 +30,7 @@ let _groupPeopleDirectory=[],_groupPeopleDraft=[],_groupPeopleDirectoryLoading=n
 const _currentParticipants=()=>[];
 const _groupPeopleCanManage=()=>true;
 const renderGroupPeopleList=()=>{};
-const api=async(url)=>{if(url==='/api/profiles?fast=1')return [];calls++;if(fail)throw Error('offline');return {me:' OTHER@example.test ',people:[{email:'other@example.test'},{email:'michael@example.test'}]};};
+const api=async(url)=>{if(url.startsWith('/api/profiles?fast=1'))return [];calls++;if(fail)throw Error('offline');return {me:' OTHER@example.test ',people:[{email:'other@example.test'},{email:'michael@example.test'}]};};
 ''' + loader + source[start:end] + search + r'''
 (async()=>{
  await openGroupPeoplePicker();assert.equal(calls,1);

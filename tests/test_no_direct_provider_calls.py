@@ -23,6 +23,9 @@ this file:
 * the realtime voice runtime that D58 (b) names, refused under enforcement;
 * the Edge TTS branch of ``/api/tts`` in ``api/routes.py``, never reached under
   enforcement;
+* the Watch speech key of accounts that opted in, never read under enforcement;
+* the OpenAI client of ``api/memory_extraction.py``, which only ever talks to the
+  configured custom gateway;
 * the provider account sign-in in ``api/oauth.py`` (sign-in and token paths
   only; refusing it under enforcement is a request to the orchestrator).
 
@@ -295,6 +298,10 @@ ALLOWANCES = (
               "the direct realtime key, never read under enforcement (D58 (b))"),
     Allowance("sdk", "api/routes.py", "_handle_tts", "edge_tts_refused",
               "the Edge branch of /api/tts, never reached under enforcement"),
+    Allowance("key", "api/watch_speech.py", "_headers", "watch_speech_opt_in",
+              "Watch speech for opted-in accounts, the key is never read under enforcement"),
+    Allowance("sdk", "api/memory_extraction.py", "extract", "custom_gateway_client",
+              "an OpenAI-compatible client that refuses anything but a custom gateway"),
     Allowance("host", "api/oauth.py", "CODEX_ISSUER", "provider_sign_in",
               "provider account sign-in; refusal under enforcement is requested from the orchestrator"),
     Allowance("host", "api/oauth.py", "CODEX_BASE_URL", "provider_sign_in",
@@ -767,6 +774,31 @@ def test_realtime_direct_route_is_refused_and_its_key_never_read_under_enforceme
     with pytest.raises(voice.RealtimeGatewayRequired):
         voice.create_call("v=0", "alice", post=lambda *a, **k: pytest.fail("provider reached"))
     assert "OPENAI_API_KEY" not in read
+
+
+def test_watch_speech_never_reads_its_key_under_enforcement(monkeypatch, tmp_path):
+    from api import profiles, watch_speech
+
+    monkeypatch.setattr(watch_speech, "opted_in", lambda handler: True)
+    monkeypatch.setattr(watch_speech, "access_for", lambda handler: object())
+    monkeypatch.setattr(watch_speech, "model_allowed", lambda *args: True)
+    monkeypatch.setattr(profiles, "get_active_hermes_home", lambda: tmp_path)
+    monkeypatch.setattr(profiles, "model_gateway_route_enabled", lambda *args: False)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setattr(profiles, "model_gateway_enforced", lambda *args: False)
+    assert watch_speech._headers(object(), watch_speech.TRANSCRIBE) == {"Authorization": "Bearer synthetic-key"}
+    monkeypatch.setattr(profiles, "model_gateway_enforced", lambda *args: True)
+    assert watch_speech._headers(object(), watch_speech.TRANSCRIBE) is None
+    assert watch_speech._headers(object(), watch_speech.READ_ALOUD) is None
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "openrouter", ""])
+def test_memory_extraction_refuses_everything_but_a_custom_gateway(monkeypatch, provider):
+    from api import config, memory_extraction
+
+    monkeypatch.setattr(config, "get_config", lambda: {"model": {"provider": provider, "default": "m"}})
+    with pytest.raises(ValueError, match="configured custom gateway"):
+        memory_extraction.extract("system", [], [])
 
 
 def test_edge_tts_branch_is_not_reached_under_enforcement(monkeypatch, tmp_path):

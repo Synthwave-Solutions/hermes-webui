@@ -865,7 +865,9 @@ class TestToolCardDesignTokens:
         assert "tool-card-name-label" in build and "tool-card-name-generic" in build
         assert "tool-card-detail-lead" in build
         assert "_toolDetailLeadText(toolKind,tc)" in build
-        assert "const visibleArgs=(detailLeadText&&toolKind==='shell')?[]:argsEntries;" in build
+        # The input is left out only when the lead line already shows the same text.
+        assert "const repeatedInput=friendly&&argsEntries.length===1&&String(argsEntries[0][1])===detailLeadText;" in build
+        assert "const visibleArgs=(detailLeadText&&(toolKind==='shell'||repeatedInput))?[]:argsEntries;" in build
 
     def test_worklog_thinking_card_uses_quiet_tool_row_hierarchy(self):
         selector = ".tool-worklog-list > .agent-activity-thinking .thinking-card,"

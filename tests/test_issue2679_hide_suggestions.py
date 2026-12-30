@@ -48,8 +48,13 @@ def test_panels_round_trip_and_hot_apply_hide_suggestions():
     assert "if(typeof applyEmptyStateSuggestionPref==='function') applyEmptyStateSuggestionPref();" in js
 
 
+def _locale_bundles():
+    """Every translation, from the per-language bundles that i18n.js loads on demand."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "static" / "i18n").glob("*.js")))
+
+
 def test_hide_suggestions_i18n_all_locales_and_changelog():
-    js = I18N.read_text(encoding="utf-8")
+    js = _locale_bundles()
     assert js.count("settings_label_hide_suggestions:") == 15
     assert js.count("settings_desc_hide_suggestions:") == 15
     changelog = CHANGELOG.read_text(encoding="utf-8")

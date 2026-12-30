@@ -1,5 +1,10 @@
 """Regression tests for frontend routing under subpath mounts like /hermes/."""
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urljoin, urlparse
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,11 +33,33 @@ def test_ui_401_redirect_helper_uses_relative_login_path():
     assert "window.location.href='/login?next='" not in src
 
 
-def test_server_auth_redirect_uses_relative_login_path_with_encoded_next():
-    src = read("api/auth.py")
-    assert "handler.send_header('Location', 'login?next=' + _next)" in src
-    assert "handler.send_header('Location', '/login?next='" not in src
-    assert "safe='/'" in src, "the relative redirect must keep the existing next= encoding fix"
+@pytest.mark.parametrize("mount", ["", "/hermes"])
+@pytest.mark.parametrize("path,query", [
+    ("/", ""), ("/index.html", "a=1&b=2"), ("/session/abc", ""), ("/extensions/nested/app.js", "v=1&w=2"),
+])
+def test_server_auth_redirect_uses_relative_login_path_with_encoded_next(monkeypatch, mount, path, query):
+    """The browser lands on <mount>/login from any depth, and next= survives."""
+    monkeypatch.setenv("HERMES_WEBUI_PASSWORD", "test-password")
+    from api.auth import _invalidate_password_hash_cache, check_auth
+
+    sent = {}
+    handler = SimpleNamespace(
+        headers={}, client_address=("127.0.0.1", 1), wfile=BytesIO(), end_headers=lambda: None,
+        send_response=lambda status: sent.update(status=status),
+        send_header=lambda name, value: sent.update({name: value}),
+    )
+    _invalidate_password_hash_cache()
+    try:
+        assert check_auth(handler, SimpleNamespace(path=path, query=query)) is False
+    finally:
+        _invalidate_password_hash_cache()
+
+    assert sent["status"] == 302
+    location = sent["Location"]
+    assert not location.startswith("/") and "://" not in location
+    target = urlparse(urljoin(f"https://host.example.test{mount}{path}", location))
+    assert (target.netloc, target.path) == ("host.example.test", f"{mount}/login")
+    assert parse_qs(target.query) == {"next": [path + (f"?{query}" if query else "")]}
 
 
 def test_direct_frontend_fetches_are_relative_to_current_mount():

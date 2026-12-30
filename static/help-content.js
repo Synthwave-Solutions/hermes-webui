@@ -176,7 +176,8 @@ window.SynthPulseHelpContent = {
               "id": "new",
               "title": "Create a bot",
               "body": "Start the guided bot builder. It asks for a name, instructions, tools and who may use the bot.",
-              "target": "[data-tour='bots-new']"
+              "target": "[data-tour='bots-new']",
+              "dynamic": true
             },
             {
               "id": "list",
@@ -374,6 +375,7 @@ window.SynthPulseHelpContent = {
         "workspaces": {
           "title": "Spaces",
           "summary": "A space is a folder of files that chats and bots can work in. Add a space and switch between spaces here.",
+          "parent": "chat",
           "sections": [
             {
               "id": "add",
@@ -443,7 +445,7 @@ window.SynthPulseHelpContent = {
             "workspace_files",
             "workspaces"
           ],
-          "parent": "workspaces"
+          "parent": "chat"
         },
         "memory": {
           "title": "Personal memory",
@@ -911,8 +913,9 @@ window.SynthPulseHelpContent = {
         },
         "spaces": {
           "title": "Work in a space",
-          "body": "Spaces keep the files for a piece of work together. Open Spaces in the menu to add one.",
-          "nav": "workspaces"
+          "body": "Spaces keep the files for a piece of work together. Choose a space below the message box, or open the list there to manage your spaces.",
+          "target": "[data-tour='chat-workspace']",
+          "page": "chat"
         },
         "tasks": {
           "title": "Schedule a task",
@@ -1142,7 +1145,8 @@ window.SynthPulseHelpContent = {
               "id": "new",
               "title": "Een bot maken",
               "body": "Start de bouwhulp voor bots. Die vraagt om een naam, instructies, hulpmiddelen en wie de bot mag gebruiken.",
-              "target": "[data-tour='bots-new']"
+              "target": "[data-tour='bots-new']",
+              "dynamic": true
             },
             {
               "id": "list",
@@ -1340,6 +1344,7 @@ window.SynthPulseHelpContent = {
         "workspaces": {
           "title": "Ruimtes",
           "summary": "Een ruimte is een map met bestanden waarin chats en bots kunnen werken. Voeg hier een ruimte toe en wissel tussen ruimtes.",
+          "parent": "chat",
           "sections": [
             {
               "id": "add",
@@ -1409,7 +1414,7 @@ window.SynthPulseHelpContent = {
             "workspace_files",
             "workspaces"
           ],
-          "parent": "workspaces"
+          "parent": "chat"
         },
         "memory": {
           "title": "Persoonlijk geheugen",
@@ -1877,8 +1882,9 @@ window.SynthPulseHelpContent = {
         },
         "spaces": {
           "title": "In een ruimte werken",
-          "body": "Ruimtes houden de bestanden van een klus bij elkaar. Open Ruimtes in het menu om er een toe te voegen.",
-          "nav": "workspaces"
+          "body": "Ruimtes houden de bestanden van een klus bij elkaar. Kies een ruimte onder het berichtveld of open daar de lijst om je ruimtes te beheren.",
+          "target": "[data-tour='chat-workspace']",
+          "page": "chat"
         },
         "tasks": {
           "title": "Een taak plannen",

@@ -818,6 +818,8 @@ window.__registerHermesLocale('fr', {
     settings_desc_conversation_outline: 'Afficher une liste de saut réservée au bureau pour les questions utilisateur dans la conversation actuelle. Désactivé par défaut.',
     settings_label_hide_suggestions: 'Masquer les suggestions de nouvelle conversation',
     settings_desc_hide_suggestions: 'Masquer les trois boutons de suggestion par défaut sur l\'écran de nouvelle conversation vide pour éviter les clics accidentels.',
+    settings_label_hide_empty_state_panel: 'Masquer le panneau de bienvenue des nouvelles conversations',
+    settings_desc_hide_empty_state_panel: 'Masquer le logo, le titre, le sous-titre et les boutons de suggestion dans une nouvelle conversation vide.',
     settings_label_virtualize_transcript: 'Virtualiser les longs historiques (expérimental)',
     settings_desc_virtualize_transcript: 'Expérimental. Affiche uniquement la partie visible des historiques de conversation très longs (plus de 80 messages) pour accélérer le défilement. Désactivé par défaut car cela peut causer des scintillements lors du défilement sur de longues sessions avec de gros blocs d\'appels d\'outils. Activez-le pour essayer ; désactivez-le pour afficher l\'intégralité de l\'historique à la fois (et pour que la recherche du navigateur (Ctrl+F) corresponde à toute la conversation).',
     settings_label_token_usage: 'Afficher l\'utilisation des jetons',

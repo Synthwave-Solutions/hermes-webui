@@ -1,69 +1,89 @@
-"""Execute the real worker-selection block with its complete call context."""
-import ast
+"""Start real turns and check which worker runs, and as whom."""
 import inspect
+import threading
 from types import SimpleNamespace
 
 import pytest
+
+SENDER = {"email": "sender@example.test", "groups": ["original-sso-group"]}
+REF = "a" * 32
+
+
+@pytest.fixture
+def start(monkeypatch):
+    """Run the whole of _start_chat_stream_for_session up to the worker thread.
+
+    Only storage and the lookups behind each gate are replaced. Every gate and
+    the worker selection itself are the real code. ``started`` holds the worker
+    threads that would have run.
+    """
+    from api import bot_builder, group_chat, routes, turn_journal
+    from api.governance import continuation
+
+    started = []
+
+    class Thread:
+        def __init__(self, **kwargs):
+            # Keep validating both real worker signatures; no permissive stand-in
+            # can accept a misspelled or unsupported security-context keyword.
+            inspect.signature(kwargs["target"]).bind(*kwargs["args"], **kwargs["kwargs"])
+            self.kwargs = kwargs
+
+        def start(self):
+            started.append(self.kwargs)
+
+    monkeypatch.setattr(routes, "threading", SimpleNamespace(**{**vars(threading), "Thread": Thread}))
+    monkeypatch.setattr(routes, "get_config", lambda: {})
+    monkeypatch.setattr(routes, "_agent_runtime_barrier_response", lambda **_kw: None)
+    monkeypatch.setattr(routes, "_is_hidden_empty_session", lambda _s: False)
+    monkeypatch.setattr(routes, "_active_run_stream_for_session", lambda _sid: None)
+    monkeypatch.setattr(routes, "_prepare_chat_start_session_for_stream", lambda *a, **kw: None)
+    monkeypatch.setattr(routes, "set_last_workspace", lambda _workspace: None)
+    monkeypatch.setattr(routes, "register_stream_owner", lambda *a: None)
+    monkeypatch.setattr(routes, "STREAMS", {})
+    monkeypatch.setattr(routes, "_read_profile_model_config", lambda *a: ("bot-provider", "bot-model", {}))
+    monkeypatch.setattr(turn_journal, "append_turn_journal_event", lambda *a, **kw: {"turn_id": "turn"})
+
+    def run(*, gateway=False, group=False, managed=None, identity=SENDER, continuation_ref=None,
+            continuation_identity=None):
+        monkeypatch.setattr(routes, "webui_gateway_chat_enabled", lambda _config: gateway)
+        monkeypatch.setattr(bot_builder, "allowed", lambda _actor, _bot: managed)
+        bot = "writer" if group else None
+        monkeypatch.setattr(group_chat, "select_bot_with_reason",
+                            lambda *a: (bot, "mention" if bot else None))
+        monkeypatch.setattr(continuation, "resolve", lambda _ref, _session: {
+            "identity": continuation_identity or identity, "execution_profile": bot})
+        session = SimpleNamespace(
+            session_id="dispatch-sid", owner_email="owner@example.test", profile="default",
+            participants=["sender@example.test"] if group else [],
+            bot_participants=["writer"] if group else [],
+            project_id=None, active_stream_id=None, title="Chat", pending_started_at=1.0,
+        )
+        return routes._start_chat_stream_for_session(
+            session, msg="hello", model="test", workspace="/tmp", attachments=[],
+            sender_identity=identity, sender_email=SENDER["email"], continuation_ref=continuation_ref,
+        )
+
+    return SimpleNamespace(run=run, started=started)
 
 
 @pytest.mark.parametrize("gateway,group", [(True, False), (True, True), (False, False)])
 @pytest.mark.parametrize("authenticated", [True, False, "auth_disabled"])
 @pytest.mark.parametrize("managed", [True, False])
-@pytest.mark.parametrize("continuation_ref", [None, "a" * 32], ids=["ordinary", "continuation"])
+@pytest.mark.parametrize("continuation_ref", [None, REF], ids=["ordinary", "continuation"])
 def test_actual_worker_dispatch_keywords_match_original_sender(
-    gateway, group, authenticated, managed, continuation_ref,
+    start, gateway, group, authenticated, managed, continuation_ref,
 ):
-    from api import gateway_chat, routes, streaming
+    from api import gateway_chat, streaming
 
-    dispatch = routes._start_chat_stream_for_session
-    tree = ast.parse(inspect.getsource(dispatch))
-    body = tree.body[0].body
-    start = next(i for i, node in enumerate(body) if isinstance(node, ast.Assign)
-                 and any(isinstance(target, ast.Name) and target.id == "backend_is_gateway"
-                         for target in node.targets))
-    end = next(i for i, node in enumerate(body[start:], start) if isinstance(node, ast.Assign)
-               and any(isinstance(target, ast.Name) and target.id == "thr"
-                       for target in node.targets))
-    captured = {}
-
-    def thread(**kwargs):
-        # Keep validating both real worker signatures; no permissive stand-in
-        # can accept a misspelled or unsupported security-context keyword.
-        inspect.signature(kwargs["target"]).bind(*kwargs["args"], **kwargs["kwargs"])
-        captured.update(kwargs)
-
-    identity = {"email": "sender@example.test", "groups": ["original-sso-group"]}
     turn_identity = ({"email": "", "method": "auth_disabled"}
-                     if authenticated == "auth_disabled" else identity if authenticated else None)
-    session = SimpleNamespace(
-        session_id="sid", owner_email="owner@example.test",
-        participants=["sender@example.test"] if group else [],
-        bot_participants=["writer"] if group else [],
-    )
-    # AST extraction bypasses Python's ordinary parameter binding. Restore the
-    # actual signature/defaults, including continuation_ref, before supplying
-    # the locals established by the preceding validated route code.
-    call = inspect.signature(dispatch).bind(
-        session, msg="hello", model="test", workspace="/tmp", attachments=[],
-        sender_identity=turn_identity, sender_email=identity["email"],
-        continuation_ref=continuation_ref,
-    )
-    call.apply_defaults()
-    namespace = {
-        **call.arguments,
-        "_managed_bot_access": True if managed else None,
-        "webui_gateway_chat_enabled": lambda config: gateway,
-        "get_config": lambda: {},
-        "_run_gateway_chat_streaming": gateway_chat._run_gateway_chat_streaming,
-        "_run_agent_streaming": streaming._run_agent_streaming,
-        "execution_profile": "writer" if group else None,
-        "threading": SimpleNamespace(Thread=thread),
-        "stream_id": "run",
-    }
-    exec(compile(ast.Module(body=body[start:end + 1], type_ignores=[]),
-                 "<actual worker dispatch>", "exec"), namespace)
+                     if authenticated == "auth_disabled" else SENDER if authenticated else None)
+    response = start.run(gateway=gateway, group=group, managed=True if managed else None,
+                         identity=turn_identity, continuation_ref=continuation_ref)
 
-    assert captured["kwargs"]["sender_email"] == identity["email"]
+    assert "error" not in response
+    (captured,) = start.started
+    assert captured["kwargs"]["sender_email"] == SENDER["email"]
     assert captured["kwargs"].get("execution_profile") == ("writer" if group else None)
     # Authenticated turns and every continuation require the governed local
     # worker. This tests dispatch defense even for a sentinel/absent sender;
@@ -78,3 +98,29 @@ def test_actual_worker_dispatch_keywords_match_original_sender(
         assert captured["kwargs"]["continuation_ref"] == continuation_ref
     else:
         assert "continuation_ref" not in captured["kwargs"]
+
+
+@pytest.mark.parametrize("gateway", [True, False])
+@pytest.mark.parametrize("case", [
+    {"managed": False},
+    {"continuation_ref": REF, "continuation_identity": {"email": "other@example.test", "groups": []}},
+], ids=["bot-access-revoked", "continuation-of-someone-else"])
+def test_refused_turn_starts_no_worker(start, gateway, case):
+    response = start.run(gateway=gateway, **case)
+    assert response["_status"] == 403
+    assert start.started == []
+
+
+@pytest.mark.parametrize("tool_session,gateway,group", [
+    ("other-sid", False, False), ("dispatch-sid", True, False), ("dispatch-sid", False, True),
+], ids=["other-chat", "gateway", "group-bot"])
+def test_live_tool_turn_outside_its_private_local_chat_starts_no_worker(start, tool_session, gateway, group):
+    from api.live_tools import current_turn
+
+    token = current_turn.set(SimpleNamespace(sid=tool_session, parent_id="parent"))
+    try:
+        response = start.run(gateway=gateway, group=group, identity=None)
+    finally:
+        current_turn.reset(token)
+    assert response["_status"] == 403
+    assert start.started == []

@@ -1,4 +1,6 @@
 """A requester's pending route denials are visible before any admin queue visit."""
+import threading
+
 import pytest
 
 from api import approvals, grant_requests
@@ -12,6 +14,14 @@ def notifications(monkeypatch):
     return events
 
 
+def _settle():
+    """The automatic review runs, and notifies, on its own thread per new row."""
+    for thread in threading.enumerate():
+        if thread.name == 'grant-auto-review':
+            thread.join(10)
+            assert not thread.is_alive()
+
+
 def test_requester_read_ingests_only_own_denial_without_admin_visit(as_user, notifications):
     assert grant_requests.record_route_denial('viewer@example.test', '/api/skills')
     assert grant_requests.record_route_denial('other@example.test', '/api/skills/usage')
@@ -23,9 +33,11 @@ def test_requester_read_ingests_only_own_denial_without_admin_visit(as_user, not
     assert [(row['key'], row['status']) for row in response.body['requests']] == [
         ('viewer@example.test|route|/api/skills', 'pending')]
     assert approvals.get('grant', 'other@example.test|route|/api/skills/usage') is None
+    _settle()
     assert notifications == ['viewer@example.test']
     _, repeated = _call('/api/governance/approvals/mine')
     assert repeated.body['requests'] == response.body['requests']
+    _settle()
     assert notifications == ['viewer@example.test']
 
 
@@ -48,5 +60,6 @@ def test_admin_ingestion_still_collects_every_owner(notifications):
     for email in ['viewer@example.test', 'other@example.test']:
         assert grant_requests.record_route_denial(email, '/api/skills')
     assert grant_requests.ingest_spool() == 2
+    _settle()
     assert sorted(notifications) == ['other@example.test', 'viewer@example.test']
     assert len(approvals.list_all(kinds=['grant'])) == 2

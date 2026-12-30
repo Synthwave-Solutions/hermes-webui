@@ -168,6 +168,7 @@ const scenarios = [
     await openProject(page, project(), 'files');
     await settle(page, 'files', {errors: ['files']});
     assert.equal(await page.locator('#projSaveTeam').isEnabled(), true, 'Files failure must not disable complete team editing');
+    await page.locator('[data-project-section="team"] > summary').click();
     await page.locator('#projSaveTeam').click();
     const update = await page.evaluate(() => __qa.calls.find(call => call.url === '/api/projects/team').body);
     assert.equal(update.project_id, 'alpha');
@@ -212,6 +213,7 @@ const scenarios = [
     assert.doesNotMatch(await page.locator('#projTeamControls').textContent(), /stale@example.test|stale.txt/);
     assert.deepEqual(await page.locator('#projHumanChoices input:checked').evaluateAll(nodes => nodes.map(node => node.value)), ['latest@example.test']);
     assert.deepEqual(await page.locator('#projBotChoices input:checked').evaluateAll(nodes => nodes.map(node => node.value)), ['latest-bot']);
+    await page.locator('[data-project-section="team"] > summary').click();
     await page.locator('#projSaveTeam').click();
     const update = await page.evaluate(() => __qa.calls.find(call => call.url === '/api/projects/team').body);
     assert.equal(update.revision, 9);

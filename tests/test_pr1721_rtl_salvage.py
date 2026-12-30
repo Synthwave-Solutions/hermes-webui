@@ -109,8 +109,13 @@ def test_rtl_in_config_defaults_and_writable_keys():
     assert '"rtl",' in src
 
 
+def _locale_bundles():
+    """Every translation, from the per-language bundles that i18n.js loads on demand."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "static" / "i18n").glob("*.js")))
+
+
 def test_rtl_localized_in_all_locales():
-    js = I18N.read_text(encoding="utf-8")
+    js = _locale_bundles()
     # Count occurrences — should match the 11 locale blocks
     assert js.count("settings_label_rtl:") == 15
     assert js.count("settings_desc_rtl:") == 15

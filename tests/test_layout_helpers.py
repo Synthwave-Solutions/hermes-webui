@@ -87,6 +87,9 @@ def test_layout_sane_on_master_pages():
             for path in ["/", "/#settings", "/#sessions"]:
                 ctx = browser.new_context(viewport={"width": 1280, "height": 720})
                 page = ctx.new_page()
+                # Signed out, the app sends the visitor to the sign-in screen as
+                # soon as its first API call is refused. Stay on the app itself.
+                page.route("**/login*", lambda route: route.fulfill(status=204))
                 page.goto(BASE + path, wait_until="domcontentloaded")
                 page.wait_for_selector("#msg, .app, body", timeout=10000)
                 assert_layout_sane(page, scope_selector=".layout > main", checks=_LIVE_CHECKS)

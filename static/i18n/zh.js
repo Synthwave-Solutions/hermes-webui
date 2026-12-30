@@ -537,6 +537,8 @@ window.__registerHermesLocale('zh', {
     settings_desc_conversation_outline: '显示仅限桌面的跳转列表，用于跳转到当前会话中的用户问题。默认关闭。',
     settings_label_hide_suggestions: '隐藏新聊天建议',
     settings_desc_hide_suggestions: '隐藏新聊天空白界面上的三个默认建议按钮，以避免误触。',
+    settings_label_hide_empty_state_panel: '隐藏新聊天欢迎面板',
+    settings_desc_hide_empty_state_panel: '隐藏空白新对话中的徽标、标题、副标题和建议按钮。',
     settings_label_virtualize_transcript: '对长篇聊天记录进行虚拟处理',
     settings_desc_virtualize_transcript: "对于非常长的聊天记录（超过80条消息），仅渲染可见部分，以实现更流畅的滚动。如果遇到任何渲染或滚动问题，或者希望浏览器的查找（Ctrl + F）匹配整个对话，请关闭此功能 \u2014 这样完整的聊天记录将一次性渲染出来。",
     settings_label_token_usage: '显示 token 用量',

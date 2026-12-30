@@ -86,7 +86,12 @@ def test_quota_chip_panels_round_trip():
     assert "if(typeof refreshProviderQuotaIndicator==='function') refreshProviderQuotaIndicator();" in js
 
 
+def _locale_bundles():
+    """Every translation, from the per-language bundles that i18n.js loads on demand."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "static" / "i18n").glob("*.js")))
+
+
 def test_quota_chip_localized_in_all_locales():
-    js = I18N.read_text(encoding="utf-8")
+    js = _locale_bundles()
     assert js.count("settings_label_quota_chip:") == 15, "12 locales expected"
     assert js.count("settings_desc_quota_chip:") == 15, "12 locales expected"

@@ -1,5 +1,26 @@
 """Regression tests for #3019 cron sessions under the Cron Jobs project."""
 
+import json
+import subprocess
+from pathlib import Path
+
+
+def _partition(rows, active_project):
+    """Run the real sidebar partitioning and return the visible session ids."""
+    src = (Path(__file__).parent.parent / "static" / "sessions.js").read_text(encoding="utf-8")
+    start = src.index("function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){")
+    fn = src[start:src.index("\n}\n", start) + 2]
+    script = (
+        "const NO_PROJECT_FILTER='__none__',window={_showCliSessions:true};"
+        "let _sessionSourceFilter='webui';const _showArchived=false,_archivedCliCount=0,_archivedWebuiCount=0;"
+        "const _sidebarRowHasVisibleMessages=()=>true,_isCliSession=()=>false;"
+        f"const _activeProject={json.dumps(active_project)};{fn}"
+        f"console.log(JSON.stringify(_partitionSidebarSessionRows({json.dumps(rows)},null).sessionsRaw.map(s=>s.session_id)));"
+    )
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
 
 def test_project_assigned_cron_rows_are_returned_but_default_hidden():
     from api.models import _include_project_hidden_background_sidebar_sessions
@@ -89,7 +110,14 @@ def test_agent_side_cron_rows_keep_project_chip_visibility():
 
 
 def test_session_list_project_filter_can_reveal_default_hidden_cron_rows():
-    src = ( __import__("pathlib").Path(__file__).parent.parent / "static" / "sessions.js").read_text(encoding="utf-8")
-
-    assert "function _partitionSidebarSessionRows(allMatched, activeSidForSidebar)" in src
-    assert "if(s.default_hidden&&!(_activeProject&&_activeProject!==NO_PROJECT_FILTER&&s.project_id===_activeProject)) continue;" in src
+    rows = [
+        {"session_id": "chat", "project_id": None},
+        {"session_id": "cron", "project_id": "cron-project", "default_hidden": True},
+        {"session_id": "loose-cron", "project_id": None, "default_hidden": True},
+        {"session_id": "private-cron", "private_project_id": "mine", "project_id": "cron-project", "default_hidden": True},
+    ]
+    assert _partition(rows, None) == ["chat"]
+    assert _partition(rows, "__none__") == ["chat"]
+    assert _partition(rows, "cron-project") == ["cron"]
+    # A chat linked to a private project is listed there, not under the shared one.
+    assert _partition(rows, "mine") == ["private-cron"]

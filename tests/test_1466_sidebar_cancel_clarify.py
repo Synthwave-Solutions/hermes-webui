@@ -28,14 +28,17 @@ class TestSidebarCancelAction:
         # manual title regeneration controls.
         # The `session.active_stream_id` / cancelSessionStream / delete checks
         # are positional further down in the function, so growing the prefix
-        # required growing this read window.
-        body = _function_body(SESSIONS_JS, "_openSessionActionMenu", 7600)
+        # required growing this read window. It now reads the whole function
+        # instead, so new menu items cannot push the checks out of view again.
+        start = SESSIONS_JS.index("function _openSessionActionMenu(")
+        body = SESSIONS_JS[start : SESSIONS_JS.index("\n}\n", start)]
         assert "session.active_stream_id" in body, (
             "sidebar action menu must detect per-session active_stream_id instead of S.activeStreamId"
         )
         assert "cancelSessionStream(session)" in body, (
             "running sidebar sessions must expose a stop action that cancels that session"
         )
+        assert "deleteSession(session.session_id" in body
         assert body.find("cancelSessionStream(session)") < body.find("deleteSession(session.session_id"), (
             "stop action should appear before destructive delete action"
         )

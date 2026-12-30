@@ -60,7 +60,8 @@ def _catch_block() -> str:
     """
     body = _load_session_body()
     # The metadata fetch is the first `catch(` after the messages=0 api() call.
-    anchor = re.search(r"messages=0[^\n]*resolve_model=0", body)
+    # The query is built with URLSearchParams next to the cold tail fetch.
+    anchor = re.search(r"messages\s*:\s*'0'[^\n]*resolve_model\s*:\s*'0'", body)
     assert anchor is not None, "metadata fetch (messages=0&resolve_model=0) not found"
     cm = re.search(r"catch\s*\(\s*e\s*\)\s*\{", body[anchor.end():])
     assert cm is not None, "catch(e){ for metadata fetch not found"

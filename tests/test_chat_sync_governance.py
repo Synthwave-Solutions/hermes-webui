@@ -31,6 +31,18 @@ STEVE = "steve@synthwave.solutions"
 MICHAEL = "michael@synthwave.solutions"
 
 
+@pytest.fixture(autouse=True)
+def _no_leftover_streams():
+    """The stubbed btw/background worker never closes the stream its route opened."""
+    from api import config
+
+    before = set(config.STREAMS)
+    yield
+    with config.STREAMS_LOCK:
+        for stream_id in set(config.STREAMS) - before:
+            config.STREAMS.pop(stream_id, None)
+
+
 def _make_handler():
     """Create a mock HTTP handler."""
     h = MagicMock()
@@ -125,7 +137,11 @@ class TestChatSyncGovernanceBind:
                             lambda s_, provider: (None, None, None))
         monkeypatch.setattr(routes, "_resolve_compatible_session_model_state",
                             lambda *a, **kw: ("test-model", None))
-        monkeypatch.setattr(ownership, "request_owner_email", lambda h: request_owner)
+        # The personal credential boundary opens on the request identity. Without
+        # a signed-in person that is the sentinel of an install without sign-in.
+        identity = ({"email": request_owner, "groups": [], "method": "oidc"} if request_owner
+                    else {"email": "", "groups": [], "method": "auth_disabled"})
+        monkeypatch.setattr(ownership, "_request_identity", lambda h: identity)
         # Keep the runtime-provider key resolution inert (no oauth/config IO).
         import api.oauth as oauth
         monkeypatch.setattr(
@@ -154,6 +170,19 @@ class TestChatSyncGovernanceBind:
         # Fail closed: neither the agent construction nor the turn ran.
         assert "construct" not in events
         assert "run" not in events
+
+    def test_personal_credential_failure_never_reaches_the_agent(self, monkeypatch):
+        """The boundary around the turn also fails closed when it cannot open."""
+        from api import personal_credentials
+
+        def _refuse(*_args, **_kwargs):
+            raise PermissionError("no personal context")
+
+        monkeypatch.setattr(personal_credentials, "bind", _refuse)
+        events = []
+        with pytest.raises(PermissionError):
+            self._run_sync_chat(monkeypatch, events)
+        assert events == []
 
     def test_identity_falls_back_to_session_owner(self, monkeypatch):
         events = []

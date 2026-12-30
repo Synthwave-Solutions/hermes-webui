@@ -97,13 +97,13 @@ if (!playwright) {
     }, KEYS);
     await page.addScriptTag({path:'static/chat-bots.js'});
     const resolve = (index, value) => page.evaluate(({index, value}) => calls[index].resolve(value), {index, value});
-    assert.deepEqual(await page.evaluate(() => calls.map(c => c.url)), ['/api/profiles?fast=1', '/api/people']);
+    assert.deepEqual(await page.evaluate(() => calls.map(c => c.url)), ['/api/profiles?fast=1&counts=0', '/api/bot-screen/status', '/api/people']);
     await resolve(0, {profiles:[
       {name:'research', bot:{title:'Research', description:'Finds and summarises sources for a question.'}},
       {name:'sales-bot-7', bot:{title:'Sales', description:'Quotes, pricing and offers for customers.'}},
       {name:'ops-hermes', visible:false, bot:{title:'Hermes Ops', description:'Hidden helper.'}},
       {name:'legal', bot:{title:'Legal'}}]});
-    await resolve(1, {people:[{email:'bob@example.test', display_name:'Bob'}]});
+    await resolve(2, {people:[{email:'bob@example.test', display_name:'Bob'}]});
     await page.locator('[data-bot="sales-bot-7"]').waitFor();
 
     // Roster: the chat's bots, the default badge, and who answers an unaddressed message.
@@ -215,7 +215,7 @@ if (!playwright) {
       refreshChatBots();
     });
     const pending = await page.evaluate(() => calls.length);
-    await resolve(pending - 2, {profiles:[{name:'research', bot:{title:'Research'}}]});
+    await resolve(pending - 3, {profiles:[{name:'research', bot:{title:'Research'}}]});
     await resolve(pending - 1, {people:[]});
     await page.waitForFunction(() => document.getElementById('chatMentionHint').dataset.routeWarning === 'true');
     assert.equal(await page.locator('#chatMentionHint').textContent(), 'The last bot is not available to you. Choose a bot to continue.');
@@ -230,7 +230,7 @@ if (!playwright) {
       refreshChatBots();
     });
     const loaded = await page.evaluate(() => calls.length);
-    await resolve(loaded - 2, {profiles:['research', 'legal', 'wide-one', 'wide-two'].map(name => ({name, bot:{title:name === 'research' ? 'Research' : 'A rather long bot title ' + name}}))});
+    await resolve(loaded - 3, {profiles:['research', 'legal', 'wide-one', 'wide-two'].map(name => ({name, bot:{title:name === 'research' ? 'Research' : 'A rather long bot title ' + name}}))});
     await resolve(loaded - 1, {people:[]});
     await page.locator('[data-bot="wide-two"]').waitFor();
     await page.evaluate(() => { S.activeStreamId = 'st8'; groupRouting.onTurnBot('g2', 'st8', {bot:'wide-two', reason:'default', handle:'wide-two'}); });

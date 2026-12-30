@@ -120,7 +120,13 @@ def test_load_existing_session_clears_staged_toolsets():
     compact = body.replace(" ", "")
     assign = compact.index("S.session=data.session")
     # The clear must accompany the real-session assignment, not only the create path.
-    assert "S._pendingSessionToolsets=null" in compact[assign : assign + 400]
+    clear = compact.index("S._pendingSessionToolsets=null", assign)
+    # Same synchronous block: nothing may await or exit between the two.
+    between = "\n".join(
+        line for line in compact[assign:clear].splitlines() if not line.startswith("//")
+    )
+    assert "await" not in between
+    assert "return" not in between
 
 
 def test_workspace_and_profile_switches_clear_pending_toolsets():

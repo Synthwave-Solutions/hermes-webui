@@ -1612,7 +1612,9 @@ def test_anchor_scene_worklog_summary_is_processed_time_anchor():
 
     assert "_activityProcessedElapsedLabel(group)" in summary
     assert "_activitySettledProcessedLabel(group)" in summary
-    assert "label.textContent=processedLabel||t('processed_elapsed','')" in summary
+    # Written only when it changes, so a timer tick does not rebuild the label.
+    assert "const nextLabel=processedLabel||t('processed_elapsed','');" in summary
+    assert "if(label.textContent!==nextLabel) label.textContent=nextLabel;" in summary
     assert "durationEl.textContent='';" in summary
     assert "else if(isWorklogGroup)" in summary
     assert "collapsed:false" in live

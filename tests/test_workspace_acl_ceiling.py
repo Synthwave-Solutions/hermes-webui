@@ -177,9 +177,16 @@ def test_workspace_upload_blocks_revoked_session_and_private_child(scope, monkey
     monkeypatch.setattr(upload, 'get_session', lambda _: scope.session)
     monkeypatch.setattr(upload, '_reject_invisible_session', lambda *a: False)
     monkeypatch.setattr(upload, 'resolve_trusted_workspace', lambda p: scope.root if parent_session else scope.private)
-    monkeypatch.setattr(upload, 'parse_multipart', lambda *a: (
-        {'session_id': 'qa', 'path': 'private' if parent_session else ''}, {'file': ('upload.txt', b'FORBIDDEN')}))
-    handler = SimpleNamespace(headers={}, rfile=io.BytesIO(), wfile=io.BytesIO(), status=None)
+    # A real multipart body: the actual parser runs before the access checks.
+    boundary = 'upload-test-boundary'
+    fields = {'session_id': 'qa', 'path': 'private' if parent_session else ''}
+    body = ''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
+                   for key, value in fields.items())
+    body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="upload.txt"\r\n'
+             f'Content-Type: text/plain\r\n\r\nFORBIDDEN\r\n--{boundary}--\r\n')
+    handler = SimpleNamespace(headers={'Content-Type': f'multipart/form-data; boundary={boundary}',
+                                       'Content-Length': str(len(body))},
+                              rfile=io.BytesIO(body.encode()), wfile=io.BytesIO(), status=None)
     handler.send_response = lambda status: setattr(handler, 'status', status)
     handler.send_header = lambda *a: None; handler.end_headers = lambda: None
     upload.handle_workspace_upload(handler)

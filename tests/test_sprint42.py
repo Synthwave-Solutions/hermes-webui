@@ -170,7 +170,7 @@ class TestRuntimeRouteInjection(unittest.TestCase):
                 self.pending_attachments = []
                 self.pending_started_at = None
 
-            def save(self, touch_updated_at=True):
+            def save(self, touch_updated_at=True, **_kwargs):
                 self._saved = True
 
             def compact(self):
@@ -242,6 +242,9 @@ class TestRuntimeRouteInjection(unittest.TestCase):
         fake_hermes_cli.runtime_provider = fake_runtime_module
         fake_hermes_state = types.ModuleType("hermes_state")
         fake_hermes_state.SessionDB = mock.Mock(return_value=fake_session_db)
+        # Cached agents take their database handle from the shared registry.
+        fake_registry = types.ModuleType("hermes_state_registry")
+        fake_registry.acquire = mock.Mock(return_value=fake_session_db)
 
         with mock.patch.object(streaming, "get_session", return_value=fake_session), \
              mock.patch.object(streaming, "_get_ai_agent", return_value=CapturingAgent), \
@@ -254,6 +257,7 @@ class TestRuntimeRouteInjection(unittest.TestCase):
                      "hermes_cli": fake_hermes_cli,
                      "hermes_cli.runtime_provider": fake_runtime_module,
                      "hermes_state": fake_hermes_state,
+                     "hermes_state_registry": fake_registry,
                  },
              ):
             streaming.STREAMS[fake_stream_id] = fake_queue

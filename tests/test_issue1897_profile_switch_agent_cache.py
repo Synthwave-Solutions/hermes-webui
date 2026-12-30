@@ -189,6 +189,10 @@ def test_same_session_profile_switch_rebuilds_agent_under_new_soul_home(tmp_path
     monkeypatch.setitem(sys.modules, "hermes_cli", fake_hermes_cli)
     monkeypatch.setitem(sys.modules, "hermes_cli.runtime_provider", fake_runtime_module)
     monkeypatch.setitem(sys.modules, "hermes_state", fake_hermes_state)
+    # Cached agents take their handle from the shared registry, keyed by database path.
+    fake_registry = types.ModuleType("hermes_state_registry")
+    fake_registry.acquire = open_database
+    monkeypatch.setitem(sys.modules, "hermes_state_registry", fake_registry)
 
     with cfg.SESSION_AGENT_CACHE_LOCK:
         cfg.SESSION_AGENT_CACHE.clear()

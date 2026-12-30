@@ -2522,6 +2522,24 @@
       "#mainApps [data-app-id=\"n8n\"]"
     ]
   },
+  "webui.apps.nodeterm": {
+    "panel": "apps",
+    "targets": [
+      "#mainApps [data-app-id=\"nodeterm\"]"
+    ]
+  },
+  "webui.apps.opencode": {
+    "panel": "apps",
+    "targets": [
+      "#mainApps [data-app-id=\"opencode\"]"
+    ]
+  },
+  "webui.apps.plainboard": {
+    "panel": "apps",
+    "targets": [
+      "#mainApps [data-app-id=\"plainboard\"]"
+    ]
+  },
   "webui.apps.omniroute": {
     "panel": "apps",
     "targets": [

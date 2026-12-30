@@ -128,7 +128,7 @@
       draw(host,first,size,data);
     } catch(_) {
       if(ticket!==generation || !visible)return;
-      host.textContent=tx('failure')+' '; host.append(button(t('retry'),()=>reload()));
+      host.textContent=tx('failure')+' '; host.append(button(t('steer_recovery_retry'),()=>reload()));
     } finally {host.removeAttribute('aria-busy');}
   }
   function leave() { visible=false; ++generation; $('cronAgenda')?.replaceChildren(); }

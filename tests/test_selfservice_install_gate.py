@@ -24,6 +24,7 @@ from api.governance.catalog import _SELF_ROUTES, route_permission  # noqa: E402
 PROVIDER = "google-drive"
 USER = "user@example.test"
 ADMIN = "admin@example.test"
+CONNECT_URL = "https://connect.example.test"
 
 
 class FakeHandler:
@@ -70,6 +71,9 @@ def isolated_home(tmp_path, monkeypatch):
 def nango(monkeypatch):
     """A Nango with one configured integration and a recording request client."""
     calls = []
+    # Without a connect address the call answers "not_configured" before any
+    # gate runs (see test_without_a_connect_address_*), so set one here.
+    monkeypatch.setenv("HERMES_WEBUI_NANGO_CONNECT_URL", CONNECT_URL)
 
     def _list_integrations():
         return [{
@@ -132,7 +136,7 @@ def test_approved_provider_connects_exactly_as_before(nango):
 
     assert result["status"] == integrations.CONNECT_STATUS_READY
     assert result["token"] == "session-token"
-    assert result["connect_url"]
+    assert result["connect_url"] == CONNECT_URL
     assert result["expires_at"] == "2026-01-01T00:00:00Z"
     assert len(_sessions(nango)) == 1
     # Approval is global: a different user connects without a new request.
@@ -174,6 +178,25 @@ def test_unknown_provider_still_400s_before_any_approval_bookkeeping(nango):
     with pytest.raises(ValueError):
         integrations.create_connect_session(USER, "not-in-nango")
     assert approvals.get("integration", "not-in-nango") is None
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+@pytest.mark.parametrize("connect_url", [None, "not-a-url", "ftp://connect.example.test"])
+def test_without_a_connect_address_nobody_gets_a_session_or_an_approval(
+    nango, monkeypatch, connect_url, is_admin,
+):
+    if connect_url is None:
+        monkeypatch.delenv("HERMES_WEBUI_NANGO_CONNECT_URL")
+    else:
+        monkeypatch.setenv("HERMES_WEBUI_NANGO_CONNECT_URL", connect_url)
+
+    result = integrations.create_connect_session(USER, PROVIDER, is_admin=is_admin)
+
+    assert result["status"] == integrations.CONNECT_STATUS_NOT_CONFIGURED
+    assert "token" not in result
+    assert "connect_url" not in result
+    assert nango == []
+    assert approvals.get("integration", PROVIDER) is None
 
 
 def test_catalog_carries_the_approval_field(nango):

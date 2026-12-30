@@ -197,7 +197,8 @@ def test_configured_named_router_default_keeps_its_provider_on_new_chat():
     import subprocess
     fn=_new_session_function()
     start=fn.index("    let newModelState=") if "    let newModelState=" in fn else fn.index("    let newModelState;")
-    end=fn.index("    const data=await api('/api/session/new'",start)
+    # Stop before the draft save and the request; only the route choice matters.
+    end=fn.index("    if(options.freshComposer && S.session?.session_id){",start)
     script="""
 const assert=require('node:assert/strict');
 const window={_defaultModel:'codex/gpt-6-astra',_activeProvider:'custom:omniroute'};

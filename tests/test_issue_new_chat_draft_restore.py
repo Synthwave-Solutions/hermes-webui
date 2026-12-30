@@ -21,7 +21,7 @@ def _btn_new_chat_handler() -> str:
 def _load_session_clear_block() -> str:
     start = SESSIONS_JS.find("async function loadSession(")
     clear_start = SESSIONS_JS.find("if (currentSid !== sid || forceReload) {", start)
-    clear_end = SESSIONS_JS.find("// Phase 1: Load metadata only", clear_start)
+    clear_end = SESSIONS_JS.find("  let data;", clear_start)
     assert start != -1, "loadSession not found"
     assert clear_start != -1 and clear_end != -1, "loadSession clear block not found"
     return SESSIONS_JS[start:clear_end]
@@ -95,7 +95,11 @@ def test_session_switch_awaits_immediate_draft_flush_before_loading_target():
     assert "return api('/api/session/draft'" in SESSIONS_JS, (
         "_saveComposerDraftNow should return its POST promise so switch-away can await it"
     )
-    assert "await _saveComposerDraftNow(currentSid" in SESSIONS_JS, (
+    start = SESSIONS_JS.index("async function loadSession(")
+    save_idx = SESSIONS_JS.find("const draftSave = _saveComposerDraftNow(currentSid", start)
+    await_idx = SESSIONS_JS.find("if (draftSave) await draftSave;", start)
+    fetch_idx = SESSIONS_JS.find("await api(sessionUrl", start)
+    assert -1 < save_idx < await_idx < fetch_idx, (
         "loadSession must flush the current draft before fetching the next session"
     )
 
@@ -131,7 +135,9 @@ def test_pre_switch_draft_flush_rechecks_stale_loading_guard():
     placed AFTER the awaited save and BEFORE the `S.messages = []` clear
     (Codex pre-release CORE catch, #3471)."""
     body = _load_session_clear_block()
-    await_idx = body.find("await _saveComposerDraftNow(currentSid")
+    save_idx = body.find("const draftSave = _saveComposerDraftNow(currentSid")
+    await_idx = body.find("if (draftSave) await draftSave;", save_idx)
+    assert save_idx != -1, "pre-switch draft save not found"
     guard_idx = body.find("if (!_isCurrentLoad()) return;", await_idx)
     clear_idx = body.find("S.messages = [];", await_idx)
     assert await_idx != -1, "pre-switch awaited draft save not found"

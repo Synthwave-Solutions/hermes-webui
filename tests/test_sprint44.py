@@ -85,13 +85,16 @@ class TestTooltipText(unittest.TestCase):
         """syncWorkspacePanelUI() sets tooltip to 'Close' (not 'Hide workspace panel')."""
         idx = BOOT_JS.find("function syncWorkspacePanelUI()")
         self.assertGreater(idx, 0, "syncWorkspacePanelUI() not found")
-        body = BOOT_JS[idx:idx + 2000]
-        # The tooltip line should contain 'Close' and NOT 'Hide workspace panel'
+        body = BOOT_JS[idx:BOOT_JS.index("\n}", idx)]
+        clear = body[body.index("const clearBtn=$('btnClearPreview')"):]
+        # The label is translated now; 'Close' is its key and English fallback.
         self.assertIn(
-            "'Close'",
-            body,
+            "_uiText('terminal_close','Close')",
+            clear,
             "btnClearPreview tooltip must use 'Close' instead of 'Hide workspace panel'",
         )
+        self.assertNotIn("Hide workspace panel", clear)
+        self.assertIn("_setButtonTooltip(clearBtn, label)", clear)
 
 
 if __name__ == "__main__":

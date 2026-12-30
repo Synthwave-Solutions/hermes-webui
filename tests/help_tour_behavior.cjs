@@ -26,7 +26,7 @@ assert.equal(EN.help_tour_next,'Next');
 assert.equal(EN.help_tour_step_of,'Step {0} of {1}');
 
 function navButtons(){
-  return ['chat','profiles','tasks','workspaces','kanban'].map(id=>`<button class="nav-tab" data-panel="${id}">${id}</button>`).join('')
+  return ['chat','profiles','tasks','kanban'].map(id=>`<button class="nav-tab" data-panel="${id}">${id}</button>`).join('')
     +'<button class="nav-tab" data-panel="governance" style="display:none">governance</button>'
     +'<button class="nav-tab" data-panel="modules" data-module-gated hidden>modules</button>'
     +'<button class="nav-tab" data-panel="settings">settings</button>';
@@ -68,7 +68,7 @@ function shell(opts){
  <main>
   <button id="composerPeopleChip" data-tour="chat-people">People</button>
   <textarea id="msg" data-tour="chat-composer"></textarea>
-  <div><button id="btnAttach" data-tour="chat-attach">Attach</button><button id="profileChip" data-tour="chat-bot">Bot</button></div>
+  <div><button id="btnAttach" data-tour="chat-attach">Attach</button><button id="btnWorkspacePanelToggle" data-tour="chat-workspace">Files</button><button id="profileChip" data-tour="chat-bot">Bot</button></div>
  </main>
 </div>
 <button id="outside" type="button">Outside</button>
@@ -248,7 +248,7 @@ test('Escape closes a tour, marks it seen and returns focus',async browser=>{
 test('hidden panels and disabled modules are skipped',async browser=>{
   const {page,context}=await open(browser,{govHidden:['tasks']});
   assert.deepEqual(await page.evaluate(()=>window.SynthPulseHelp.stepsFor('first_run')),['chat','bots','files','spaces','help']);
-  await page.evaluate(()=>document.querySelectorAll('[data-panel="workspaces"]').forEach(n=>n.classList.add('nav-tab-hidden')));
+  await page.evaluate(()=>{document.querySelector('[data-tour="chat-workspace"]').style.display='none';});
   assert.deepEqual(await page.evaluate(()=>window.SynthPulseHelp.stepsFor('first_run')),['chat','bots','files','help']);
   // A step or section that needs modules (all of) only shows when every one is on.
   await page.evaluate(()=>{
@@ -331,15 +331,15 @@ test('the rail is used on desktop and the menu or sidebar on a phone',async brow
   const desk=await open(browser,{width:1280});
   await desk.page.evaluate(()=>window.SynthPulseHelp.startTour('first_run'));
   await waitStep(desk.page,'Step 1 of 6');
-  for(let i=2;i<=4;i++){await desk.page.keyboard.press('ArrowRight');await waitStep(desk.page,`Step ${i} of 6`);}
-  let state=await waitStep(desk.page,'Step 4 of 6');
-  assert.equal(state.lit,'workspaces');assert.equal(state.litIn,'rail');
+  for(let i=2;i<=5;i++){await desk.page.keyboard.press('ArrowRight');await waitStep(desk.page,`Step ${i} of 6`);}
+  let state=await waitStep(desk.page,'Step 5 of 6');
+  assert.equal(state.lit,'tasks');assert.equal(state.litIn,'rail');
   await desk.context.close();
   const phone=await open(browser,{width:390,height:844});
   await phone.page.evaluate(()=>window.SynthPulseHelp.startTour('first_run'));
   await waitStep(phone.page,'Step 1 of 6');
-  for(let i=2;i<=4;i++){await phone.page.keyboard.press('ArrowRight');await waitStep(phone.page,`Step ${i} of 6`);}
-  state=await waitStep(phone.page,'Step 4 of 6');
+  for(let i=2;i<=5;i++){await phone.page.keyboard.press('ArrowRight');await waitStep(phone.page,`Step ${i} of 6`);}
+  state=await waitStep(phone.page,'Step 5 of 6');
   assert.equal(state.lit,'menu-button');
   await phone.page.keyboard.press('Escape');
   await noTour(phone.page);
@@ -347,9 +347,9 @@ test('the rail is used on desktop and the menu or sidebar on a phone',async brow
   await phone.page.evaluate(()=>document.querySelector('.sidebar').classList.add('mobile-open'));
   await phone.page.evaluate(()=>window.SynthPulseHelp.startTour('first_run'));
   await waitStep(phone.page,'Step 1 of 6');
-  for(let i=2;i<=4;i++){await phone.page.keyboard.press('ArrowRight');await waitStep(phone.page,`Step ${i} of 6`);}
-  state=await waitStep(phone.page,'Step 4 of 6');
-  assert.equal(state.lit,'workspaces');assert.equal(state.litIn,'sidebar');
+  for(let i=2;i<=5;i++){await phone.page.keyboard.press('ArrowRight');await waitStep(phone.page,`Step ${i} of 6`);}
+  state=await waitStep(phone.page,'Step 5 of 6');
+  assert.equal(state.lit,'tasks');assert.equal(state.litIn,'sidebar');
   assert.equal(await phone.page.evaluate(()=>document.documentElement.scrollWidth<=390),true);
   await phone.context.close();
 });

@@ -12607,6 +12607,7 @@ window.SynthPulseFeatureCatalog = {
           "steps": [
             "Type / to inspect suggestions, or /help for the command list.",
             "Choose a known command and review its arguments before sending.",
+            "Composer shortcut: /openui. Shows a sample dashboard, or builds an interactive one from your prompt.",
             "Composer shortcut: /help. Review any required arguments in the command suggestions."
           ],
           "permissions": "Work in a conversation you can access. Tools and models still follow your permissions.",
@@ -12620,6 +12621,7 @@ window.SynthPulseFeatureCatalog = {
           "steps": [
             "Typ / voor suggesties of /help voor de opdrachtenlijst.",
             "Kies een bekende opdracht en controleer de argumenten voor versturen.",
+            "Snelopdracht in het berichtveld: /openui. Toont een voorbeelddashboard of maakt een interactief dashboard van je vraag.",
             "Snelopdracht in het berichtveld: /help. Controleer eventuele argumenten in de opdrachtsuggesties."
           ],
           "permissions": "Werk in een gesprek waartoe je toegang hebt. Tools en modellen blijven gebonden aan je rechten.",
@@ -14205,6 +14207,156 @@ window.SynthPulseFeatureCatalog = {
           "permissions": "Platform administration access in SynthPulse and valid access to the destination app. Members only see the editor when the installation administrator has explicitly allowed it.",
           "limits": "Open only navigates to the configured address. The app may require its own sign-in. Not configured means there is no usable link; a configured link does not guarantee the service is reachable. Make changes, run tasks or send documents deliberately inside the destination app; this guide does not perform them.",
           "example": "For example: reviewing an existing workflow before changing it."
+        }
+      }
+    },
+    {
+      "id": "webui.apps.nodeterm",
+      "area": "apps",
+      "status": "conditional",
+      "conditions": [
+        "Configured app directory and existing access"
+      ],
+      "anchors": [
+        "?help_feature=webui.apps.nodeterm",
+        "#mainApps [data-app-id=\"nodeterm\"]"
+      ],
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ],
+      "related": [
+        "webui.apps.overview"
+      ],
+      "locales": {
+        "nl": {
+          "title": "nodeterm openen",
+          "purpose": "Werk met terminals en OpenCode-agents naast elkaar op een canvas.",
+          "when": "Gebruik deze ingang voor twee terminals naast elkaar volgen.",
+          "steps": [
+            "Kies Apps in de navigatie en zoek nodeterm.",
+            "Bekijk de status en de beschrijving van de kaart.",
+            "Sluit de gids en kies Openen als een adres is ingesteld. Rond indien nodig de eigen aanmelding van de app af.",
+            "Werk verder in de doelapp en gebruik het oorspronkelijke tabblad om terug te keren naar SynthPulse."
+          ],
+          "permissions": "Platformbeheerrechten in SynthPulse en geldige toegang tot de doelapp.",
+          "limits": "Openen navigeert alleen naar het ingestelde adres. De app kan een eigen aanmelding vereisen. Niet ingesteld betekent dat er geen bruikbare link is; een ingestelde link garandeert niet dat de dienst bereikbaar is. Wijzigingen, uitvoeringen of verzendingen doe je bewust binnen de doelapp; deze gids voert ze niet uit.",
+          "example": "Bijvoorbeeld: twee terminals naast elkaar volgen."
+        },
+        "en": {
+          "title": "Open nodeterm",
+          "purpose": "Work with terminals and OpenCode agents side by side on a canvas.",
+          "when": "Use this entry point for following two terminals side by side.",
+          "steps": [
+            "Choose Apps in navigation and find nodeterm.",
+            "Review the card’s status and description.",
+            "Close the guide and choose Open when an address is configured. Complete the app’s own sign-in if required.",
+            "Continue in the destination app and use the original tab to return to SynthPulse."
+          ],
+          "permissions": "Platform administration access in SynthPulse and valid access to the destination app.",
+          "limits": "Open only navigates to the configured address. The app may require its own sign-in. Not configured means there is no usable link; a configured link does not guarantee the service is reachable. Make changes, run tasks or send documents deliberately inside the destination app; this guide does not perform them.",
+          "example": "For example: following two terminals side by side."
+        }
+      }
+    },
+    {
+      "id": "webui.apps.opencode",
+      "area": "apps",
+      "status": "conditional",
+      "conditions": [
+        "Configured app directory and existing access"
+      ],
+      "anchors": [
+        "?help_feature=webui.apps.opencode",
+        "#mainApps [data-app-id=\"opencode\"]"
+      ],
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ],
+      "related": [
+        "webui.apps.overview"
+      ],
+      "locales": {
+        "nl": {
+          "title": "OpenCode openen",
+          "purpose": "Open projecten en laat een codeeragent eraan bouwen.",
+          "when": "Gebruik deze ingang voor een eerdere sessie van een project teruglezen.",
+          "steps": [
+            "Kies Apps in de navigatie en zoek OpenCode.",
+            "Bekijk de status en de beschrijving van de kaart.",
+            "Sluit de gids en kies Openen als een adres is ingesteld. Rond indien nodig de eigen aanmelding van de app af.",
+            "Werk verder in de doelapp en gebruik het oorspronkelijke tabblad om terug te keren naar SynthPulse."
+          ],
+          "permissions": "Platformbeheerrechten in SynthPulse en geldige toegang tot de doelapp.",
+          "limits": "Openen navigeert alleen naar het ingestelde adres. De app kan een eigen aanmelding vereisen. Niet ingesteld betekent dat er geen bruikbare link is; een ingestelde link garandeert niet dat de dienst bereikbaar is. Wijzigingen, uitvoeringen of verzendingen doe je bewust binnen de doelapp; deze gids voert ze niet uit.",
+          "example": "Bijvoorbeeld: een eerdere sessie van een project teruglezen."
+        },
+        "en": {
+          "title": "Open OpenCode",
+          "purpose": "Open projects and let a coding agent build in them.",
+          "when": "Use this entry point for reviewing an earlier session of a project.",
+          "steps": [
+            "Choose Apps in navigation and find OpenCode.",
+            "Review the card’s status and description.",
+            "Close the guide and choose Open when an address is configured. Complete the app’s own sign-in if required.",
+            "Continue in the destination app and use the original tab to return to SynthPulse."
+          ],
+          "permissions": "Platform administration access in SynthPulse and valid access to the destination app.",
+          "limits": "Open only navigates to the configured address. The app may require its own sign-in. Not configured means there is no usable link; a configured link does not guarantee the service is reachable. Make changes, run tasks or send documents deliberately inside the destination app; this guide does not perform them.",
+          "example": "For example: reviewing an earlier session of a project."
+        }
+      }
+    },
+    {
+      "id": "webui.apps.plainboard",
+      "area": "apps",
+      "status": "conditional",
+      "conditions": [
+        "Configured app directory and existing access"
+      ],
+      "anchors": [
+        "?help_feature=webui.apps.plainboard",
+        "#mainApps [data-app-id=\"plainboard\"]"
+      ],
+      "source_refs": [
+        "api/app_catalog.py",
+        "api/apps_launcher.py",
+        "static/apps.js"
+      ],
+      "related": [
+        "webui.apps.overview"
+      ],
+      "locales": {
+        "nl": {
+          "title": "PlainBoard openen",
+          "purpose": "Laat een team van AI-agents software bouwen, via een gesprek met de manager (pilot).",
+          "when": "Gebruik deze ingang voor de voortgang van een bouwopdracht bekijken.",
+          "steps": [
+            "Kies Apps in de navigatie en zoek PlainBoard.",
+            "Bekijk de status en de beschrijving van de kaart.",
+            "Sluit de gids en kies Openen als een adres is ingesteld. Rond indien nodig de eigen aanmelding van de app af.",
+            "Werk verder in de doelapp en gebruik het oorspronkelijke tabblad om terug te keren naar SynthPulse."
+          ],
+          "permissions": "Platformbeheerrechten in SynthPulse en geldige toegang tot de doelapp.",
+          "limits": "Openen navigeert alleen naar het ingestelde adres. De app kan een eigen aanmelding vereisen. Niet ingesteld betekent dat er geen bruikbare link is; een ingestelde link garandeert niet dat de dienst bereikbaar is. Wijzigingen, uitvoeringen of verzendingen doe je bewust binnen de doelapp; deze gids voert ze niet uit.",
+          "example": "Bijvoorbeeld: de voortgang van een bouwopdracht bekijken."
+        },
+        "en": {
+          "title": "Open PlainBoard",
+          "purpose": "Let a team of AI agents build software through a conversation with the manager (pilot).",
+          "when": "Use this entry point for checking the progress of a build request.",
+          "steps": [
+            "Choose Apps in navigation and find PlainBoard.",
+            "Review the card’s status and description.",
+            "Close the guide and choose Open when an address is configured. Complete the app’s own sign-in if required.",
+            "Continue in the destination app and use the original tab to return to SynthPulse."
+          ],
+          "permissions": "Platform administration access in SynthPulse and valid access to the destination app.",
+          "limits": "Open only navigates to the configured address. The app may require its own sign-in. Not configured means there is no usable link; a configured link does not guarantee the service is reachable. Make changes, run tasks or send documents deliberately inside the destination app; this guide does not perform them.",
+          "example": "For example: checking the progress of a build request."
         }
       }
     },

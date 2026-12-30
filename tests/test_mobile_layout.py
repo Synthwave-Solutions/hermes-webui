@@ -657,7 +657,16 @@ def test_mobile_sidebar_open_syncs_panel_from_visible_detail_view():
     assert "'todos'" not in main_view_panels, (
         "Todos is a sidebar-only panel; adding showing-todos makes main-view sync ambiguous"
     )
-    assert "const MAIN_VIEW_SIDEBAR_PANEL_FALLBACKS = { plugin: 'settings' }" in panels_js
+    fallback_src = panels_js.split("const MAIN_VIEW_SIDEBAR_PANEL_FALLBACKS = {", 1)[1].split("}", 1)[0]
+    fallbacks = dict(re.findall(r"(\w+):\s*'(\w+)'", fallback_src))
+    assert fallbacks["plugin"] == "settings"
+    # Every main view must resolve to a sidebar panel that exists, otherwise the
+    # mobile sidebar keeps showing whatever panel was open before.
+    for view in re.findall(r"'(\w+)'", main_view_panels):
+        target = fallbacks.get(view, view)
+        assert f'id="panel{target[0].upper()}{target[1:]}"' in HTML, (
+            f"{view} has no sidebar panel to sync to"
+        )
     for panel_id in [
         "panelSettings",
         "panelSkills",

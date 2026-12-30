@@ -30,8 +30,9 @@ def test_autolink_regex_in_rendermd():
     # Locate the renderMd function body
     rendermd_start = content.find('function renderMd(raw){')
     assert rendermd_start != -1, "renderMd function not found in ui.js"
-    # Find the closing brace after renderMd (look for the autolink pattern within it)
-    rendermd_body = content[rendermd_start:rendermd_start + 15000]
+    # The body runs up to the next top-level function.
+    rendermd_body = content[rendermd_start:content.index('\nfunction ', rendermd_start)]
+    rendermd_body = rendermd_body[rendermd_body.index('Autolink: convert plain URLs'):]
     assert 'https?:\\/\\/' in rendermd_body, (
         "Autolink regex (https?:\\/\\/) not found inside renderMd() body."
     )

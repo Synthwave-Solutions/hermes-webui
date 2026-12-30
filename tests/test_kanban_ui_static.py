@@ -23,16 +23,18 @@ def _locale_blocks_with_body(i18n_text: str):
 
 
 def test_kanban_has_native_sidebar_rail_and_mobile_tab():
-    assert 'data-panel="kanban"' in INDEX
-    assert 'data-i18n-title="tab_kanban"' in INDEX
-    # Allow either the legacy `switchPanel('kanban')` form or the rail-click-aware
-    # `switchPanel('kanban',{fromRailClick:true})` form. The sidebar-collapse PR
-    # added the second-arg opts to all rail buttons so the same-active-icon click
-    # can toggle the sidebar; legacy callsites elsewhere may still use the bare form.
-    assert ('onclick="switchPanel(\'kanban\')"' in INDEX
-            or "onclick=\"switchPanel('kanban',{fromRailClick:true})\"" in INDEX), \
-        "kanban rail/mobile button must call switchPanel('kanban') (with or without fromRailClick opts)"
-    assert 'data-label="Kanban"' in INDEX
+    # Since the unified Projects navigation (c12df1b61, docs/role-navigation.md)
+    # the board has no menu button of its own. People open it from a project or
+    # from a bot's task, so both of those routes must keep leading to the board.
+    projects = (ROOT / "static" / "projects.js").read_text(encoding="utf-8")
+    assert 'data-panel="projects"' in INDEX
+    assert "switchPanel(\\'kanban\\')" in projects
+    assert "_projT('projects_open_board'" in projects
+    opener = extract_function(PANELS, "openKanbanTaskFromBot")
+    assert "await switchPanel('kanban')" in opener
+    assert "loadKanbanTask(taskId)" in opener
+    assert "if (nextPanel === 'kanban') await loadKanban();" in PANELS
+    assert '<span data-i18n="tab_kanban">Kanban</span>' in INDEX
     kanban_section = INDEX[INDEX.find('id="mainKanban"'):INDEX.find('id="mainWorkspaces"')]
     assert "<iframe" not in kanban_section.lower()
 
@@ -821,13 +823,14 @@ def test_kanban_modal_mobile_responsive_css():
     (align-items:safe center) so an overflowing modal is never clipped above
     the fold where its top can't be scrolled back into view."""
     # There are several `.kanban-modal-overlay{...}` rules (skin override, base
-    # desktop, and the mobile <=640px override, which is last in the file).
-    # Match against COMPACT_STYLE — whitespace-stripped, like the sibling CSS
-    # tests — and take the last rule to isolate the mobile override, instead of
-    # depending on brittle @media-block bracket matching.
+    # desktop, the mobile <=640px override, and later the open/close animation).
+    # Match against COMPACT_STYLE, whitespace-stripped like the sibling CSS
+    # tests, and take the last rule that sets the layout. The rules after it may
+    # animate the overlay, but must not undo the scrolling.
     overlay_rules = re.findall(r"\.kanban-modal-overlay\{([^}]*)\}", COMPACT_STYLE)
     assert overlay_rules, "no .kanban-modal-overlay rule found in style.css"
-    mobile = overlay_rules[-1]
+    layout_rules = [r for r in overlay_rules if re.search(r"(?:^|;)(?:overflow|align-items|display)", r)]
+    mobile = layout_rules[-1]
     assert "overflow-y:auto" in mobile, f"mobile overlay must be scrollable. Got: {mobile}"
     # `align-items:safe center` compacts to `align-items:safecenter`.
     assert "align-items:safecenter" in mobile, (
