@@ -125,6 +125,10 @@
 /* ───────── Closer to the proposal: scale, page titles, buttons, cards, chat ───────── */
 @font-face{font-family:Montserrat;font-weight:800;font-style:italic;font-display:swap;src:url(fonts/mont-800-i.woff2) format('woff2')}
 :root:is(:not([data-skin]),[data-skin="synthpulse"]):not([data-font-size]){font-size:15px;--message-body-font-size:16px}
+/* The default is already 16px here, so Large and Extra large step up from that. */
+:root:is(:not([data-skin]),[data-skin="synthpulse"])[data-font-size="large"]{font-size:17px;--message-body-font-size:18px}
+:root:is(:not([data-skin]),[data-skin="synthpulse"])[data-font-size="xlarge"]{font-size:19px;--message-body-font-size:20px}
+:root:is(:not([data-skin]),[data-skin="synthpulse"]):is([data-font-size="large"],[data-font-size="xlarge"]) .msg-body{font-size:var(--message-body-font-size)}
 :root.dark:is(:not([data-skin]),[data-skin="synthpulse"]){--sp-composer-bg:#16233D}
 
 /* The page sits on the soft background; cards carry the content. */

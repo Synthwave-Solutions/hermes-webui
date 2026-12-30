@@ -57,3 +57,35 @@ def test_existing_invalid_block_is_validation_not_missing_task(monkeypatch):
     ))
     with pytest.raises(ValueError, match='cannot be blocked'):
         bridge._patch_task(object(), task.id, {'status': 'blocked'})
+
+
+@pytest.mark.parametrize("stored, body, summary", [
+    (None, {}, "Marked done on the board"),
+    ("Earlier result", {}, None),
+    (None, {"result": "Shipped"}, None),
+])
+def test_done_without_a_note_records_the_person_as_evidence(monkeypatch, stored, body, summary):
+    """The engine refuses a completion without any evidence."""
+    calls = []
+    task = SimpleNamespace(id="t_manual", status="todo", result=stored)
+    monkeypatch.setattr(bridge, "_kb", lambda: SimpleNamespace(
+        get_task=lambda *_: task,
+        complete_task=lambda *args, **kwargs: calls.append(kwargs) or True,
+    ))
+    bridge._patch_task(object(), task.id, {"status": "done", **body})
+    assert calls[0]["summary"] == summary
+
+
+def test_dispatch_uses_the_module_the_engine_moved_it_to(monkeypatch):
+    import contextlib
+    import sys
+    from urllib.parse import urlparse
+
+    calls = []
+    monkeypatch.setattr(bridge, "_kb", lambda: SimpleNamespace())
+    monkeypatch.setattr(bridge, "_resolve_board", lambda parsed: "team")
+    monkeypatch.setattr(bridge, "_conn", lambda board=None: contextlib.nullcontext("conn"))
+    monkeypatch.setitem(sys.modules, "hermes_cli.kanban_db_dispatch", SimpleNamespace(
+        dispatch_once=lambda conn, **kwargs: calls.append((conn, kwargs)) or {"spawned": []}))
+    assert bridge._dispatch_payload(urlparse("/api/kanban/dispatch?max=3&board=team")) == {"spawned": []}
+    assert calls == [("conn", {"dry_run": False, "max_spawn": 3, "board": "team"})]

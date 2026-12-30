@@ -414,8 +414,13 @@ def _patch_task(conn, task_id: str, body: dict):
         return
     status = _validate_status(body.get("status"))
     if status == "done":
+        summary = body.get("summary")
+        if not (summary or body.get("result") or getattr(task, "result", None)):
+            # The engine wants a record of why a task is done. A person who
+            # drags the card or presses Done is that record.
+            summary = "Marked done on the board"
         if not kb.complete_task(
-            conn, task_id, result=body.get("result"), summary=body.get("summary"),
+            conn, task_id, result=body.get("result"), summary=summary,
             allow_pending=True,
         ):
             if not kb.get_task(conn, task_id):
@@ -739,10 +744,17 @@ def _dispatch_payload(parsed):
     kb = _kb()
     dry_run = _bool_query(parsed, "dry_run", False)
     max_spawn = _int_query(parsed, "max", 8, minimum=1, maximum=100)
-    if not hasattr(kb, "dispatch_once"):
-        raise ValueError("dispatcher is unavailable")
+    dispatch_once = getattr(kb, "dispatch_once", None)
+    options = {"dry_run": dry_run, "max_spawn": max_spawn}
+    if dispatch_once is None:
+        # Newer engines keep the dispatcher in its own module.
+        try:
+            from hermes_cli.kanban_db_dispatch import dispatch_once
+        except ImportError:
+            raise ValueError("dispatcher is unavailable") from None
+        options["board"] = board
     with _conn(board=board) as conn:
-        result = kb.dispatch_once(conn, dry_run=dry_run, max_spawn=max_spawn)
+        result = dispatch_once(conn, **options)
     if isinstance(result, dict):
         return result
     try:

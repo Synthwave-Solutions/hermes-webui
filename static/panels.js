@@ -7162,12 +7162,12 @@ function _resetWorkspaceListState(profileData){
   return _workspaceListRequestGeneration;
 }
 
-async function loadWorkspaceList(){
+async function loadWorkspaceList(opts){
   const requestGeneration=_resetWorkspaceListState();
   const profile=S.activeProfile||'default';
   const profileGeneration=_profileSwitchGeneration;
   try{
-    const data = await api('/api/workspaces');
+    const data = await api('/api/workspaces',opts&&opts.fresh?{fresh:true}:undefined);
     if(requestGeneration!==_workspaceListRequestGeneration
       || profile!==(S.activeProfile||'default')
       || profileGeneration!==_profileSwitchGeneration) return {workspaces:[],last:''};
@@ -7371,7 +7371,8 @@ function toggleWsDropdown(){
   if(open){closeWsDropdown();}
   else{
     closeProfileDropdown(); // close profile dropdown if open
-    loadWorkspaceList().then(data=>{
+    // Never from the short cache: access to a space may just have been withdrawn.
+    loadWorkspaceList({fresh:true}).then(data=>{
       renderWorkspaceDropdownInto(dd, data.workspaces, S.session?.workspace||S._profileDefaultWorkspace||data.last||'');
       _setWorkspaceDropdownOpenState(dd,true);
     });
@@ -7389,7 +7390,7 @@ async function openWorkspaceRecoveryPicker(recovery,trigger){
   try{
     // Read the same authorized catalog as the normal picker, but do not turn an
     // unavailable registry into an apparently successful empty selection.
-    const data=await api('/api/workspaces');
+    const data=await api('/api/workspaces',{fresh:true});
     if(dd._workspaceRecovery!==recovery||!_workspaceRecoveryIsCurrent(recovery)||S.busy)return;
     renderWorkspaceDropdownInto(dd,data.workspaces||[],recovery.workspace,{
       catalogOnly:true,
@@ -7423,7 +7424,8 @@ function toggleComposerWsDropdown(){
     closeProfileDropdown();
     if(typeof closeModelDropdown==='function') closeModelDropdown();
     if(typeof closeReasoningDropdown==='function') closeReasoningDropdown();
-    loadWorkspaceList().then(data=>{
+    // Never from the short cache: access to a space may just have been withdrawn.
+    loadWorkspaceList({fresh:true}).then(data=>{
       renderWorkspaceDropdownInto(dd, data.workspaces, S.session?.workspace||S._profileDefaultWorkspace||data.last||'');
       _setWorkspaceDropdownOpenState(dd,true);
       _positionComposerWsDropdown();
