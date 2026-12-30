@@ -13911,9 +13911,15 @@ def handle_get(handler, parsed) -> bool:
         from api.personal_findings import handle
         query = parse_qs(parsed.query)
         surface = query.get("surface")
+        if surface == ["history"]:
+            return handle(handler, history=True, before=query.get("before", [None])[0], bot=query.get("bot", [None])[0])
         if not surface and query.get("before"):
             return handle(handler, before=query["before"][0])
         return handle(handler, watch=surface == ["watch"], org=surface == ["org"], scouts=surface == ["scouts"])
+
+    if parsed.path == "/api/me/scouts-running":
+        from api.finding_status import handle_running
+        return handle_running(handler)
 
     if parsed.path == "/api/me/sidebar-organization":
         from api.sidebar_organization import handle
@@ -15722,6 +15728,10 @@ def handle_post(handler, parsed) -> bool:
             s.personality = name if name else None
             s.save()
         return j(handler, {"ok": True, "personality": s.personality, "prompt": prompt})
+
+    if parsed.path == "/api/me/findings/handled":
+        from api.finding_status import handle_mark
+        return handle_mark(handler, body)
 
     if parsed.path == "/api/me/sidebar-organization":
         from api.sidebar_organization import handle

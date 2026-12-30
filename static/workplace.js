@@ -12,7 +12,7 @@
 (function(){
   'use strict';
   const NL = {
-    listen_discuss: 'Luister & bespreek', by_scout:'Per Scout', recent_feed:'Recent',
+    listen_discuss: 'Luister & bespreek', by_scout:'Per Scout', history_feed:'Eerder', history_more:'Oudere updates laden', history_empty:'Er zijn nog geen eerdere updates.', history_bot:'Kies een scout', history_all:'Alle scouts', history_of:'Eerdere updates', recent_feed:'Recent',
     visible_bots:'de getoonde bots', directory_scouts:'Scouts', retry_updates:'Botupdates opnieuw laden', bubble_prev:'Vorige update', bubble_next:'Volgende update', org_notifications:'Meldingen', scout_count:'Scoutbevindingen van {bot} ({n})', view_result_task:'Bekijk taak', bot_updates:'Botupdates', all_bots:'Alle bots', org_empty:'Nog geen scout- of taakmeldingen voor jou.', org_filter:'Kies een bot', org_count:'Recente updates van {bot} ({n})',
     job_task:'Geplande taak', job_scout:'Scout', job_failed:'Aandacht nodig', job_details:'Technische details', job_context:'Taakinformatie',
     findings:'Voor je uitgezocht', followups:'Opvolging', findings_empty:'Zodra een bot iets voor je vindt, verschijnt de update hier.',
@@ -46,7 +46,7 @@
     hrs_none: 'Voor deze maand zijn nog geen uren toegewezen.', hrs_of: '{u} van {a} uur gebruikt', hrs_of_unknown: 'Maanduren {a} uur, verbruik nog niet bekend', hrs_more: 'Details per persoon en team', hrs_until: 'loopt tot', hrs_change: 'Wijziging van pakket gepland'
   };
   const EN = {
-    listen_discuss: 'Listen & discuss', by_scout:'By Scout', recent_feed:'Recent',
+    listen_discuss: 'Listen & discuss', by_scout:'By Scout', history_feed:'Earlier', history_more:'Load older updates', history_empty:'There are no earlier updates yet.', history_bot:'Choose a Scout', history_all:'All Scouts', history_of:'Earlier updates', recent_feed:'Recent',
     visible_bots:'the listed bots', directory_scouts:'Scouts', retry_updates:'Reload bot updates', bubble_prev:'Previous update', bubble_next:'Next update', org_notifications:'Notifications', scout_count:'Scout findings from {bot} ({n})', view_result_task:'View task', bot_updates:'Bot updates', all_bots:'All bots', org_empty:'No scout or task notifications for you yet.', org_filter:'Choose a bot', org_count:'Recent updates from {bot} ({n})',
     job_task:'Scheduled task', job_scout:'Scout', job_failed:'Needs attention', job_details:'Technical details', job_context:'Task information',
     findings:'Findings for you', followups:'Follow-ups', findings_empty:'When a bot finds something for you, its update appears here.',
@@ -572,7 +572,11 @@
     return opened;
   }
   const findingScope = () => JSON.stringify([window.__GOV_ME__?.email, typeof S !== 'undefined' && S.activeProfile]);
-  let findingsScope, nextBefore, perScout = false, feedRequest = 0;
+  let findingsScope, nextBefore, feedMode = 'recent', feedRequest = 0;
+  let historyBot = '', historyBots = [];
+  // Updates answered from this tab, before the server has the finished turn.
+  const chatted = new Set();
+  const feedUrl = () => '/api/me/findings' + (feedMode === 'recent' ? '' : '?surface=' + feedMode + (feedMode === 'history' && historyBot ? '&bot=' + encodeURIComponent(historyBot) : ''));
   function scoutControl(row) {
     // The personal feed contains only Scouts and omits kind. Org feeds also include tasks.
     if (!window.SPLive || (row.kind && row.kind !== 'scout') || !row.body?.trim()) return '';
@@ -585,10 +589,10 @@
   }
   function findingCard(row, index) {
     return `<article class="wp-finding" data-finding-index="${index}"${!row.responsible && index >= 3 && !showEarlier ? ' hidden' : ''}>
-      <header>${findingAuthor(row)}</header>${row.responsible ? reportHeading(row) : ''}
+      <header class="sp-finding-head">${findingAuthor(row)}${window.SPScoutStatus?.doneButton(row,'data-finding-done') || ''}<span class="sp-busy" data-scout-slot="${H(row.session_id)}" hidden></span></header>${row.responsible ? reportHeading(row) : ''}
       <p class="wp-finding-preview">${H(findingPreview(row.body))}</p>${reportFacts(row)}
       <div class="wp-finding-actions">${scoutControl(row)}<button type="button" class="om-link" data-finding-read aria-haspopup="dialog">${H(w('findings_read'))}</button>
-      <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></div></article>`;
+      <button type="button" class="om-link" data-finding-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>${feedMode === 'scouts' && index !== null && findings?.[index] === row ? `<button type="button" class="om-link" data-finding-history>${H(w('history_of'))}</button>` : ''}</div></article>`;
   }
 
   // Unsent replies survive closing the reader or stepping to another update.
@@ -602,7 +606,7 @@
     return (window._sendKey || 'enter') === 'enter' && !matchMedia('(pointer:coarse)').matches;
   }
 
-  function readFinding(row, button, feed = [row], before = null) {
+  function readFinding(row, button, feed = [row], before = null, source = '/api/me/findings') {
     const scope = findingScope(), rows = feed.slice();
     let index = rows.indexOf(row), loading = false;
     const dialog = document.createElement('dialog');
@@ -645,7 +649,17 @@
       const text = replyText.value.trim();
       if (!text || chat) return;
       if (!current()) return dismiss();
-      const target = row, key = replyKey(row), frame = document.createElement('iframe');
+      const target = row, key = replyKey(row);
+      const taken = await openChat(frame => frame.contentWindow.SPPaneAsk({sid:target.session_id, text, context:target.body, label:findingTitle(target)}));
+      if (taken) {
+        replyDrafts.delete(key);
+        chatted.add(target.id || key);
+        if (row === target) replyText.value = '';
+      } else if (taken === false) replyText.focus();
+    }
+    // true: this conversation is open, false: it could not open, null: the reader moved on.
+    async function openChat(start) {
+      const frame = document.createElement('iframe');
       chat = frame;
       frame.className = 'wp-reader-chat';
       frame.title = w('reply_frame', {bot:row.bot});
@@ -660,22 +674,21 @@
       let taken = false;
       try {
         await loaded;
-        if (chat !== frame) return;
+        if (chat !== frame) return null;
         dialog.classList.add('has-chat');
-        taken = await frame.contentWindow.SPPaneAsk({sid:target.session_id, text, context:target.body, label:findingTitle(target)});
+        taken = await start(frame);
       } catch (_e) { /* reported below, with the text kept in the field */ }
-      if (taken) replyDrafts.delete(key);
-      if (chat !== frame) return;
+      // A message that was taken counts, even when the reader moved on meanwhile.
+      if (chat !== frame) return taken || null;
       if (!taken) {
         closeChat(); fitReply();
-        note(w('reply_failed'));
-        replyText.focus();
-        return;
+        note(w(replyText.value.trim() ? 'reply_failed' : 'failed'));
+        return false;
       }
       chatting = true;
-      replyText.value = '';
       note('');
       reply.hidden = true;
+      return true;
     }
     replyText.oninput = () => { replyDrafts.set(replyKey(row), replyText.value); fitReply(); };
     replyText.onkeydown = ev => { if (replySends(ev)) { ev.preventDefault(); void ask(); } };
@@ -694,8 +707,13 @@
       body.insertAdjacentHTML('beforeend', reportFacts(row));
       if (row.details) body.insertAdjacentHTML('beforeend', reportDetails(row.details));
       body.scrollTop = 0;
-      footer.innerHTML = `${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>`;
+      footer.innerHTML = `${window.SPScoutStatus?.doneButton(row,'data-finding-done') || ''}${scoutControl(row)}<button type="button" class="sm-btn" data-reader-chat>${H(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button>`;
       fitReply();
+      // Discussed before: continue in that conversation. An unsent reply comes first.
+      const target = row;
+      if (canReply(row) && (row.chatted || chatted.has(row.id || replyKey(row))) && !replyText.value.trim()) {
+        void openChat(frame => frame.contentWindow.SPPaneShow({sid:target.session_id, runAt:target.run_at}));
+      }
     }
     async function move(step) {
       if (!current()) return dismiss();
@@ -705,7 +723,7 @@
         prev.disabled = next.disabled = true;
         status.textContent = w('loading');
         try {
-          const page = await call('/api/me/findings?before=' + encodeURIComponent(before));
+          const page = await call(source + (source.includes('?') ? '&' : '?') + 'before=' + encodeURIComponent(before));
           if (!dialog.open || !current()) return dismiss();
           if (!Array.isArray(page?.findings)) throw new Error();
           rows.push(...page.findings);
@@ -731,7 +749,8 @@
       const discussed = chatting;
       dismiss();
       if (!current()) return;
-      if (action.hasAttribute('data-finding-live')) void listenFinding(row);
+      if (action.hasAttribute('data-finding-done')) void window.SPScoutStatus.mark(row);
+      else if (action.hasAttribute('data-finding-live')) void listenFinding(row);
       else if (action.hasAttribute('data-reader-chat')) void discussFinding(row, button, !discussed);
     };
     draw();
@@ -746,6 +765,8 @@
       window.removeEventListener('popstate', dismiss);
       chat = null;
       dialog.remove();
+      // A reply keeps running after the reader closes. Show that right away.
+      void window.SPScoutStatus?.refresh();
     }, {once:true});
     dialog.showModal();
     fitReply();
@@ -758,12 +779,14 @@
       <header class="wp-card-head">
         <h3 id="wpFindingsTitle" class="wp-card-title k-task">${window.SPStudio?.icon?.('recent_runs',20)||''}${H(w('findings'))}</h3>
         <div class="om-seg" role="group" aria-label="${H(w('findings'))}">
-          <button type="button" data-finding-feed="recent" aria-pressed="${!perScout}">${H(w('recent_feed'))}</button>
-          <button type="button" data-finding-feed="scouts" aria-pressed="${perScout}">${H(w('by_scout'))}</button>
+          <button type="button" data-finding-feed="recent" aria-pressed="${feedMode === 'recent'}">${H(w('recent_feed'))}</button>
+          <button type="button" data-finding-feed="scouts" aria-pressed="${feedMode === 'scouts'}">${H(w('by_scout'))}</button>
+          <button type="button" data-finding-feed="history" aria-pressed="${feedMode === 'history'}">${H(w('history_feed'))}</button>
           ${personal ? `<button type="button" data-finding-feed="followups" aria-pressed="false" hidden>${H(w('followups'))}</button>` : ''}
         </div>
       </header>
       ${personal ? '<div data-wp-followups hidden></div>' : ''}
+      <div class="sp-activity" data-scout-activity role="group" hidden></div>
       <div data-wp-feed-body>${findingsHtml()}</div>
     </section>`;
   }
@@ -794,7 +817,7 @@
       update(enabled) {
         tab.hidden = !enabled;
         const open = enabled && tab.getAttribute('aria-pressed') === 'true';
-        selectFeed(section, open ? 'followups' : perScout ? 'scouts' : 'recent');
+        selectFeed(section, open ? 'followups' : feedMode);
       },
       refresh() { void loadFindings(Wp.token); }
     });
@@ -806,20 +829,27 @@
     else if (findings === null) content = `<p class="wp-findings-note" role="status">${H(w('loading'))}</p>`;
     else if (!findings.length) content = `<p class="wp-findings-note">${H(w('findings_empty'))}</p>`;
     else content = `<div class="wp-findings-list" id="wpFindingsList">${findings.map(findingCard).join('')}</div>`;
-    const more = !perScout && findings?.length > 3 ? `<button class="om-link" type="button" data-finding-more aria-controls="wpFindingsList" aria-expanded="${showEarlier}">${H(showEarlier ? w('less') : w('findings_older',{n:findings.length-3}))}</button>` : '';
+    if (feedMode === 'history') {
+      const options = [['', w('history_all')], ...historyBots.map(bot => [bot.id, bot.label])];
+      const picker = historyBots.length > 1 ? `<div class="wp-history-bar"><select data-history-bot aria-label="${H(w('history_bot'))}">${options.map(([id,label]) => `<option value="${H(id)}"${id === historyBot ? ' selected' : ''}>${H(label)}</option>`).join('')}</select></div>` : '';
+      if (findings && !findings.length && !findingsFailed) content = `<p class="wp-findings-note">${H(w('history_empty'))}</p>`;
+      return picker + content + (nextBefore && findings?.length && !findingsFailed ? `<button class="om-link" type="button" data-history-more>${H(w('history_more'))}</button>` : '');
+    }
+    const more = feedMode === 'recent' && findings?.length > 3 ? `<button class="om-link" type="button" data-finding-more aria-controls="wpFindingsList" aria-expanded="${showEarlier}">${H(showEarlier ? w('less') : w('findings_older',{n:findings.length-3}))}</button>` : '';
     return content + more;
   }
 
   async function loadFindings(token) {
     const scope = findingScope(), request = ++feedRequest;
     try {
-      const result = await call('/api/me/findings' + (perScout ? '?surface=scouts' : ''));
+      const result = await call(feedUrl());
       if (request !== feedRequest) return;
       if (token !== Wp.token) return;
       if (!Array.isArray(result?.findings)) throw new Error();
       if (scope !== findingScope()) return;
       findingsScope = scope;
-      findings = result.findings;
+      findings = feedMode === 'history' ? result.findings : window.SPScoutStatus?.filter(result.findings) || result.findings;
+      if (feedMode === 'history') historyBots = result.bots || [];
       nextBefore = result.next_before;
       findingsFailed = false;
     } catch (_e) {
@@ -828,6 +858,50 @@
     }
     const feed = Wp.body?.querySelector('[data-wp-feed-body]');
     if (feed) feed.innerHTML = findingsHtml();
+    window.SPScoutStatus?.paint();
+  }
+  document.addEventListener('sp-finding-handled', () => {
+    const feed = Wp.body?.isConnected && Wp.body.querySelector('[data-wp-feed-body]');
+    if (!feed || !findings || !allowed('chat')) return;
+    const card = document.activeElement?.closest?.('[data-finding-index]');
+    const index = card && feed.contains(card) ? Number(card.dataset.findingIndex) : -1;
+    if (feedMode === 'history') {
+      // Handled updates stay listed here. Only their button changes.
+      feed.innerHTML = findingsHtml();
+      window.SPScoutStatus.paint();
+      if (index >= 0) feed.querySelectorAll('[data-finding-done]')[index]?.focus({preventScroll:true});
+      return;
+    }
+    const rest = window.SPScoutStatus.filter(findings);
+    if (rest.length !== findings.length) {
+      findings = rest;
+      feed.innerHTML = findingsHtml();
+      window.SPScoutStatus.paint();
+      if (index >= 0) [...feed.querySelectorAll('[data-finding-done]')][Math.min(index, rest.length-1)]?.focus({preventScroll:true});
+    } else void loadFindings(Wp.token);
+  });
+
+  function openFeed(mode) {
+    feedMode = mode; findings = null; nextBefore = null; findingsFailed = false; showEarlier = mode !== 'recent';
+    const feed = Wp.body?.querySelector('[data-wp-feed-body]');
+    if (feed) feed.innerHTML = findingsHtml();
+    void loadFindings(Wp.token);
+  }
+  async function moreHistory(button) {
+    const scope = findingScope(), url = feedUrl(), request = feedRequest, first = findings.length;
+    button.disabled = true;
+    try {
+      const page = await call(url + '&before=' + encodeURIComponent(nextBefore));
+      if (request !== feedRequest || scope !== findingScope() || url !== feedUrl()) return;
+      if (!Array.isArray(page?.findings)) throw new Error();
+      findings.push(...page.findings);
+      nextBefore = page.next_before;
+      const feed = Wp.body?.querySelector('[data-wp-feed-body]');
+      if (!feed) return;
+      feed.innerHTML = findingsHtml();
+      window.SPScoutStatus?.paint();
+      feed.querySelector(`[data-finding-index="${first}"] [data-finding-read]`)?.focus({preventScroll:true});
+    } catch (_e) { button.disabled = false; showToast(w('failed')); }
   }
 
   let selectedReport;
@@ -933,12 +1007,17 @@
   async function render(body, opts){
     Wp.body = body; Wp.setup = (opts && opts.setup) || '';
     const token = ++Wp.token;
-    findings = null; findingsFailed = false; showEarlier = false; perScout = false;
+    findings = null; findingsFailed = false; showEarlier = false; feedMode = 'recent'; historyBot = '';
     const fetchOnEntry = allowed('chat');
     if (fetchOnEntry) void loadFindings(token);
     if (!body.dataset.wpBound) {
       body.dataset.wpBound = '1';
       body.addEventListener('click', onClick);
+      body.addEventListener('change', ev => {
+        if (!ev.target.matches?.('[data-history-bot]')) return;
+        historyBot = ev.target.value;
+        openFeed('history');
+      });
     }
     if (ctxCache && Wp.data) paint(true); else body.innerHTML = `<div class="wp">${findingsSection()}<div class="wp-skeleton" aria-busy="true" aria-label="${H(w('loading'))}"><span></span><span></span><span></span></div></div>`;
     // Paint as soon as the quick lists are in. Tasks, bots and the chart join when they arrive;
@@ -1019,13 +1098,12 @@
       if (!section || b.hidden) return;
       selectFeed(section, b.dataset.findingFeed);
       if (b.dataset.findingFeed === 'followups') return;
-      const next = b.dataset.findingFeed === 'scouts';
-      if (next === perScout) return;
-      perScout = next; findings = null; findingsFailed = false; showEarlier = perScout;
-      section.querySelector('[data-wp-feed-body]').innerHTML = findingsHtml();
-      void loadFindings(Wp.token);
+      if (b.dataset.findingFeed === feedMode) return;
+      historyBot = '';
+      openFeed(b.dataset.findingFeed);
       return;
     }
+    if (b.hasAttribute('data-history-more')) { void moreHistory(b); return; }
     if (b.hasAttribute('data-finding-retry')) { b.disabled = true; void loadFindings(Wp.token); return; }
     if (b.hasAttribute('data-finding-more')) {
       showEarlier = !showEarlier;
@@ -1038,10 +1116,17 @@
     if (card && allowed('chat')) {
       const row = findings?.[Number(card.dataset.findingIndex)];
       if (!row || findingsScope !== findingScope() || card.closest('.sp-org-updates')) return;
+      if (b.hasAttribute('data-finding-done')) { void window.SPScoutStatus.mark(row); return; }
+      if (b.hasAttribute('data-finding-history')) {
+        historyBot = row.responsible;
+        selectFeed(card.closest('[data-wp-findings]'), 'history');
+        openFeed('history');
+        return;
+      }
       if (b.hasAttribute('data-finding-live')) { void listenFinding(row); return; }
       if (b.hasAttribute('data-finding-chat')) { void discussFinding(row, b); return; }
       if (b.hasAttribute('data-finding-read')) {
-        readFinding(row, b, findings, nextBefore);
+        readFinding(row, b, findings, nextBefore, feedUrl());
         return;
       }
     }

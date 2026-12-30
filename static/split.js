@@ -74,6 +74,29 @@ window.__HERMES_PANE_MODE = _splitIsPaneMode();
     return true;
   };
 
+  // Reopening an update that was discussed before: its conversation, without a new
+  // message. Older updates scroll into view, the latest one stays at the last reply.
+  window.SPPaneShow = async function ({ sid, runAt, timeout = 45000 }) {
+    const deadline = Date.now() + timeout;
+    const here = () => typeof S !== 'undefined' && S.session?.session_id === sid;
+    while (!(here() && S._bootReady && !(typeof _loadingSessionId !== 'undefined' && _loadingSessionId))) {
+      if (Date.now() > deadline || (typeof S !== 'undefined' && S._bootReady && !S.session)) return false;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const runs = () => [...document.querySelectorAll('[data-report-run]')];
+    const find = () => runs().find(el => el.dataset.reportRun === runAt);
+    void (async () => {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      for (let page = 0; page < 8 && here() && !find() && typeof _messagesTruncated !== 'undefined' && _messagesTruncated; page++) {
+        await _loadOlderMessages();
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      const target = here() && find();
+      if (target && target !== runs().at(-1)) target.scrollIntoView({ block: 'start' });
+    })().catch(() => {});
+    return true;
+  };
+
   // Keep pane-local UI state out of the shared localStorage: the parent window
   // owns "last session" and the sidebar preference. Everything else persists
   // normally (theme, locale, drafts are server-side).

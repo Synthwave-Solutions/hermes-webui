@@ -65,7 +65,7 @@ def test_exact_deliveries_sorted_across_bots(registry):
     assert [r["body"] for r in rows[:3]] == ["Research result", "Corrected", "Report 14"]
     assert rows[-1]["body"] == "Report 5"
     assert rows[0]["bot"] == "Research" and rows[0]["session_id"] == "chat-research"
-    assert all(set(r) == {"session_id", "run_at", "at", "body", "profile", "bot"} for r in rows)
+    assert all(set(r) == {"id", "chatted", "session_id", "run_at", "at", "body", "profile", "bot"} for r in rows)
 
 
 def test_only_owned_current_readable_chats(registry, monkeypatch):

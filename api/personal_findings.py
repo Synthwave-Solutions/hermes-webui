@@ -5,6 +5,7 @@ from pathlib import Path
 
 from api import cron_bots, cron_notifications, cron_webui_delivery as delivery
 from api.config import load_settings
+from api.finding_status import finding_id, handled
 from api.helpers import _redact_text, bad, j
 from api.models import get_session, get_session_for_scan, is_safe_session_id
 from api.ownership import request_owner_email
@@ -12,13 +13,49 @@ from api.project_collaboration import session_access_checker
 
 HOME_LIMIT = 12
 ORG_PER_KIND = 5
+HISTORY_LIMIT = 20
+_QUOTE_MARK = "<!-- hermes-selected-context -->\n"
+
+
+def _quoted_reports(text):
+    """Openings of the updates a reply quotes (static/messages.js writes the marker)."""
+    for block in text.replace("\r\n", "\n").split(_QUOTE_MARK)[1:]:
+        lines = []
+        for line in block.split("\n"):
+            if not line.startswith(">"):
+                break
+            lines.append(line[1:])
+        yield _opening("\n".join(lines))
+
+
+def _opening(text):
+    return " ".join(text.split())[:300]
 
 
 def _results(session, link, popup=None, *, org_fields=None):
     notifications = popup is not None
     seen = set()
+    # A reply belongs to the update it quotes, otherwise to the last one before it.
+    # The turn that is still running lives outside the saved messages.
+    quotes, replied = set(), False
+
+    def note_reply(text):
+        nonlocal replied
+        if isinstance(text, list):
+            text = "\n".join(str(part.get("text") or "") for part in text if isinstance(part, dict))
+        if not isinstance(text, str) or not text.strip():
+            return
+        found = set(_quoted_reports(text))
+        quotes.update(found)
+        replied = replied or not found
+
+    note_reply(getattr(session, "pending_user_message", None))
     for message in reversed(session.messages):
-        if not isinstance(message, dict) or message.get("role") != "assistant":
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "user" and message.get("_source") != "bot_delegation":
+            note_reply(message.get("content"))
+        if message.get("role") != "assistant":
             continue
         run = message.get("cron_delivery")
         if not isinstance(run, dict) or run.get("job_id") != link["job_id"] or (not notifications and run.get("status") != "ok"):
@@ -55,7 +92,10 @@ def _results(session, link, popup=None, *, org_fields=None):
             continue
         seen.add(at)
         row = {"session_id": session.session_id, "profile": link["profile"],
-               "run_at": run["run_at"], "at": at.timestamp(), "body": body}
+               "run_at": run["run_at"], "at": at.timestamp(), "body": body,
+               "id": finding_id(link["profile"], link["job_id"], at.timestamp()),
+               "chatted": replied or _opening(body) in quotes}
+        replied = False
         if notifications:
             row["kind"] = link.get("kind") or "task"
         if org_fields is not None:
@@ -65,38 +105,58 @@ def _results(session, link, popup=None, *, org_fields=None):
         yield row
 
 
-def _personal_results(email, allowed_profile, *, org=False):
-    scout_jobs = {}
-    homes = dict(cron_bots.store_homes()) if org else {}
-    project_access = session_access_checker(email)
+def eligible_scout_chat(session, key, sid, email, project_access):
+    if session is None or session.session_id != sid or str(session.owner_email or "").strip().lower() != email or session.archived:
+        return None
+    link = cron_bots.normalize_job_link(session.cron_job)
+    if not link or link.get("kind") != "scout" or link["profile"] != cron_bots.normalize_profile(session.profile):
+        return None
+    if cron_bots._chat_key(link["job_id"], link["profile"]) != key or project_access(session) is False:
+        return None
+    return link
 
-    def eligible(session, key, sid):
-        if session is None or session.session_id != sid or str(session.owner_email or "").strip().lower() != email or session.archived:
-            return None
-        link = cron_bots.normalize_job_link(session.cron_job)
-        if not link or link.get("kind") != "scout" or link["profile"] != cron_bots.normalize_profile(session.profile):
-            return None
-        if cron_bots._chat_key(link["job_id"], link["profile"]) != key or project_access(session) is False:
-            return None
-        return link
 
+def owned_scout_chats(email, allowed_profile):
+    """Registry candidates; eligible_scout_chat still decides on the session itself."""
     for key, entry in cron_bots._load_chats(strict=True)["chats"].items():
         if not isinstance(entry, dict) or str(entry.get("owner_email") or "").strip().lower() != email:
             continue
         sid = entry.get("session_id")
         profile, separator, _ = key.partition("/")
-        if not separator or not is_safe_session_id(sid) or not allowed_profile(profile):
-            continue
+        if separator and is_safe_session_id(sid) and allowed_profile(profile):
+            yield key, sid, profile
+
+
+def profile_gate(handler):
+    from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
+
+    allowed = {}
+    isolated = _is_isolated_profile_mode()
+
+    def allowed_profile(profile):
+        if profile not in allowed:
+            allowed[profile] = ((not isolated or _session_visible_to_active_profile(profile, handler))
+                                and _chat_profile_target_allowed(handler, profile))
+        return allowed[profile]
+    return allowed_profile
+
+
+def _personal_results(email, allowed_profile, *, org=False):
+    scout_jobs = {}
+    homes = dict(cron_bots.store_homes()) if org else {}
+    project_access = session_access_checker(email)
+
+    for key, sid, profile in owned_scout_chats(email, allowed_profile):
         try:
             metadata = get_session(sid, metadata_only=True)
         except KeyError:
             continue
-        if eligible(metadata, key, sid):
+        if eligible_scout_chat(metadata, key, sid, email, project_access):
             try:
                 session = get_session_for_scan(sid)
             except KeyError:
                 continue
-            link = eligible(session, key, sid)
+            link = eligible_scout_chat(session, key, sid, email, project_access)
             if not link:
                 continue
             fields = None
@@ -132,6 +192,7 @@ def _task_notice(job, home, fields, popup, ledger):
         return None
     row = {**fields, "session_id":"", "profile":fields["store"], "body":"",
             "kind":"scout" if job.get("managed_by") == "scout" else "task",
+            "id":finding_id(fields["store"], job["id"], at.timestamp()),
             "run_at":job["last_run_at"], "at":at.timestamp(), "delivery_failed":delivery_failed,
             "status":"ok" if success and not delivery_failed else "error"}
     _add_run_details(row, job, home, popup)
@@ -252,9 +313,7 @@ def _latest_scouts(source):
     return sorted(latest.values(), key=lambda row: (row["at"], row["session_id"]), reverse=True)
 
 
-def handle(handler, *, watch=False, org=False, scouts=False, before=None):
-    from api.routes import _chat_profile_target_allowed, _is_isolated_profile_mode, _session_visible_to_active_profile
-
+def handle(handler, *, watch=False, org=False, scouts=False, before=None, history=False, bot=None):
     email = str(request_owner_email(handler) or "").strip().lower()
     payload = {"findings": [], **({"scout_findings": []} if org else {})}
     if not email:
@@ -267,18 +326,18 @@ def handle(handler, *, watch=False, org=False, scouts=False, before=None):
             return bad(handler, "Invalid findings cursor", 400)
         cursor = (stamp.timestamp(), sid)
     next_before = None
-    allowed = {}
-    isolated = _is_isolated_profile_mode()
-
-    def allowed_profile(profile):
-        if profile not in allowed:
-            allowed[profile] = ((not isolated or _session_visible_to_active_profile(profile, handler))
-                                and _chat_profile_target_allowed(handler, profile))
-        return allowed[profile]
+    allowed_profile = profile_gate(handler)
 
     try:
+        done = handled(email)
+
+        def still_open(rows):
+            return (row for row in rows if row["id"] not in done)
+
+        # Pick the newest runs first, then drop handled ones. Ticking off an
+        # update must never bring an older one back to the front.
         if scouts:
-            rows = _latest_scouts(_personal_results(email, allowed_profile, org=True))
+            rows = list(still_open(_latest_scouts(_personal_results(email, allowed_profile, org=True))))
         elif org:
             from api.cron_scope import caller_sees_cron_profile
             from api.governance.enforce import _request_identity, identity_has_permission
@@ -288,33 +347,51 @@ def handle(handler, *, watch=False, org=False, scouts=False, before=None):
             def can_read_job(profile, job):
                 return can_read_tasks and caller_sees_cron_profile(handler, profile, job["id"], job=job)
 
-            rows = _org_recent(_notification_results(email, allowed_profile, org=True, can_read_job=can_read_job))
-            payload["scout_findings"] = _org_recent(_personal_results(email, allowed_profile, org=True))
+            rows = list(still_open(_org_recent(_notification_results(email, allowed_profile, org=True, can_read_job=can_read_job))))
+            payload["scout_findings"] = list(still_open(_org_recent(_personal_results(email, allowed_profile, org=True))))
         elif watch:
-            rows = nlargest(30, _notification_results(email, allowed_profile),
+            rows = nlargest(30, still_open(_notification_results(email, allowed_profile)),
                             key=lambda row: (row["at"], row["session_id"]))
+        elif history:
+            # Everything, handled or not. Bots to choose from do not depend on the page.
+            def order(row):
+                return row["at"], row["session_id"]
+
+            source = list(_personal_results(email, allowed_profile, org=True))
+            payload["bots"] = sorted({row["responsible"] for row in source})
+            rows = nlargest(HISTORY_LIMIT + 1, (r for r in source if (not bot or r["responsible"] == bot)
+                                                and (not cursor or order(r) < cursor)), key=order)
+            if len(rows) > HISTORY_LIMIT:
+                rows.pop()
+                next_before = f"{rows[-1]['run_at']}|{rows[-1]['session_id']}"
+            for row in rows:
+                row["handled"] = row["id"] in done
         else:
             # The cursor only narrows the owner's current authorised results.
             # Tie-break on chat ID so simultaneous deliveries survive page boundaries.
             def order(row):
                 return row["at"], row["session_id"]
 
-            source = _personal_results(email, allowed_profile)
+            source = still_open(_personal_results(email, allowed_profile))
             rows = nlargest(HOME_LIMIT + 1, (r for r in source if not cursor or order(r) < cursor), key=order)
             if len(rows) > HOME_LIMIT:
                 rows.pop()
                 next_before = f"{rows[-1]['run_at']}|{rows[-1]['session_id']}"
         redact = bool(load_settings().get("api_redact_enabled", True))
         labels = {}
+        bots = payload.pop("bots", None)
         payload["findings"] = rows
         for row in chain.from_iterable(payload.values()):
             profile = row.get("responsible", row["profile"])
-            if org or scouts:
+            if org or scouts or history:
                 row["job_name"] = _redact_text(row["job_name"], _enabled=redact)
             if profile not in labels:
                 labels[profile] = _redact_text(cron_bots.bot_label(profile), _enabled=redact)
             row["bot"] = labels[profile]
             row["body"] = delivery._truncate_body(_redact_text(row["body"], _enabled=redact))
+        if bots is not None:
+            payload["bots"] = [{"id": name, "label": labels.get(name) or _redact_text(cron_bots.bot_label(name), _enabled=redact)}
+                               for name in bots]
         if next_before:
             payload["next_before"] = next_before
         return j(handler, payload, extra_headers={"Cache-Control": "private, no-store"})

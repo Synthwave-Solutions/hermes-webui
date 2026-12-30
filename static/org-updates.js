@@ -44,7 +44,7 @@
         <div class="sp-bot-message"><small>${esc(row.job_name || w(row.kind === 'scout' ? 'job_scout' : 'job_task'))}${row.failed || row.status === 'ok' ? ' · '+esc(w(row.failed ? 'job_failed' : 's_done')) : ''}</small>
           ${row.failed ? '<p class="wp-finding-preview">'+esc(row.body)+'</p>' : view.brief(row.body)}
           ${view.facts(row)}</div>
-        <footer>${view.scoutControl(row)}<button type="button" class="om-link" data-read>${esc(w('findings_read'))}</button>
+        <footer>${window.SPScoutStatus?.doneButton(row,'data-finding-done') || ''}${view.scoutControl(row)}<button type="button" class="om-link" data-read>${esc(w('findings_read'))}</button>
         <button type="button" class="sm-btn" data-chat>${esc(w(row.session_id ? 'findings_chat' : 'view_result_task'))}</button></footer>
         ${rows.length > 1 ? `<nav><button type="button" data-step="-1" aria-label="${esc(w('bubble_prev'))}" ${index === 0 ? 'disabled' : ''}>${li('chevron-left',16)}</button><span aria-live="polite">${index + 1} / ${rows.length}</span><button type="button" data-step="1" aria-label="${esc(w('bubble_next'))}" ${index === rows.length - 1 ? 'disabled' : ''}>${li('chevron-right',16)}</button></nav>` : ''}`;
       position();
@@ -64,6 +64,7 @@
         next?.focus({preventScroll:true}); return;
       }
       const row = rows[index]; close(true);
+      if (button.hasAttribute('data-finding-done')) void window.SPScoutStatus.mark(row);
       if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
       if (button.hasAttribute('data-read')) view.read(row, anchor || button, rows);
       if (button.hasAttribute('data-chat')) void view.discuss(row, anchor || button);
@@ -101,15 +102,17 @@
   // Both charts and the directory read the same personal reports and refresh while visible.
   function watchFeeds(host, update, failed, dispose) {
     const key = scope();
-    let signature, busy = false;
+    let signature, busy = false, again = false;
     const active = () => host.isConnected && key === scope() && window.SynthPulseWorkspace?.allowed('chat');
     async function refresh() {
-      if (busy || !active()) return;
+      if (busy) { again = true; return; }
+      if (!active()) return;
       busy = true;
       try {
-        const data = await request(key);
+        const data = {...await request(key)};
         if (!active()) return;
         if (!Array.isArray(data.findings)) throw new Error();
+        for (const feed of ['findings','scout_findings']) data[feed] = window.SPScoutStatus?.filter(data[feed] || []) || data[feed];
         const stamp = JSON.stringify(data);
         if (stamp !== signature) {
           update({alerts:data.findings.map(project), scouts:(data.scout_findings || []).map(project)});
@@ -117,10 +120,15 @@
         }
       } catch (_) {
         if (active()) { signature = undefined; failed(refresh); }
-      } finally { busy = false; }
+      } finally {
+        busy = false;
+        if (again) { again = false; void refresh(); }
+      }
     }
+    const handled = () => { void refresh(); };
+    document.addEventListener('sp-finding-handled', handled);
     function tick() {
-      if (!active()) { dispose(); return; }
+      if (!active()) { document.removeEventListener('sp-finding-handled', handled); dispose(); return; }
       if (!document.hidden && host.getClientRects().length) void refresh();
       setTimeout(tick, 60000);
     }
@@ -228,6 +236,7 @@
     section.setAttribute('aria-label', w('bot_updates'));
     section.innerHTML = `<header class="wp-card-head"><h3>${esc(w('bot_updates'))}</h3><select hidden aria-label="${esc(w('org_filter'))}"></select></header>
       <div class="om-seg sp-org-feed-picker" role="group" hidden aria-label="${esc(w('bot_updates'))}"><button type="button" data-feed="alerts">${esc(w('org_notifications'))}</button><button type="button" data-feed="scouts">${esc(w('findings'))}</button></div>
+      <div class="sp-activity" data-scout-activity role="group" hidden></div>
       <div class="wp-findings-list"></div><p class="wp-findings-note" role="status"></p><button type="button" class="om-link sp-feed-more" hidden></button>`;
     root.insertBefore(section, before || null);
     const select = section.querySelector('select'), list = section.querySelector('.wp-findings-list');
@@ -242,6 +251,7 @@
       for (const button of picker.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.feed === selection.feed));
       const matches = feeds[selection.feed].filter(row => !select.value || row.responsible === select.value);
       list.innerHTML = matches.slice(0, selection.limit).map((row, i) => view.card(row, i)).join('');
+      window.SPScoutStatus?.paint();
       list.hidden = !matches.length;
       note.hidden = !!matches.length;
       note.textContent = matches.length ? '' : w(selection.feed === 'scouts' ? 'findings_empty' : 'org_empty');
@@ -251,6 +261,7 @@
         const button = event.target.closest('button'), card = button?.closest('[data-finding-index]');
         if (!card || key !== scope() || !window.SynthPulseWorkspace?.allowed('chat')) return;
         const row = matches[Number(card.dataset.findingIndex)];
+        if (button.hasAttribute('data-finding-done')) void window.SPScoutStatus.mark(row);
         if (button.hasAttribute('data-finding-live')) void view.listenFinding(row);
         if (button.hasAttribute('data-finding-read')) view.read(row, button, matches);
         if (button.hasAttribute('data-finding-chat')) void view.discuss(row, button);

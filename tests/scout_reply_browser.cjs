@@ -75,3 +75,27 @@ test('a refused conversation keeps the text, and drafts belong to one update', a
   assert.equal(await field.inputValue(), 'Please send it');
   assert.deepEqual(errors, []);
 });
+
+test('a discussed update reopens its conversation, also right after replying', async t => {
+  const {page, errors, field, frame, next} = await open(t, 'window.SPPaneAsk=async x=>{parent.ASKED.push(x);return true;};window.SPPaneShow=async x=>{parent.ASKED.push({show:x});return true;}');
+  await field.fill('Go');
+  await field.press('Enter');
+  await page.locator('dialog .wp-reader-reply').waitFor({state:'hidden'});
+  await page.click('dialog [data-reader-close]');
+  await page.click('main [data-finding-index="0"] [data-finding-read]');
+  await page.waitForFunction(() => ASKED.length === 2);
+  assert.deepEqual(await page.evaluate(() => ASKED[1]), {show:{sid:'id0', runAt:'2026-01-01'}});
+  await page.locator('dialog .wp-reader-reply').waitFor({state:'hidden'});
+  assert.ok((await frame.boundingBox()).height > 300);
+  await next.click();
+  assert.equal(await frame.count(), 0);
+  assert.ok(await field.isVisible());
+  // The server knows about conversations from another device or an earlier day.
+  await page.click('dialog [data-reader-close]');
+  await page.evaluate(() => { const old = api; window.api = async url => { const r = await old(url); r.findings?.forEach(x => { x.chatted = x.bot === 'B'; }); return r; }; SPWorkplace.render(document.querySelector('main')); });
+  await page.waitForTimeout(200);
+  await page.click('main [data-finding-index="1"] [data-finding-read]');
+  await page.waitForFunction(() => ASKED.length === 3);
+  assert.equal(await page.evaluate(() => ASKED[2].show.sid), 'id1');
+  assert.deepEqual(errors, []);
+});
