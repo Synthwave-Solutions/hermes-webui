@@ -59,13 +59,13 @@ Object.assign(globalThis,{window:globalThis,S:{activeProfile:'alpha',session:nul
  },
 });
 vm.runInThisContext(block(sessions,'function _restoreComposerDraft(','// Clear the saved draft'));
-if(panels.includes('function _resetWorkspaceListState('))vm.runInThisContext(block(panels,'function _resetWorkspaceListState(','async function loadWorkspaceList(){'));
+if(panels.includes('function _resetWorkspaceListState('))vm.runInThisContext(block(panels,'function _resetWorkspaceListState(','async function loadWorkspaceList(opts){'));
 vm.runInThisContext(block(terminal,'function syncTerminalBackendState(','function focusComposerTerminalInput'));
 vm.runInThisContext(block(terminal,'async function _startComposerTerminal(','async function toggleComposerTerminal'));
 vm.runInThisContext(block(commands,'async function cmdTerminal(){','async function cmdNew(){'));
 vm.runInThisContext(block(sessions,'async function _switchProfileForSessionLoad(','async function loadSession('));
 vm.runInThisContext(block(panels,'async function switchToProfile(name)','function openProfileCreate'));
-vm.runInThisContext(block(panels,'async function loadWorkspaceList(){','function _setWorkspaceDropdownOpenState'));
+vm.runInThisContext(block(panels,'async function loadWorkspaceList(opts){','function _setWorkspaceDropdownOpenState'));
 vm.runInThisContext(block(boot,'  async function _finishBootAfterNewerSessionActivation(){','  if(window.i18nReady)'));
 const tail=block(boot,'  // Start independent boot fetches','})().catch(e=>{');
 const flush=async()=>{for(let n=0;n<50;n++)await Promise.resolve();};

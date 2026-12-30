@@ -22,7 +22,7 @@ def test_terminal_is_opened_by_slash_command_not_permanent_composer_icon():
     assert 'id="btnTerminalToggle"' not in html
     assert "name:'terminal'" in commands_js
     assert "fn:cmdTerminal" in commands_js
-    assert "api('/api/workspaces')" in commands_js
+    assert "api('/api/workspaces'" in commands_js
     assert "await newSession()" in commands_js
     assert "toggleComposerTerminal(true)" in commands_js
     assert 'id="terminalViewport"' in html
@@ -169,8 +169,8 @@ def test_terminal_slash_command_preflights_remote_backend_before_session_create(
     assert "await loadWorkspaceList()" in cmd_block
     assert "S.terminalBackendKnown!==true" in cmd_block
     panels_js = _read("static/panels.js")
-    loader_block = panels_js.split("async function loadWorkspaceList()", 1)[1].split("function _setWorkspaceDropdownOpenState", 1)[0]
-    assert "api('/api/workspaces')" in loader_block
+    loader_block = panels_js.split("async function loadWorkspaceList(opts)", 1)[1].split("function _setWorkspaceDropdownOpenState", 1)[0]
+    assert "api('/api/workspaces'" in loader_block
     assert "syncTerminalBackendState(data)" in loader_block
     assert "data&&data.terminal_remote_backend" in cmd_block
     assert "_terminalRemoteBackendUnsupportedMessage" in cmd_block
