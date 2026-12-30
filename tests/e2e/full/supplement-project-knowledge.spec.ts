@@ -96,7 +96,7 @@ async function createBot(page: Page, name: string) {
 
 async function knowledge(page: Page, name: string) {
   await open(page, 'profiles');
-  await page.locator('#profilesPanel').getByText(name, {exact: true}).click();
+  await page.getByRole('button', {name: name + ' · Overview', exact: true}).click();
   await page.getByRole('button', {name: 'Edit bot', exact: true}).click();
   await page.locator('#builderTab4').click();
   await expect(page.locator('[data-knowledge-save]')).toBeVisible();
@@ -282,6 +282,7 @@ test('SUPPLEMENT PROJECT KNOWLEDGE bot catalogs search deselection and foreign d
   try {
     await open(member.page, 'profiles');
     await expect(member.page.locator('#profilesPanel').getByText(alpha, {exact: true})).toHaveCount(0);
+    await expect(member.page.getByRole('button', {name: alpha + ' · Overview', exact: true})).toHaveCount(0);
     for (const name of [alpha, beta]) {
       const denied = await api(member.page, '/api/bots/knowledge?profile=' + name);
       expect(denied.status).toBe(403); expect(JSON.stringify(denied.body)).not.toContain('-only.txt');
@@ -311,7 +312,7 @@ test('SUPPLEMENT PROJECT KNOWLEDGE concurrent bot editors reject stale selection
     await capture(other.page, 'stale-document-selection-conflict', info);
     // Use the visible editor Cancel and Edit controls to obtain a fresh revision.
     await other.page.locator('#btnCancelProfileDetail').click();
-    await other.page.locator('#profilesPanel').getByText(name, {exact: true}).click();
+    await other.page.getByRole('button', {name: name + ' · Overview', exact: true}).click();
     await other.page.getByRole('button', {name: 'Edit bot', exact: true}).click();
     await other.page.locator('#builderTab4').click();
     await expect(docChip(other.page, first)).toBeVisible();

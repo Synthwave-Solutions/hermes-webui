@@ -20,8 +20,8 @@ for (const outcome of ['available','inaccessible'] as const) {
   });
   const holdRestore=async(route:Route)=>{
    const url=new URL(route.request().url());
-   const phaseMatches=outcome==='inaccessible'?url.searchParams.get('include')==='journal_snapshot':!url.searchParams.has('include');
-   if(!held&&phaseMatches&&url.pathname==='/api/session'&&url.searchParams.get('session_id')===oldSid&&url.searchParams.get('messages')==='0'){
+   const phaseMatches=outcome==='inaccessible'?url.searchParams.get('include')==='journal_snapshot':!url.searchParams.has('include')&&url.searchParams.get('messages')==='0';
+   if(!held&&phaseMatches&&url.pathname==='/api/session'&&url.searchParams.get('session_id')===oldSid){
     held=true;const response=await route.fetch();heldStatus=response.status();entered();
     await released;await route.fulfill({response});return;
    }
@@ -29,7 +29,7 @@ for (const outcome of ['available','inaccessible'] as const) {
   };
   await page.route('**/api/session?**',holdRestore);
   try{
-   await page.goto('/');await waiting;await expect(page.locator('#msg')).toBeVisible();
+   await page.goto('/?view=chat');await waiting;await expect(page.locator('#msg')).toBeVisible();
    const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/session/new'&&r.request().method()==='POST');
    await page.locator('#btnNewChat').click();const response=await created;expect(response.status()).toBe(200);
    const next=(await response.json()).session;expect(next.session_id).not.toBe(oldSid);

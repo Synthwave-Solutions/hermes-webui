@@ -6,7 +6,7 @@ test.describe('organisation admin modules',()=>{
  test('read-only catalogue, bilingual copy, responsive layouts and draft preservation',async({page},info)=>{
   await open(page);await ready(page);await page.locator('#msg').fill('QA modules draft remains unchanged');
   await page.screenshot({path:info.outputPath('modules-before-chat.png'),fullPage:true});
-  await page.locator('.rail-btn[data-panel="modules"]').click();await expect(page.locator('.module-card')).toHaveCount(10);
+  await page.locator('.rail-btn[data-panel="modules"]').click();await expect(page.locator('.module-card')).toHaveCount(11);
   await expect(page.locator('[data-module-id="office_apps"]')).toContainText('Office apps with AI');
   const post:string[]=[];page.on('request',r=>{if(r.method()==='POST')post.push(r.url());});
   await page.locator('[data-module-id="knowledge_base"] summary').first().click();await expect(page.locator('[data-module-id="knowledge_base"]')).toContainText('service contact');

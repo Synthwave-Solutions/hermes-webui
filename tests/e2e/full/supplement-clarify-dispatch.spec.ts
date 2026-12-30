@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {Page} from '@playwright/test';
-import {test, expect, open, api, auth, session, capture} from './fixtures';
+import {test, expect, open, api, auth, session, capture,go} from './fixtures';
 
 function providerRows(){
  const file=path.join(path.dirname(auth.workspace),'provider-evidence.jsonl');
@@ -118,7 +118,7 @@ test('SUPPLEMENT CLARIFY DISPATCH real Kanban worker claims completes and remain
   expect(completed.runs[0].metadata.worker_session_id).toBeTruthy();
   expect(completed.events.some((event:any)=>event.kind==='claimed')).toBe(true);expect(completed.events.some((event:any)=>event.kind==='completed')).toBe(true);
   await page.locator('#kanbanRefreshBtn').click();await card(page,worker).click();await expect(preview(page)).toContainText('QA_KANBAN_WORKER_DONE');
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();expect((await detail(page,worker,board)).task.status).toBe('done');
+  await page.reload();await go(page,'kanban');expect((await detail(page,worker,board)).task.status).toBe('done');
   await info.attach('real-dispatch-mixed-bulk-readback',{body:JSON.stringify({dispatchResult,bulkResult,running,completed,blocked:await detail(page,blocked,board),good:await detail(page,good,board)}),contentType:'application/json'});
   await capture(page,'worker-completed-and-bulk-refusal',info);
  }finally{expect((await api(page,'/api/kanban/boards/default/switch',{})).status).toBe(200);}

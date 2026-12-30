@@ -1,5 +1,5 @@
 import type {Page, Route} from '@playwright/test';
-import {test, expect, open, api} from './fixtures';
+import {test, expect, open, api,go} from './fixtures';
 
 const preview=(page:Page)=>page.locator('#kanbanTaskPreview');
 const card=(page:Page,id:string)=>page.locator('#kanbanBoard .kanban-card[data-kanban-task-id="'+id+'"]');
@@ -16,7 +16,7 @@ async function seed(page:Page){
  }
  const [parent,child,other]=ids;
  expect((await api(page,'/api/kanban/links?board='+board,{parent_id:parent,child_id:child})).status).toBe(200);
- await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();
+ await page.reload();await go(page,'kanban');
  await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(board);
  await card(page,child).click();await expect(preview(page).locator('.kanban-detail-links [data-i18n="kanban_remove_dependency"]')).toHaveCount(1);
  const removed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/kanban/links/delete'&&r.request().method()==='POST');
@@ -56,7 +56,7 @@ test('SUPPLEMENT KANBAN DEPENDENCY DRAFT a late live refresh preserves re-add in
   await expect(preview(page).locator('.kanban-detail-links [data-i18n="kanban_remove_dependency"]')).toHaveCount(1);
   await expect(page.locator('#kanbanDependencyInput')).toHaveValue('');
   expect(submissions).toEqual([{parent_id:parent,child_id:child}]);expect((await readTask(page,board,child)).links.parents).toEqual([parent]);
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await card(page,child).click();
+  await page.reload();await go(page,'kanban');await card(page,child).click();
   await expect(preview(page).locator('.kanban-detail-links')).toContainText(parent);await expect(page.locator('#kanbanDependencyInput')).toHaveValue('');
   await info.attach('dependency-draft-refresh-readback',{body:JSON.stringify({board,parent,child,submissions,parents:(await readTask(page,board,child)).links.parents}),contentType:'application/json'});
  }finally{release();expect((await api(page,'/api/kanban/boards/default/switch',{})).status).toBe(200);}

@@ -40,13 +40,16 @@ test('US-SP-GOV-ADMIN-USERS role and group assignment persists cancel preserves 
 });
 
 test('US-SP-GOV-ADMIN-APPROVAL actual denied route becomes admin approval then grants one route while rejection and replay remain bounded',async({page,browser},info)=>{
+ test.setTimeout(90000);
  await open(page);const email='govrequest@example.test';const entry={roles:['member'],access_level:'user',access_mode:'whitelist',grants:{permissions:['*'],profiles:['*'],routes:[],skills:{view:['*'],load:['*']}}};
  expect((await write(page,'/api/governance/users/update',{email,entry})).status).toBe(200);
  const requester=await browser.newContext({baseURL:auth.base_url});await requester.addCookies([{name:auth.cookie_name,value:auth.cookies.govrequest,url:auth.base_url}]);
  try {
   for(const [route,decision] of [['/api/skills','approve'],['/api/skills/usage','reject']] as const){
    const response=await requester.request.get(route);expect(response.status()).toBe(403);expect((await response.json()).reason).toBe('route_not_allowed');
-   await tab(page,'approvals');const key=email+'|route|'+route;const button=page.locator(`[data-gov-approval="${decision}"]`).and(page.locator('[data-key='+JSON.stringify(key)+']'));await expect(button).toBeVisible();
+   const key=email+'|route|'+route;const button=page.locator(`[data-gov-approval="${decision}"]`).and(page.locator('[data-key='+JSON.stringify(key)+']'));
+   // The server may replay the previous queue for up to 15 seconds (api/poll_memo.py), so reopen it until the request is listed.
+   await expect(async()=>{await tab(page,'approvals');await expect(button).toBeVisible({timeout:2000});}).toPass({timeout:25000});
    await denied(browser,[['/api/governance/approvals/decide',{kind:'grant',key,decision}]]);
    const requestRow=button.locator('xpath=ancestor::tr');const explanation=requestRow.locator('details.gov-explain').filter({has:page.locator('summary .gov-explain-toggle',{hasText:'What this grants'})});await explanation.locator('summary').click();await expect(explanation.locator('.gov-explain-body')).toBeVisible();await capture(page,'pending-'+decision,info);
    const decided=page.waitForResponse(r=>r.url().endsWith('/api/governance/approvals/decide')&&r.request().method()==='POST');await button.click();expect((await decided).status()).toBe(200);await expect(button).toHaveCount(0);
@@ -54,7 +57,8 @@ test('US-SP-GOV-ADMIN-APPROVAL actual denied route becomes admin approval then g
    const user=(await api(page,'/api/governance/users')).body.users[email];if(decision==='approve')expect(user.grants.routes).toContain(route);else expect(user.grants.routes).not.toContain(route);
    expect((await api(page,'/api/governance/approvals/decide',{kind:'grant',key,decision})).status).toBe(409);
    const file=path.join(path.dirname(path.resolve(process.env.QA_SESSIONS!)),'home','dashboard-governance-audit.jsonl');const events=fs.readFileSync(file,'utf8').trim().split('\n').map(x=>JSON.parse(x));expect(events.some(e=>e.event==='approval_decision'&&e.extra?.key==='grant:'+key&&e.extra?.op==='approvals.'+decision)).toBe(true);
-   await page.reload();await tab(page,'approvals');await expect(page.locator('[data-gov-approval][data-key='+JSON.stringify(key)+']')).toHaveCount(0);
+   // Wait for the rendered queue: an unfinished read would also show no row.
+   await page.reload();await tab(page,'approvals');await expect(page.locator('#govPaneApprovals table.gov-table')).toBeVisible();await expect(page.locator('[data-gov-approval][data-key='+JSON.stringify(key)+']')).toHaveCount(0);
   }
  }finally{await requester.close();}
 });

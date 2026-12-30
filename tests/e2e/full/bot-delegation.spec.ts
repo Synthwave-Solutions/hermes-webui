@@ -23,7 +23,7 @@ test('US-SP-BOT-HANDOFF delegates through real engine and replies in the same ch
  // The task row and its tooltip use display names; persisted metadata above keeps the exact profile IDs.
  const author=page.locator('.msg-author.sp-handoff-author').first();
  await expect(author).toBeVisible();
- await expect(author).toHaveAttribute('title','Standard bot ↪ Research');
+ await expect(author).toHaveAttribute('title','SynthPulse ↪ Research');
  await expect(author).not.toContainText('qa-research');
  await expect(page.locator('details.sp-handoff-task').first()).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('handoff-desktop.png'),fullPage:true});

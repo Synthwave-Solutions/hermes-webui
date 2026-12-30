@@ -1,11 +1,11 @@
-import {test, expect, open, api, auth} from './fixtures';
+import {test, expect, open, api, auth, selectPicker} from './fixtures';
 
 test('SUPPLEMENT APPEARANCE rejected automatic preference sync preserves local rendering without uncaught promises', async ({page, context}) => {
   await open(page,'governance');await page.locator('[data-gov-tab="users"]').click();
   const email='climcp@example.test', original=(await api(page,'/api/governance/users')).body.users[email];
   await page.locator('#govPaneUsers tr').filter({hasText:email}).getByRole('button',{name:'Edit',exact:true}).click();
   await page.locator('details.gov-access-details').nth(1).locator('summary').click();
-  await page.locator('#govUserDenySettingsWriteInput').fill('appearance');await page.locator('#govUserDenySettingsWriteInput').press('Enter');await page.locator('#govUserDenySettingsWriteInput').press('Escape');
+  await selectPicker(page,'govUserDenySettingsWriteInput','appearance');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/governance/users/update'&&r.request().method()==='POST');await page.locator('#govUserSave').click();expect((await saved).status()).toBe(200);
   try {
     await context.addCookies([{name:auth.cookie_name,value:auth.cookies.climcp,url:auth.base_url,httpOnly:true,sameSite:'Lax'}]);

@@ -58,7 +58,10 @@ export function picker(page: Page, inputId: string) {
 }
 export async function selectPicker(page: Page, inputId: string, value: string) {
   const root = picker(page, inputId);
-  await root.getByRole('combobox').click();
+  // Open with the keyboard: once a picker holds several chips, the middle of the
+  // control can be a chip's remove button and a click there removes that chip.
+  await expect(root.getByRole('combobox')).toBeVisible();
+  await root.getByRole('combobox').press('Enter');
   const menu = page.locator('.sp-picker-menu[role="listbox"]');
   await menu.getByRole('textbox', {name:'Search', exact:true}).fill(value);
   // Custom values are available only where the rendered control allows them.
@@ -70,13 +73,28 @@ export async function selectPicker(page: Page, inputId: string, value: string) {
 export async function open(page: Page, panel = 'chat') {
   await page.goto('/?view=chat');
   await expect(page.locator('#msg')).toBeVisible();
-  if (panel !== 'chat') await page.locator(`.rail-btn[data-panel="${panel}"]`).click();
+  if (panel !== 'chat') await go(page, panel);
+}
+// These screens no longer have a button in the navigation rail: Kanban opens from
+// Projects, spaces from the composer and to-dos beside the chat. The panels exist
+// unchanged, so the specs that cover them open the panel itself.
+const OFF_RAIL = new Set(['kanban', 'logs', 'todos', 'workspaces']);
+export async function go(page: Page, panel: string) {
+  if (!OFF_RAIL.has(panel)) { await page.locator(`.rail-btn[data-panel="${panel}"]`).click(); return; }
+  await page.waitForFunction(() => typeof (window as any).switchPanel === 'function' && typeof S !== 'undefined' && (S as any)._bootReady && Array.isArray((window as any).__GOV_ME__?.hidden_nav));
+  await page.evaluate(name => (window as any).switchPanel(name), panel);
+  await expect.poll(() => page.evaluate(() => _currentPanel)).toBe(panel);
 }
 export async function api(page: Page, url: string, data?: any) {
   return page.evaluate(async ({url,data}) => {
     const r = await fetch(url, data === undefined ? {} : { method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     return { status:r.status, body:await r.json() };
   }, {url,data});
+}
+// A first visit offers a short tour in the lower corner. Decline it, as a user would.
+export async function declineTour(page: Page) {
+  await page.addLocatorHandler(page.locator('#spHelpCard[data-kind="tour_offer"]'),
+    card => card.getByRole('button', {name:'Not now', exact:true}).click());
 }
 export async function session(page: Page) {
   await page.locator('#btnNewChat').click();

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, open, api, capture } from './fixtures';
+import { test, expect, open, api, capture,go} from './fixtures';
 
 // All mutations below are real UI actions. Read-only API calls verify the
 // resulting persisted records independently of the browser's rendered cache.
@@ -16,6 +16,8 @@ async function task(page: Page, id: string) {
 }
 
 async function saveNewCron(page: Page) {
+  // Every new job states what the work took by hand, or that it is not known.
+  await page.getByRole('checkbox',{name:'Not known yet',exact:true}).check();
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/crons/create' && r.request().method() === 'POST');
   await page.locator('#btnSaveTaskDetail').click();
   const result = await response;
@@ -179,7 +181,7 @@ test('US-SP-LIFECYCLE-KAN edit, comment, complete, archive and restore survive r
   await preview.locator('.kanban-back-btn').click();
   await expect(card).toHaveCount(0);
   await page.reload();
-  await page.locator('.rail-btn[data-panel="kanban"]').click();
+  await go(page,'kanban');
   await expect(card).toHaveCount(0);
   await page.locator('#kanbanIncludeArchived').check();
   await expect(page.locator('.kanban-column[data-status="archived"]').locator(card)).toBeVisible();
@@ -191,7 +193,7 @@ test('US-SP-LIFECYCLE-KAN edit, comment, complete, archive and restore survive r
   await page.locator('#kanbanIncludeArchived').uncheck();
   await expect(page.locator('.kanban-column[data-status="todo"]').locator(card)).toBeVisible();
   await page.reload();
-  await page.locator('.rail-btn[data-panel="kanban"]').click();
+  await go(page,'kanban');
   await expect(page.locator('.kanban-column[data-status="todo"]').locator(card)).toBeVisible();
   const persisted = await task(page, id);
   expect(persisted.task).toMatchObject({ title: renamed, status: 'todo', priority: 2, assignee: null });
@@ -235,7 +237,7 @@ test('US-SP-LIFECYCLE-KAN-DEFECT visible Done action must complete an existing T
   expect(response.status(), 'A visible Done action must accept this existing task or be unavailable before the click').toBe(200);
   expect((await task(page, id)).task.status).toBe('done');
   await page.reload();
-  await page.locator('.rail-btn[data-panel="kanban"]').click();
+  await go(page,'kanban');
   await expect(page.locator('.kanban-column[data-status="done"] .kanban-card').filter({hasText:name})).toBeVisible();
   expect((await task(page, id)).task.status).toBe('done');
 });

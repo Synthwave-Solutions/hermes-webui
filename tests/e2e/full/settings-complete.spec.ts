@@ -62,7 +62,7 @@ test('US-SP-AUTH-009 virtual authenticator registers signs in and removes an act
   // WebAuthn RP IDs are domain names. Use localhost with the same isolated
   // server, authenticating normally instead of transferring signed cookies.
   const base=auth.base_url.replace('127.0.0.1','localhost');await page.goto(base+'/login');
-  await page.locator('#pw').fill(auth.login_password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#msg')).toBeVisible();
+  await page.locator('#pw').fill(auth.login_password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#mainStudio')).toBeVisible();
   await page.locator('.rail-btn[data-panel="settings"]').click();await page.locator('[data-settings-section="system"]').click();
   await expect(page.locator('#btnRegisterPasskey')).toBeEnabled();await page.locator('#btnRegisterPasskey').click();
   await expect(page.locator('#passkeyList')).toContainText('This device');
@@ -70,7 +70,7 @@ test('US-SP-AUTH-009 virtual authenticator registers signs in and removes an act
   await page.locator('#btnSignOut').click();await expect(page).toHaveURL(/\/login/);await expect(page.locator('#passkey-login')).toBeVisible();
   const credentials=await cdp.send('WebAuthn.getCredentials',{authenticatorId});
   expect(credentials.credentials).toHaveLength(1);expect(credentials.credentials[0].rpId).toBe('localhost');
-  await page.locator('#passkey-login').click();await expect(page.locator('#msg')).toBeVisible();
+  await page.locator('#passkey-login').click();await expect(page.locator('#mainStudio')).toBeVisible();
   const me=await api(page,'/api/governance/me');expect(me.status).toBe(200);expect(JSON.stringify(me.body)).toContain('admin@example.test');
   await page.locator('.rail-btn[data-panel="settings"]').click();await page.locator('[data-settings-section="system"]').click();await page.locator('#passkeyList').getByRole('button',{name:'Remove',exact:true}).click();await page.locator('#appDialogCancel').click();await expect(page.locator('#passkeyList')).toContainText('This device');
   await page.locator('#passkeyList').getByRole('button',{name:'Remove',exact:true}).click();await page.locator('#appDialogConfirm').click();await expect(page.locator('#passkeyList')).toContainText('No passkeys registered.');

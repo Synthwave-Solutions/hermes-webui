@@ -1,4 +1,4 @@
-import {test, expect, open, api} from './fixtures';
+import {test, expect, open, api,go} from './fixtures';
 
 test('SUPPLEMENT KANBAN EDIT FOCUS delayed initial focus cannot redirect priority typing into the saved title', async ({page}, info) => {
   await page.addInitScript(() => {
@@ -30,7 +30,7 @@ test('SUPPLEMENT KANBAN EDIT FOCUS delayed initial focus cannot redirect priorit
   const id = seeded.body.task.id;
   try {
     await page.reload();
-    await page.locator('.rail-btn[data-panel="kanban"]').click();
+    await go(page,'kanban');
     await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(board);
     await page.locator(`.kanban-card[data-kanban-task-id="${id}"]`).click();
     await page.locator('#kanbanTaskPreview .kanban-edit-btn').click();
@@ -56,7 +56,7 @@ test('SUPPLEMENT KANBAN EDIT FOCUS delayed initial focus cannot redirect priorit
     expect(persisted.body.task).toMatchObject({title:renamed, body, priority:2, status:'todo', assignee:null});
     await expect(page.locator('#kanbanTaskPreview .kanban-task-preview-title')).toHaveText(renamed);
     await page.reload();
-    await page.locator('.rail-btn[data-panel="kanban"]').click();
+    await go(page,'kanban');
     await page.locator(`.kanban-card[data-kanban-task-id="${id}"]`).click();
     await page.locator('#kanbanTaskPreview .kanban-edit-btn').click();
     await expect(page.locator('#kanbanTaskModalTitleInput')).toHaveValue(renamed);

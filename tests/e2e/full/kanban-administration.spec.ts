@@ -1,5 +1,5 @@
 import type {Browser, Page} from '@playwright/test';
-import {test, expect, open, api, auth, capture} from './fixtures';
+import {test, expect, open, api, auth, capture,go} from './fixtures';
 
 const uid=(prefix:string)=>prefix+'-'+Date.now();
 const preview=(page:Page)=>page.locator('#kanbanTaskPreview');
@@ -61,7 +61,7 @@ test('US-SP-KAN-ADMIN-BOARDS create validate cancel rename switch archive persis
  expect((await api(page,'/api/kanban/boards')).body.boards.some((x:any)=>x.name==='Cancelled board')).toBe(false);
  const name=uid('QA Board');const board=await createBoard(page,name);const renamed=name+' renamed';
  try{
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(name);
+  await page.reload();await go(page,'kanban');await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(name);
   await boardMenu(page);await page.locator('#kanbanBoardSwitcherMenu [onclick="openKanbanRenameBoard()"]').click();
   await expect(page.locator('#kanbanBoardModalSlugInput')).toBeDisabled();await page.locator('#kanbanBoardModalName').fill('Discarded rename');await page.keyboard.press('Escape');
   expect((await api(page,'/api/kanban/boards')).body.boards.find((x:any)=>x.slug===board).name).toBe(name);
@@ -69,7 +69,7 @@ test('US-SP-KAN-ADMIN-BOARDS create validate cancel rename switch archive persis
   await expect(page.locator('#kanbanBoardModalName')).toBeFocused();await page.locator('#kanbanBoardModalName').fill(renamed);await page.locator('#kanbanBoardModalDesc').fill('Saved board metadata');
   await page.locator('#kanbanBoardModalIcon').fill('🧪');await page.locator('#kanbanBoardModalColor').fill('#335577');await page.locator('#kanbanBoardModalSubmit').click();
   await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(renamed);
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(renamed);
+  await page.reload();await go(page,'kanban');await expect(page.locator('#kanbanBoardSwitcherName')).toHaveText(renamed);
   expect((await api(page,'/api/kanban/boards')).body.boards.find((x:any)=>x.slug===board)).toMatchObject({name:renamed,description:'Saved board metadata',icon:'🧪',color:'#335577'});
   await denied(browser,'/api/kanban/boards/'+board,'PATCH',{name:'Unauthorized'});await denied(browser,'/api/kanban/boards/'+board,'DELETE');
   expect((await api(page,'/api/kanban/boards')).body.boards.find((x:any)=>x.slug===board).name).toBe(renamed);
@@ -81,7 +81,7 @@ test('US-SP-KAN-ADMIN-BOARDS create validate cancel rename switch archive persis
   expect((await api(page,'/api/kanban/boards')).body.boards.some((x:any)=>x.slug===board)).toBe(true);
   await boardMenu(page);await page.locator('#kanbanBoardSwitcherMenu [onclick="archiveKanbanBoard()"]').click();
   await page.locator('#appDialogConfirm').click();await expect.poll(async()=>(await api(page,'/api/kanban/boards')).body.boards.some((x:any)=>x.slug===board)).toBe(false);
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();expect((await api(page,'/api/kanban/boards')).body.current).toBe('default');
+  await page.reload();await go(page,'kanban');expect((await api(page,'/api/kanban/boards')).body.current).toBe('default');
   await capture(page,'board-archived',info);
  }finally{await returnDefault(page);}
 });
@@ -92,7 +92,7 @@ test('US-SP-KAN-ADMIN-DEPENDENCIES add remove reject cycles and guard direct com
   const parent=await createTask(page,board,'QA pending prerequisite','triage');
   const child=await createTask(page,board,'QA pending child','todo');
   expect((await addDependency(page,parent)).status()).toBe(200);expect((await task(page,child,board)).links.parents).toEqual([parent]);
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await card(page,child).click();await expect(preview(page).locator('.kanban-detail-links')).toContainText(parent);
+  await page.reload();await go(page,'kanban');await card(page,child).click();await expect(preview(page).locator('.kanban-detail-links')).toContainText(parent);
   expect((await done(page,child)).status()).toBe(400);await expect(page.locator('#toast')).toContainText('finish its dependencies');
   expect((await task(page,child,board)).task.status).toBe('todo');expect((await task(page,child,board)).task.completed_at).toBeNull();
   await page.locator('#kanbanDependencyInput').fill(child);await preview(page).getByRole('button',{name:'Add dependency',exact:true}).click();await expect(page.locator('#toast')).toContainText('cannot depend on itself');
@@ -105,7 +105,7 @@ test('US-SP-KAN-ADMIN-DEPENDENCIES add remove reject cycles and guard direct com
   expect((await task(page,child,board)).links.parents).toEqual([parent]);expect((await task(page,child,board)).task.status).toBe('todo');
   await showTask(page,parent);expect((await done(page,parent)).status()).toBe(200);expect((await task(page,parent,board)).task.status).toBe('done');
   await showTask(page,child);expect((await done(page,child)).status()).toBe(200);
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();
+  await page.reload();await go(page,'kanban');
   for(const id of [parent,child]){await expect(page.locator('.kanban-column[data-status="done"] .kanban-card[data-kanban-task-id="'+id+'"]')).toBeVisible();expect((await task(page,id,board)).task.status).toBe('done');}
   await info.attach('dependency-completion-readback',{body:JSON.stringify({parent:await task(page,parent,board),child:await task(page,child,board)}),contentType:'application/json'});
  }finally{await returnDefault(page);}
@@ -131,7 +131,7 @@ test('US-SP-KAN-ADMIN-FILTERS exact assignee tenant mine lanes selected bulk com
   await page.locator('#kanbanOnlyMine').uncheck();await expect.poll(visible).toEqual([a,b,c].sort());
   await page.locator('#kanbanSearch').fill('QA Filter B');await expect.poll(visible).toEqual([b]);await page.locator('#kanbanSearch').fill('no-matching-task');await expect.poll(visible).toEqual([]);await page.locator('#kanbanSearch').fill('');
   await page.locator('#btnKanbanViewToggle').click();await expect.poll(async()=>(await api(page,'/api/kanban/config')).body.lane_by_profile).toBe(!initial);
-  await expect.poll(visible).toEqual([a,b,c].sort());await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();
+  await expect.poll(visible).toEqual([a,b,c].sort());await page.reload();await go(page,'kanban');
   expect((await api(page,'/api/kanban/config')).body.lane_by_profile).toBe(!initial);await expect.poll(visible).toEqual([a,b,c].sort());
   await page.locator('#btnKanbanViewToggle').click();await expect.poll(async()=>(await api(page,'/api/kanban/config')).body.lane_by_profile).toBe(initial);
   await card(page,a).click();await page.locator('#kanbanBulkStatus').selectOption('done');
@@ -158,19 +158,19 @@ test('US-SP-KAN-ADMIN-BLOCK Todo block unblock preserve reason dependency denial
   await expect.poll(async()=>(await task(page,child,board)).task.status).toBe('blocked');
   const blocked=await task(page,child,board);expect(blocked.events.some((e:any)=>e.kind==='blocked'&&e.payload?.reason==='blocked from WebUI')).toBe(true);
   expect(blocked.task.worker_pid).toBeNull();expect(blocked.task.claim_lock).toBeNull();
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await card(page,child).click();
+  await page.reload();await go(page,'kanban');await card(page,child).click();
   await expect(preview(page).locator('.kanban-detail-events')).toContainText('blocked from WebUI');
   await denied(browser,'/api/kanban/tasks/'+child+'/unblock?board='+board,'POST',{});expect((await task(page,child,board)).task.status).toBe('blocked');
   await preview(page).locator('.kanban-status-actions').getByRole('button',{name:'Unblock',exact:true}).click();await expect.poll(async()=>(await task(page,child,board)).task.status).toBe('todo');
   expect((await task(page,child,board)).links.parents).toEqual([parent]);
   await denied(browser,'/api/kanban/tasks/'+child+'?board='+board,'PATCH',{status:'blocked'});expect((await task(page,child,board)).task.status).toBe('todo');
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await expect(page.locator('.kanban-column[data-status="todo"] .kanban-card[data-kanban-task-id="'+child+'"]')).toBeVisible();
+  await page.reload();await go(page,'kanban');await expect(page.locator('.kanban-column[data-status="todo"] .kanban-card[data-kanban-task-id="'+child+'"]')).toBeVisible();
   const unblocked=await task(page,child,board);expect(unblocked.links.parents).toEqual([parent]);expect(unblocked.events.filter((e:any)=>e.kind==='unblocked')).toHaveLength(1);
   await card(page,child).click();
   // The existing second-same-cause limit must still escalate to human triage.
   const namedBlock=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/kanban/tasks/'+child+'/block');
   await preview(page).locator('.kanban-status-actions').getByRole('button',{name:'Block',exact:true}).click();expect((await namedBlock).status()).toBe(200);await expect.poll(async()=>(await task(page,child,board)).task.status).toBe('triage');
-  await page.reload();await page.locator('.rail-btn[data-panel="kanban"]').click();await expect(page.locator('.kanban-column[data-status="triage"] .kanban-card[data-kanban-task-id="'+child+'"]')).toBeVisible();
+  await page.reload();await go(page,'kanban');await expect(page.locator('.kanban-column[data-status="triage"] .kanban-card[data-kanban-task-id="'+child+'"]')).toBeVisible();
   const final=await task(page,child,board);expect(final.links.parents).toEqual([parent]);expect(final.task.block_recurrences).toBe(2);expect(final.events.some((e:any)=>e.kind==='block_loop_detected'&&e.payload?.reason==='blocked from WebUI')).toBe(true);
   await info.attach('manual-block-persistence',{body:JSON.stringify(final),contentType:'application/json'});
  }finally{await returnDefault(page);}

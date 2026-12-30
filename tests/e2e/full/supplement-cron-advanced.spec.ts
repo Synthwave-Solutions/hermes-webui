@@ -14,6 +14,7 @@ async function createForm(page:Page,name:string,prompt='QA_CRON_ADVANCED'){
  await open(page,'tasks');await page.getByRole('button',{name:'New job',exact:true}).click();
  await page.locator('#cronFormName').fill(name);await page.locator('#cronFormPrompt').fill(prompt);
  await expect(page.locator('#cronFormDeliver')).toBeEnabled();await page.locator('#cronFormDeliver').selectOption('local');
+ await page.getByRole('checkbox',{name:'Not known yet',exact:true}).check();
 }
 async function save(page:Page,endpoint='create'){
  const pending=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/crons/'+endpoint&&r.request().method()==='POST');
@@ -41,7 +42,7 @@ function eligibility(id:string,at:string){
  const copy=fs.mkdtempSync(path.join(state,'cron-due-copy-'));
  fs.mkdirSync(path.join(copy,'cron'));fs.writeFileSync(path.join(copy,'cron','jobs.json'),JSON.stringify({...store,jobs:original?[original]:[]}));
  const code=`import json,sys\nfrom datetime import datetime\nimport cron.jobs as jobs\nimport isolation\nassert isolation._INSTALLED\njobs._hermes_now=lambda:datetime.fromisoformat(sys.argv[1])\nprint(json.dumps({'due':[j['id'] for j in jobs.get_due_jobs()], 'engine':jobs.__file__}))`;
- const result=spawnSync(path.resolve('.venv/bin/python'),['-c',code,at],{encoding:'utf8',env:{...process.env,HERMES_HOME:copy,HERMES_BASE_HOME:copy,HERMES_CONFIG_PATH:path.join(copy,'config.yaml'),PYTHONPATH:[path.resolve('scripts/e2e'),auth.engine,path.resolve('.')].join(path.delimiter)}});
+ const result=spawnSync([path.resolve('.venv/bin/python'),path.join(auth.engine,'venv/bin/python')].find(p=>fs.existsSync(p))!,['-c',code,at],{encoding:'utf8',env:{...process.env,HERMES_HOME:copy,HERMES_BASE_HOME:copy,HERMES_CONFIG_PATH:path.join(copy,'config.yaml'),PYTHONPATH:[path.resolve('scripts/e2e'),auth.engine,path.resolve('.')].join(path.delimiter)}});
  expect(result.status,result.stderr).toBe(0);const evaluated=JSON.parse(result.stdout.trim());
  expect(path.resolve(evaluated.engine)).toBe(path.join(auth.engine,'cron','jobs.py'));
  expect(fs.readFileSync(source).equals(before),'eligibility probe must not mutate live fixture store').toBe(true);

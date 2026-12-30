@@ -35,7 +35,7 @@ async function mcpEnabled(page:any,enabled:boolean){
  const status=(await api(page,'/api/mcp/servers')).body.servers.find((s:any)=>s.name==='qa-stdio');
  if(status.enabled!==enabled){const response=page.waitForResponse((r:any)=>r.url().endsWith('/api/mcp/servers/qa-stdio')&&r.request().method()==='PATCH');await row.locator('.mcp-toggle-btn').click();expect((await response).status()).toBe(200);}
  expect((await api(page,'/api/mcp/servers')).body.servers.find((s:any)=>s.name==='qa-stdio').enabled).toBe(enabled);
- await page.locator('.rail-btn[data-panel="chat"]').click();await session(page);await page.locator('#msg').fill('/reload-mcp');await page.locator('#btnSend').click();await expect(page.locator('#messages')).toContainText('Reloaded MCP servers from configuration.',{timeout:30000});
+ await open(page);await session(page);await page.locator('#msg').fill('/reload-mcp');await page.locator('#btnSend').click();await expect(page.locator('#messages')).toContainText('Reloaded MCP servers from configuration.',{timeout:30000});
 }
 
 test('SUPPLEMENT CLI MCP command grants manual Once Deny and wildcard hard denial govern actual harmless process effects',async({page,context},info)=>{

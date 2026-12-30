@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type {Page, BrowserContext} from '@playwright/test';
-import {test, expect, open, api, auth, session, capture} from './fixtures';
+import type {Page, BrowserContext, Locator} from '@playwright/test';
+import {test, expect, open, api, auth, session, capture, selectPicker} from './fixtures';
 
 const email='climcp@example.test';
 const unique=(name:string)=>`qa-mcp-${name}-${Date.now()}-${Math.random().toString(16).slice(2,7)}`;
 async function chip(page:Page,id:string,value:string){
- const input=page.locator('#'+id+'Input');await input.fill(value);await input.press('Enter');await input.press('Escape');
+ await selectPicker(page,id+'Input',value);
 }
 async function users(page:Page){await open(page,'governance');await page.locator('[data-gov-tab="users"]').click();}
 async function edit(page:Page,target=email){await users(page);await page.locator('#govPaneUsers tr').filter({hasText:target}).getByRole('button',{name:'Edit',exact:true}).click();}
@@ -16,11 +16,11 @@ async function save(page:Page){
 }
 async function stored(page:Page,target=email){const r=await api(page,'/api/governance/users');expect(r.status).toBe(200);return r.body.users[target];}
 async function as(page:Page,context:BrowserContext,user:string){await context.addCookies([{name:auth.cookie_name,value:auth.cookies[user],url:auth.base_url,httpOnly:true,sameSite:'Lax'}]);await open(page);}
+async function pickTool(page:Page,row:Locator,name:string){await selectPicker(page,(await row.locator('input[id$="Input"]').getAttribute('id'))!,name);}
 async function rule(page:Page,id:string,server:string,names:string[]){
  await page.locator('#'+id+'Add').click();const row=page.locator('#'+id+' [data-mcp-tool-rule]').last();
- await row.locator('[data-mcp-tool-server]').fill(server);
- const input=row.locator('input[id$="Input"]');
- for(const name of names){await input.fill(name);await input.press('Enter');await input.press('Escape');}
+ await selectPicker(page,(await row.locator('[data-mcp-tool-server]').getAttribute('id'))!,server);
+ for(const name of names)await pickTool(page,row,name);
  return row;
 }
 async function enabled(page:Page,value:boolean){
@@ -28,7 +28,7 @@ async function enabled(page:Page,value:boolean){
  const row=page.locator('.mcp-server-row').filter({has:page.locator('.mcp-server-name',{hasText:'qa-stdio'})});await expect(row).toBeVisible();
  const current=(await api(page,'/api/mcp/servers')).body.servers.find((x:any)=>x.name==='qa-stdio');
  if(current.enabled!==value){const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mcp/servers/qa-stdio'&&r.request().method()==='PATCH');await row.locator('.mcp-toggle-btn').click();expect((await response).status()).toBe(200);}
- await page.locator('.rail-btn[data-panel="chat"]').click();await session(page);await page.locator('#msg').fill('/reload-mcp');await page.locator('#btnSend').click();await expect(page.locator('#messages')).toContainText('Reloaded MCP servers from configuration.',{timeout:30000});
+ await open(page);await session(page);await page.locator('#msg').fill('/reload-mcp');await page.locator('#btnSend').click();await expect(page.locator('#messages')).toContainText('Reloaded MCP servers from configuration.',{timeout:30000});
 }
 function effects(marker:string){const file=path.join(auth.workspace,'qa-mcp-effects.jsonl');return fs.existsSync(file)?fs.readFileSync(file,'utf8').split('\n').filter(Boolean).map(x=>JSON.parse(x)).filter(x=>x.marker===marker):[];}
 async function invoke(page:Page,marker:string){
@@ -53,7 +53,7 @@ test('SUPPLEMENT MCP TOOL GOVERNANCE complete Users onboarding allows one real t
   await page.locator('#govPaneUsers tr').filter({hasText:email}).getByRole('button',{name:'Delete',exact:true}).click();expect((await deleted).status()).toBe(200);await expect(page.locator('#govPaneUsers tr').filter({hasText:email})).toHaveCount(0);
   // The signed identity already exists, but its entire user policy is entered
   // from the visible form. Only the surrounding role ceiling is fixture setup.
-  await page.locator('#govUserEmail').fill(email);
+  await selectPicker(page,'govUserEmail',email);
   await chip(page,'govUserRolesSel','member');await chip(page,'govUserRolesSel','qa_cli_mcp');
   await page.locator('#govUserAccessLevel').selectOption('elevated');
   await page.locator('#govUserAccessMode').selectOption('whitelist');await page.locator('#govUserApprovalMode').selectOption('manual');
@@ -62,15 +62,16 @@ test('SUPPLEMENT MCP TOOL GOVERNANCE complete Users onboarding allows one real t
   for(const [field,value] of [['Permissions','*'],['Profiles','*'],['Routes','*'],['Workspaces',auth.workspace],['Models','*'],['Providers','*'],['FilesRead',auth.workspace],['FilesWrite',auth.workspace],['Workdirs',auth.workspace]])await chip(page,'govUserGrant'+field,value);
   await save(page);await page.reload();await edit(page);
   expect((await stored(page)).grants.mcp).toEqual({servers:['qa-stdio'],tools:{'qa-stdio':['qa_mark']}});
-  await expect(page.locator('#govUserMcpTools [data-mcp-tool-server]')).toHaveValue('qa-stdio');await expect(page.locator('#govUserMcpTools .gov-chip-item')).toContainText('qa_mark');
+  await expect(page.locator('#govUserMcpTools [data-mcp-tool-server]')).toHaveValue('qa-stdio');await expect(page.locator('#govUserMcpTools [data-mcp-tool-rule] .sp-chip[data-value="qa_mark"]')).toContainText('qa_mark');
   await capture(page,'mcp-user-onboarding-visible-rule',info);
   await as(page,context,'climcp');const allowed=unique('allowed').toUpperCase().replace(/-/g,'_');const sid=await invoke(page,allowed);
-  await expect(page.locator('#approvalCard')).toBeVisible({timeout:30000});expect(effects(allowed)).toEqual([]);
-  await page.locator('#approvalBtnOnce').click();await done(page,sid);expect(effects(allowed)).toHaveLength(1);
+  // Per-call review is a CLI policy floor. An explicitly granted connector tool
+  // runs without it, as supplement-cli-mcp.spec.ts asserts for a server grant.
+  await done(page,sid);await expect(page.locator('#approvalCard')).toBeHidden();expect(effects(allowed)).toHaveLength(1);
   await expect(page.locator('#messages')).toContainText('QA_MCP_EXECUTED:'+allowed);
   for(const name of ['qa_mark','mcp__qa_stdio__qa_mark']){
    await as(page,context,'admin');await edit(page);
-   await page.locator('#govUserMcpTools .gov-chip-x').click();const allowInput=page.locator('#govUserMcpTools input[id$="Input"]');await allowInput.fill('*');await allowInput.press('Enter');await allowInput.press('Escape');
+   await page.locator('#govUserMcpTools .sp-chip-x').last().click();await pickTool(page,page.locator('#govUserMcpTools [data-mcp-tool-rule]').first(),'*');
    const rows=page.locator('#govUserDenyMcpTools [data-mcp-tool-rule]');if(await rows.count())await rows.locator('[data-mcp-tool-remove]').click();
    await rule(page,'govUserDenyMcpTools','qa-stdio',[name]);await save(page);await page.reload();
    const entry=await stored(page);expect(entry.grants.mcp.tools['qa-stdio']).toEqual(['*']);expect(entry.deny.mcp.tools['qa-stdio']).toEqual([name]);
@@ -84,7 +85,7 @@ test('SUPPLEMENT MCP TOOL GOVERNANCE complete Users onboarding allows one real t
 
 test('SUPPLEMENT MCP TOOL GOVERNANCE Groups rule creation validation removal and untouched user legacy maps round trip',async({page})=>{
  test.setTimeout(90000);const name=unique('group');await open(page,'governance');await page.locator('[data-gov-tab="groups"]').click();
- await page.getByRole('button',{name:'+ Add group',exact:true}).click();await page.locator('#govGroupName').fill(name);await page.locator('#govGroupRoles').fill('member');
+ await page.getByRole('button',{name:'+ Add group',exact:true}).click();await page.locator('#govGroupName').fill(name);await selectPicker(page,'govGroupRoles','member');
  await chip(page,'govGroupMcpServers','qa-stdio');await rule(page,'govGroupMcpTools','qa-stdio',['qa_mark']);
  const duplicate=await rule(page,'govGroupMcpTools','qa-stdio',['qa_read']);await page.locator('[onclick="_govSaveGroup()"]').click();await expect(page.locator('#toast')).toContainText('Use one tool rule per server');
  expect((await api(page,'/api/governance/groups')).body.groups[name]).toBeUndefined();await duplicate.locator('[data-mcp-tool-remove]').click();
@@ -101,6 +102,6 @@ test('SUPPLEMENT MCP TOOL GOVERNANCE Groups rule creation validation removal and
  await edit(page,legacyEmail);await save(page);expect(await stored(page,legacyEmail)).toEqual(entry);
  await edit(page,legacyEmail);
  // The controls use DOM values, not persisted HTML attributes.
- const first=page.locator('#govUserMcpTools [data-mcp-tool-rule]').first();await first.locator('.gov-chip-x').click();await first.locator('input[id$="Input"]').fill('qa_other');await first.locator('input[id$="Input"]').press('Enter');await first.locator('input[id$="Input"]').press('Escape');await save(page);
+ const first=page.locator('#govUserMcpTools [data-mcp-tool-rule]').first();await first.locator('.sp-chip-x').last().click();await pickTool(page,first,'qa_other');await save(page);
  const edited=await stored(page,legacyEmail);expect(edited.grants.mcp.tools).toEqual({'qa-stdio':['qa_other'],other:['read','write']});expect(edited.deny.mcp.tools).toEqual(entry.deny.mcp.tools);
 });

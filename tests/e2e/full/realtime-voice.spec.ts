@@ -1,16 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {test,expect,open,session,api,auth,capture} from './fixtures';
+import {test,expect,open,session,api,auth,capture,declineTour} from './fixtures';
 
 // Only the browser media/WebRTC boundary is synthetic. All voice HTTP handlers,
 // sideband WebSockets, child chat jobs, engine tools and approvals are real.
 async function syntheticAudio(page:any, denied=false) {
+  await declineTour(page);
   expect(auth.realtime_http_base).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   expect(auth.realtime_ws_base).toMatch(/^ws:\/\/127\.0\.0\.1:\d+$/);
   await page.addInitScript(({wsBase,denied}:any)=>{
     const w=window as any;
     w.__qaVoiceTransport={tracks:[],peers:[],sent:[],playCount:0};
-    HTMLMediaElement.prototype.play=function(){w.__qaVoiceTransport.playCount++;return Promise.resolve();};
+    // Count the voice audio only: the decorative wave and surfer videos also call play().
+    HTMLMediaElement.prototype.play=function(){if(this instanceof HTMLAudioElement)w.__qaVoiceTransport.playCount++;return Promise.resolve();};
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
       if(denied)throw new DOMException('Synthetic microphone permission denied','NotAllowedError');
       const track={enabled:true,stopped:false,stop(){this.stopped=true;}};
@@ -44,6 +46,13 @@ async function syntheticAudio(page:any, denied=false) {
     }
     w.RTCPeerConnection=Peer;
   },{wsBase:auth.realtime_ws_base,denied});
+  // These tests cover the classic voice path. The client prefers GPT-Live when
+  // the server offers it, so present the account as one without live access.
+  // Everything after this capability read is the real server.
+  await page.route('**/api/voice/realtime/capability',async(route:any)=>{
+    const response=await route.fetch();const body=await response.json();
+    await route.fulfill({response,json:{...body,live_model:null,studio_live:false}});
+  });
 }
 async function begin(page:any,toolsets?:string[]){
   await syntheticAudio(page);await open(page);
@@ -129,7 +138,7 @@ test.describe('native conversational voice',()=>{
   await page.locator('#msg').fill('Unsent typed draft stays here');
   const config=(await provider(page,callId)).config;
   expect(config.audio.input.turn_detection).toMatchObject({create_response:true,interrupt_response:true});
-  expect(config.tools.map((t:any)=>t.name)).toEqual(['dispatch_work','get_work_status']);
+  expect(config.tools.map((t:any)=>t.name)).toEqual(['dispatch_work','get_work_status','google_chat','show_overview','read_calendar','read_more','find_tools','run_tool']);
   await page.locator('#realtimeVoiceMic').click();
   await events(page,callId,spoken(1,'Hello, can we talk?','Yes. What would you like to discuss?'));
   await expect(page.locator('#realtimeVoiceTranscript')).toContainText('Yes. What would you like to discuss?');
@@ -387,7 +396,7 @@ test.describe('voice native work modes and result timing',()=>{
   expect((await snapshot(page,voiceId)).tasks[0].status).toBe('running');
   await events(page,callId,spoken(9,'Keep talking while the subagents finish.','Yes, their work continues independently.'));
   await expect(page.locator('#realtimeVoiceTranscript')).toContainText('their work continues independently');
-  await expect(page.locator('#realtimeVoiceTasks')).toContainText('running');
+  await expect(page.locator('#realtimeVoiceTasks')).toContainText('Running');
   await info.attach('voice-pending-delegation-status',{body:JSON.stringify(status),contentType:'application/json'});
   const result=await taskDone(page,voiceId);expect(result.result).toContain('QA_CHILD_TWO_DONE');
   const child=(await api(page,'/api/session?session_id='+task.session_id)).body.session;

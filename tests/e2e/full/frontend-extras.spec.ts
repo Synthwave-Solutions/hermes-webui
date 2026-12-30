@@ -1,4 +1,4 @@
-import {test,expect,open,session,api,capture} from './fixtures';
+import {test,expect,open,session,api,capture,selectPicker} from './fixtures';
 test('US-SP-FILE-001 file and folder dialogs write real isolated workspace and support cancel',async({page})=>{
  await open(page);const sid=await session(page);await page.locator('#btnWorkspacePanelToggle').click();await expect(page.locator('#btnNewFile')).toBeVisible();await page.locator('#btnNewFile').click();await page.locator('#appDialogInput').fill('qa-file-'+Date.now()+'.txt');const name=await page.locator('#appDialogInput').inputValue();await page.locator('#appDialogConfirm').click();await expect(page.locator('#previewPathText')).toContainText(name);
  const r=await api(page,'/api/list?session_id='+sid+'&path=.');expect(r.status).toBe(200);expect(JSON.stringify(r.body)).toContain(name);
@@ -22,5 +22,5 @@ test('US-SP-INS-001 all analytics periods request and render their selected wind
  await open(page,'insights');for(const days of ['7','30','90','365']){await page.locator('#insightsPeriod').selectOption(days);await page.locator('#insightsRefreshBtn').click();await expect(page.locator('#mainInsights')).toContainText('last '+days+' days');}
 });
 test('US-SP-UX-ERROR-TOAST error toast retains clickable dismiss control',async({page})=>{
- await open(page,'governance');await page.locator('[data-gov-tab="users"]').click();await page.locator('#govUserEmail').fill('bad-email');await page.locator('[onclick="_govSaveUser()"]').click();await expect(page.locator('#toast.error.show')).toBeVisible();await page.locator('#toast .toast-dismiss').click();await expect(page.locator('#toast')).not.toHaveClass(/show/);
+ await open(page,'governance');await page.locator('[data-gov-tab="users"]').click();await selectPicker(page,'govUserEmail','bad-email');await page.locator('[onclick="_govSaveUser()"]').click();await expect(page.locator('#toast.error.show')).toBeVisible();await page.locator('#toast .toast-dismiss').click();await expect(page.locator('#toast')).not.toHaveClass(/show/);
 });

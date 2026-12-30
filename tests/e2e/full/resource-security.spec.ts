@@ -1,4 +1,4 @@
-import { test, expect, open, api, auth } from './fixtures';
+import { test, expect, open, api, auth, selectPicker } from './fixtures';
 
 test('US-SP-POL-RESOURCE resource denials saved in frontend block real named skill settings and model API bypasses', async ({page,browser,errors},info) => {
   expect(errors).toEqual([]);
@@ -7,11 +7,11 @@ test('US-SP-POL-RESOURCE resource denials saved in frontend block real named ski
   // including skill-management denial, is set through the rendered editor.
   await page.locator('[data-gov-tab="users"]').click();
   await page.locator('#govPaneUsers tr').filter({hasText:'resource@example.test'}).getByRole('button',{name:'Edit',exact:true}).click();
-  await page.locator('#govUserDenySkillsInput').fill('qa-review');await page.locator('#govUserDenySkillsInput').press('Enter');
-  await page.locator('#govUserDenySkillsManageInput').fill('qa-review');await page.locator('#govUserDenySkillsManageInput').press('Enter');
+  await selectPicker(page,'govUserDenySkillsInput','qa-review');
+  await selectPicker(page,'govUserDenySkillsManageInput','qa-review');
   await page.locator('details.gov-access-details').nth(1).locator('summary').click();
   for(const [field,value] of [['SettingsRead','theme'],['SettingsWrite','appearance'],['Models','qa-deterministic'],['Providers','custom:qa']]){
-    const input=page.locator('#govUserDeny'+field+'Input');await input.fill(value);await input.press('Enter');
+    await selectPicker(page,'govUserDeny'+field+'Input',value);
   }
   const save=page.waitForResponse(r=>/\/api\/governance\/users(?:\/update)?$/.test(r.url())&&r.request().method()==='POST');
   await page.locator('#govUserSave').click();expect((await save).status()).toBe(200);
@@ -25,7 +25,7 @@ test('US-SP-POL-RESOURCE resource denials saved in frontend block real named ski
   try {
     await member.addCookies([{name:auth.cookie_name,value:auth.cookies.resource,url:auth.base_url}]);
     const p=await member.newPage();const memberErrors:string[]=[];p.on('pageerror',e=>memberErrors.push(e.message));
-    await p.goto('/');await expect(p.locator('#msg')).toBeVisible();
+    await p.goto('/?view=chat');await expect(p.locator('#msg')).toBeVisible();
     await p.locator('.rail-btn[data-panel="skills"]').click();
     await expect(p.locator('#skillsList')).not.toContainText('qa-review');
     const results:any[]=[];

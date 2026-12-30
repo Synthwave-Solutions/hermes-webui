@@ -10,10 +10,10 @@ async function actor(browser:Browser,user:'bob'|'outsider'='bob'){
  const context=await browser.newContext({baseURL:auth.base_url});
  await context.route('**/*',r=>['127.0.0.1','localhost','[::1]'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort('blockedbyclient'));
  await context.addCookies([{name:auth.cookie_name,value:auth.cookies[user],url:auth.base_url,httpOnly:true,sameSite:'Lax'}]);
- const page=await context.newPage();const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');await expect(page.locator('#msg')).toBeVisible();return {context,page,errors};
+ const page=await context.newPage();const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/?view=chat');await expect(page.locator('#msg')).toBeVisible();return {context,page,errors};
 }
 async function skillStatus(page:Page,status:number){const response=await api(page,'/api/skills/content?name=qa-review');expect(response.status).toBe(status);return response;}
-async function policyAudit(page:Page){const r=await api(page,'/api/governance/audit?limit=100');expect(r.status).toBe(200);const event=r.body.events.findLast((e:any)=>e.event==='policy_change'&&e.extra?.op==='user_update'&&e.extra?.target===email);expect(event).toBeDefined();expect(event.extra.old_etag).not.toBe(event.extra.new_etag);return event;}
+async function policyAudit(page:Page){const r=await api(page,'/api/governance/audit?limit=100');expect(r.status).toBe(200);const event=r.body.events.find((e:any)=>e.event==='policy_change'&&e.extra?.op==='user_update'&&e.extra?.target===email);expect(event).toBeDefined();expect(event.extra.old_etag).not.toBe(event.extra.new_etag);return event;}
 async function cleanup(page:Page,original:any,member:{context:BrowserContext,errors:string[]}){await restore(page,original);await member.context.close();expect(member.errors,'retained member browser errors').toEqual([]);}
 
 test('US-SP-POL-REVOKE-WHITELIST direct skill grant permits actual browser read then removal denies retained-session requests',async({page,browser},info)=>{
@@ -63,6 +63,7 @@ test('US-SP-POL-REVOKE-LEVELS user elevated and admin choices persist while only
 });
 
 test('US-SP-GOV-REQUESTER-STATUS retained requester sees pending approved rejected while another account cannot read or decide those requests',async({page,browser},info)=>{
+ test.setTimeout(120000);
  await open(page);const original=await read(page);const member=await actor(browser);const outsider=await actor(browser,'outsider');
  const permitted=['/api/auth/me','/api/governance/me','/api/governance/effective-access','/api/governance/approvals/mine','/api/settings','/api/model/auxiliary','/api/models','/api/profiles','/api/sessions','/api/sessions/events','/api/workspaces'];
  try{
@@ -74,13 +75,15 @@ test('US-SP-GOV-REQUESTER-STATUS retained requester sees pending approved reject
   for(const [route,decision,status] of [['/api/skills','approve','approved'],['/api/skills/usage','reject','rejected']] as const){
    const result=await api(member.page,route);expect(result.status).toBe(403);expect(result.body.reason).toBe('route_not_allowed');
    const key=email+'|route|'+route;
-   const own=(await api(member.page,'/api/governance/approvals/mine')).body;expect(own.owner_email).toBe(email);expect(own.requests.find((r:any)=>r.key===key).status).toBe('pending');
+   // The server may replay the previous answer for up to 15 seconds (api/poll_memo.py).
+   let own:any;await expect.poll(async()=>{own=(await api(member.page,'/api/governance/approvals/mine')).body;return own.requests.some((r:any)=>r.key===key);},{timeout:25000}).toBe(true);expect(own.owner_email).toBe(email);expect(own.requests.find((r:any)=>r.key===key).status).toBe('pending');
    await member.page.locator('.rail-btn[data-panel="chat"]').click();await member.page.locator('.rail-btn[data-panel="settings"]').click();await member.page.locator('[data-settings-section="access"]').click();await member.page.locator('#btnAccessRequestsRefresh').click();
    const row=member.page.locator('#accessRequestsList .access-request-row').filter({has:member.page.getByText('API route: '+route,{exact:true})});await expect(row).toBeVisible();await expect(row.locator('..').locator('.gov-pill')).toHaveText('Pending');await expect(row.locator('.access-request-next')).toHaveText('Waiting for an admin decision.');
    expect((await api(member.page,'/api/governance/approvals/decide',{kind:'grant',key,decision:'approve'})).status).toBe(403);
    const other=(await api(outsider.page,'/api/governance/approvals/mine?owner_email='+encodeURIComponent(email))).body;expect(other.owner_email).toBe('outsider@example.test');expect(other.requests.some((r:any)=>r.key===key)).toBe(false);
    expect((await api(outsider.page,'/api/governance/approvals/decide',{kind:'grant',key,decision})).status).toBe(403);
-   await open(page,'governance');await page.locator('[data-gov-tab="approvals"]').click();const button=page.locator(`[data-gov-approval="${decision}"][data-key=${JSON.stringify(key)}]`);await expect(button).toBeVisible();const decided=page.waitForResponse(r=>r.url().endsWith('/api/governance/approvals/decide')&&r.request().method()==='POST');await button.click();expect((await decided).status()).toBe(200);const audit=(await api(page,'/api/governance/audit?limit=100')).body.events;expect(audit.some((e:any)=>e.event==='approval_decision'&&e.extra?.key==='grant:'+key&&e.extra?.op==='approvals.'+decision)).toBe(true);
+   const button=page.locator(`[data-gov-approval="${decision}"][data-key=${JSON.stringify(key)}]`);
+   await expect(async()=>{await open(page,'governance');await page.locator('[data-gov-tab="approvals"]').click();await expect(button).toBeVisible({timeout:2000});}).toPass({timeout:25000});const decided=page.waitForResponse(r=>r.url().endsWith('/api/governance/approvals/decide')&&r.request().method()==='POST');await button.click();expect((await decided).status()).toBe(200);const audit=(await api(page,'/api/governance/audit?limit=100')).body.events;expect(audit.some((e:any)=>e.event==='approval_decision'&&e.extra?.key==='grant:'+key&&e.extra?.op==='approvals.'+decision)).toBe(true);
    await member.page.locator('#btnAccessRequestsRefresh').click();await expect(row.locator('..').locator('.gov-pill')).toHaveText(status==='approved'?'Approved':'Rejected');await expect(row.locator('.access-request-next')).toHaveText(status==='approved'?'Granted: try the action again.':'Not granted. Ask an admin if you need this for your work.');expect((await api(member.page,'/api/governance/approvals/mine')).body.requests.find((r:any)=>r.key===key).status).toBe(status);
    expect((await api(member.page,route)).status).toBe(status==='approved'?200:403);
    await member.page.reload();await member.page.locator('.rail-btn[data-panel="chat"]').click();await member.page.locator('.rail-btn[data-panel="settings"]').click();await member.page.locator('[data-settings-section="access"]').click();await expect(row.locator('..').locator('.gov-pill')).toHaveText(status==='approved'?'Approved':'Rejected');

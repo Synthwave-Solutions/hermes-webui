@@ -59,7 +59,8 @@ test('CHAT WORKSPACE starters preserve the mounted draft and wait for explicit s
   expect(starts).toEqual([]);
   const welcome=await page.locator('#emptyState').boundingBox(),composer=await page.locator('.composer-box').boundingBox();
   expect((await page.locator('#composerWrap').boundingBox())!.y-(welcome!.y+welcome!.height)).toBeLessThan(45);
-  expect(composer!.y+composer!.height).toBeLessThan(850);
+  // The welcome block grew; a composer pinned to the bottom would end near 986.
+  expect(composer!.y+composer!.height).toBeLessThan(900);
   await page.locator('#btnSend').click();
   await expect(page.locator('#messages')).toContainText('QA_REPLY: QA_STARTER_DRAFT');
   expect(await page.evaluate(()=>window.__qaComposer===document.getElementById('msg'))).toBe(true);

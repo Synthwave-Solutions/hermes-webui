@@ -51,7 +51,7 @@ test('US-SP-SESS-ARCHIVE archive reload show archived and restore preserve autho
 
 test('US-SP-SESS-SHARE create public snapshot read anonymously cancel revoke then revoke invalidates public link',async({page,browser},info)=>{
   const marker='QA_SHARE_'+Date.now(); const sid=await create(page,marker);
-  await page.locator('.rail-btn[data-panel="settings"]').click();
+  await page.locator('.rail-btn[data-panel="settings"]').click();await page.locator('[data-settings-section="conversation"]').click();
   const created=page.waitForResponse(r=>r.url().endsWith('/api/share/create')&&r.request().method()==='POST');
   await page.locator('#btnShareSession').click(); const response=await created;
   expect(response.status(),'rendered Share must create a real snapshot').toBe(200);
@@ -77,7 +77,7 @@ test('US-SP-SESS-SHARE create public snapshot read anonymously cancel revoke the
     await expect(page.locator('#messages')).toContainText('QA_REPLY: QA_SHARE_LATER_');
     await expect.poll(async()=>(await api(page,'/api/session/status?session_id='+sid)).body.agent_running).toBe(false);
     expect((await (await anonymous.request.get(publicAPI)).json()).share).toEqual(firstSnapshot);
-    await page.reload();await expect(page.locator('#msg')).toBeVisible();await page.locator('.rail-btn[data-panel="settings"]').click();
+    await page.reload();await expect(page.locator('#msg')).toBeVisible();await page.locator('.rail-btn[data-panel="settings"]').click();await page.locator('[data-settings-section="conversation"]').click();
     await expect(page.locator('#btnStopSharingSession')).toBeEnabled();
     const refreshed=page.waitForResponse(r=>r.url().endsWith('/api/share/create')&&r.request().method()==='POST');
     await page.locator('#btnShareSession').click();await page.locator('#appDialogCancel').click();
@@ -113,7 +113,7 @@ test.describe('Public share publisher ownership',()=>{
    await other.route('**/*',route=>['127.0.0.1','localhost'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort('blockedbyclient'));
    await other.addCookies([{name:auth.cookie_name,value:auth.cookies.bob,url:auth.base_url,httpOnly:true,sameSite:'Lax'}]);
    const bob=await other.newPage();const errors:string[]=[];bob.on('pageerror',e=>errors.push(e.message));
-   await bob.goto(auth.base_url+'/');await expect(bob.locator('#msg')).toBeVisible();
+   await bob.goto(auth.base_url+'/?view=chat');await expect(bob.locator('#msg')).toBeVisible();
    expect((await api(bob,'/api/session?session_id='+sid)).status).toBe(200);
    expect((await api(bob,'/api/share/create',{session_id:sid})).status).toBe(404);
    const created=await api(page,'/api/share/create',{session_id:sid});expect(created.status).toBe(200);

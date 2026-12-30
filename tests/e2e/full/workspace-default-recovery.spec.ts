@@ -26,6 +26,11 @@ test('SUPPLEMENT WORKSPACE DEFAULT remembered foreign or removed workspace recov
     const remembered = await api(adminPage, '/api/session/new', {workspace: directory, worktree: false});
     expect(remembered.status).toBe(200); sessions.push(remembered.body.session.session_id);
     expect((await api(adminPage, '/api/session/update', {session_id: sessions[0], workspace: directory})).status).toBe(200);
+    // The last used workspace is remembered per person, so the member picks it too.
+    await open(page);
+    const chosen = await api(page, '/api/session/new', {workspace: directory, worktree: false});
+    expect(chosen.status).toBe(200); sessions.push(chosen.body.session.session_id);
+    expect((await api(page, '/api/session/update', {session_id: chosen.body.session.session_id, workspace: directory})).status).toBe(200);
     await open(page);
     await page.waitForFunction(expected => typeof S !== 'undefined' && S._profileDefaultWorkspace === expected, directory);
     expect((await api(page, '/api/profile/active')).body.default_workspace).toBe(directory);
@@ -42,7 +47,7 @@ test('SUPPLEMENT WORKSPACE DEFAULT remembered foreign or removed workspace recov
     sessions.push(await session(page));
     const newResponse = await pendingNew;
     expect(newResponse.status()).toBe(200); expect(newResponse.request().postDataJSON().workspace).toBe(auth.workspace);
-    expect((await api(page, '/api/session?session_id=' + sessions[1])).body.session).toMatchObject({workspace: auth.workspace, owner_email: 'manualapprove@example.test'});
+    expect((await api(page, '/api/session?session_id=' + sessions[2])).body.session).toMatchObject({workspace: auth.workspace, owner_email: 'manualapprove@example.test'});
     const implicit = await api(page, '/api/session/new', {worktree: false});
     expect(implicit.status).toBe(200); expect(implicit.body.session.workspace).toBe(auth.workspace); sessions.push(implicit.body.session.session_id);
     expect((await api(page, '/api/session/new', {workspace: directory, worktree: false})).status).toBe(403);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {Browser, Page, TestInfo} from '@playwright/test';
-import {test, expect, open, session, api, auth, capture} from './fixtures';
+import {test, expect, open, session, api, auth, capture, selectPicker} from './fixtures';
 
 const memberEmail = 'bob@example.test';
 const unique = (prefix: string) => `${prefix}-${Date.now()}`;
@@ -50,10 +50,7 @@ async function denyInEditor(page: Page, field: string, value: string, advanced =
   await page.locator('#govPaneUsers tr').filter({hasText: memberEmail}).getByRole('button', {name: 'Edit', exact: true}).click();
   await expect(page.locator('#govUserEmail')).toHaveValue(memberEmail);
   if (advanced) await page.locator('details.gov-access-details').nth(1).locator('summary').click();
-  const input = page.locator(`#govUserDeny${field}Input`);
-  await input.fill(value);
-  await input.press('Enter');
-  await input.press('Escape');
+  await selectPicker(page, `govUserDeny${field}Input`, value);
   const saved = page.waitForResponse(r => r.url().endsWith('/api/governance/users/update') && r.request().method() === 'POST');
   await page.locator('#govUserSave').click();
   expect((await saved).status()).toBe(200);

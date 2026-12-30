@@ -39,7 +39,9 @@ test('desktop and narrow Dutch layouts, keyboard focus and deep links',async({pa
  await page.screenshot({path:info.outputPath('feature-guide-desktop-nl.png'),fullPage:true});
  for(const width of [390,1440]){
   await page.setViewportSize({width,height:900});const bounds=await page.locator('#spFeatureGuide').evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth,rect:el.getBoundingClientRect().toJSON()}));expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);expect(bounds.rect.right).toBeLessThanOrEqual(width);expect(bounds.rect.left).toBeGreaterThan(0);
-  await page.locator('#spGuideLanguage').focus();for(let i=0;i<12;i++)await page.keyboard.press('Tab');expect(await page.locator('#spFeatureGuide').evaluate(el=>el.contains(document.activeElement))).toBe(true);
+  await page.locator('#spGuideLanguage').focus();
+  // A native modal dialog may pass focus to the browser itself (body), never to a control behind it.
+  let inside=0;for(let i=0;i<12;i++){await page.keyboard.press('Tab');const at=await page.locator('#spFeatureGuide').evaluate(el=>el.contains(document.activeElement)?'inside':document.activeElement===document.body?'browser':'behind');expect(at).not.toBe('behind');if(at==='inside')inside++;}expect(inside).toBeGreaterThan(0);
   if(width===390)await page.screenshot({path:info.outputPath('feature-guide-mobile-nl.png'),fullPage:true});
  }
  await page.keyboard.press('Escape');await expect(page.locator('#spFeatureGuide')).not.toBeVisible();
