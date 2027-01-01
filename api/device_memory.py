@@ -81,8 +81,14 @@ def register(kind, key=None, *, home=None, owner=None):
         org = load()
         ids = [bank(k, name) for k in ("department", "team") for name in org[k + "s"]]
     elif kind == "scout" and key and owner:
+        from api.profiles import _resolve_base_hermes_home
+
+        base = _resolve_base_hermes_home().resolve()
+        profile = (
+            "default" if Path(home).resolve() == base else Path(home).resolve().name
+        )
         key = json.dumps(
-            [Path(home).resolve().name, owner.strip().lower(), str(key)],
+            [profile, owner.strip().lower(), str(key)],
             separators=(",", ":"),
         )
         ids = [bank(kind, key)]
@@ -94,18 +100,86 @@ def register(kind, key=None, *, home=None, owner=None):
         c.executemany("INSERT OR IGNORE INTO banks VALUES (?)", [(i,) for i in ids])
 
 
-def hits(b, q, current):
+@contextlib.contextmanager
+def read(path):
+    if path.is_symlink() or not path.is_file():
+        raise FileNotFoundError()
+    with contextlib.closing(
+        sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+    ) as c:
+        c.row_factory = sqlite3.Row
+        c.execute("begin")
+        yield c
+
+
+def company(path):
+    with read(path) as c:
+        return {
+            r[0]: r[1]
+            for r in c.execute(
+                "SELECT f.memory_id,w.content FROM company_facts f JOIN working_memory w ON w.id=f.memory_id WHERE f.deleted=0"
+            )
+            if allowed(r[1])
+        }
+
+
+def personal(path):
+    from api.personal_consolidation import sources
+
+    with read(path) as c:
+        if not c.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='personal_facts'"
+        ).fetchone():
+            return {}
+        live = {s["source_id"]: s["fingerprint"] for s in sources(c)}
+        proof = {}
+        for topic, mid, fp in c.execute(
+            "SELECT topic,source_id,fingerprint FROM personal_evidence"
+        ):
+            proof.setdefault(topic, []).append(live.get(mid) == fp)
+        return {
+            mid: text
+            for topic, mid, manual, text in c.execute(
+                """SELECT f.topic,f.memory_id,f.manual,w.content FROM personal_facts f JOIN working_memory w ON w.id=f.memory_id WHERE f.deleted=0"""
+            )
+            if allowed(text) and (manual or (proof.get(topic) and all(proof[topic])))
+        }
+
+
+def hits(b, q, current, *, semantic=True):
     terms = set(re.findall(r"[^\W_]{3,}", q.casefold())) - set(
         "the and het een voor van met bij dit dat hoe wat zijn aan".split()
     )
-    if not terms:
-        return []
+    from api.local_vectors import rank
+
+    items = current()
+    scores = rank(q, items) if semantic else {}
+    positive = set()
+    if items and b.split("-")[1] not in ("private", "org"):
+        with db() as c:
+            positive = {
+                r[0]
+                for r in c.execute(
+                    """SELECT id FROM votes WHERE ts>? AND id IN
+                   (SELECT id FROM lessons WHERE bank=? AND status='approved')
+                   GROUP BY id HAVING COUNT(*)>=3 AND MIN(success)=1""",
+                    (int(time.time()) - 2592000, b),
+                )
+            }
     out = []
-    for k, s in current().items():
+    for k, s in items.items():
         words = set(re.findall(r"[^\W_]{3,}", s.casefold()))
         match = len(terms & words)
-        if match:
-            out.append((match / (len(words) + len(terms)) ** 0.5, k, s))
+        if match or k in scores:
+            out.append(
+                (
+                    scores.get(k, 0)
+                    + (0.06 if k in positive else 0)
+                    + match / (len(words) + len(terms)) ** 0.5,
+                    k,
+                    s,
+                )
+            )
     return sorted(out, reverse=True)[:5]
 
 
@@ -113,7 +187,8 @@ def lessons(b):
     with db() as c:
         return dict(
             c.execute(
-                "SELECT id,body FROM lessons WHERE bank=? AND status='approved'", (b,)
+                "SELECT id,body FROM lessons WHERE bank=? AND status='approved' ORDER BY ts DESC",
+                (b,),
             )
         )
 
@@ -254,6 +329,9 @@ def routes(identity, session):
     if scope.startswith("project-") and not project_bank(identity, session, bot):
         return {}
     out = {}
+    path = pm._path(identity, scope)
+    if path.is_file():
+        out[bank("private", email + "|" + scope)] = lambda: personal(path)
     if scope.startswith("project-"):
         shared = project_bank(identity, session, bot)
         if not shared:
@@ -261,7 +339,11 @@ def routes(identity, session):
         out[shared[0]] = lambda: lessons(shared[0])
         return out
     out[bank("user", email)] = lambda: lessons(bank("user", email))
-    # Organization and personal facts already come from the native recall providers.
+    from api import company_memory
+
+    org_path = company_memory.path()
+    if org_path.is_file():
+        out[bank("org", "hq")] = lambda: company(org_path)
     meta = bot_metadata.read_profile(bot)
     keys = [bank("bot", bot)] + shared_scopes(
         email, bot, org_structure.load(), meta.get("bot", {}).get("serves", [])
@@ -288,15 +370,25 @@ def prefetch(identity, session, q, existing):
         f.cancel()
     valid = routes(identity, session)
     rows = []
-    for f in done:
-        b = futures[f]
+    for f, b in futures.items():
         if b not in valid:
             continue
         try:
+            if f in done:
+                results = f.result()
+                if not results:
+                    continue
+                live = valid[b]()
+            else:
+                # A cold model must not suppress ordinary keyword results.
+                if b.split("-")[1] in ("private", "org"):
+                    continue
+                live = valid[b]()
+                results = hits(b, q, lambda: live, semantic=False)
             rows.extend(
                 (score, b.split("-")[1], s)
-                for score, k, s in f.result()
-                if s not in existing
+                for score, k, s in results
+                if s not in existing and live.get(k) == s
             )
         except Exception as exc:
             log.warning("Local lookup skipped: %s", type(exc).__name__)

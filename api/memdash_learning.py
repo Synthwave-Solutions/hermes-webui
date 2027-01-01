@@ -24,10 +24,17 @@ def read(viewer, identity, q="", source="", offset=0, limit=30):
         not local and not (index.ROOT / "enabled").is_file()
     ):
         raise PermissionError()
+    from api.profiles import _resolve_base_hermes_home
+
+    base = _resolve_base_hermes_home() if local else index.ROOT.parent
     actor = index.digest(viewer.email)
     with index.db() as db:
         lessons = db.execute(
-            "SELECT bank,body,ts FROM lessons WHERE status='approved' ORDER BY ts DESC"
+            """SELECT l.bank,l.body,l.ts,l.source LIKE 'auto:%',
+                coalesce(sum(v.success),0),count(v.id)-coalesce(sum(v.success),0)
+                FROM lessons l LEFT JOIN votes v ON v.id=l.id AND v.ts>=?
+                WHERE l.status='approved' GROUP BY l.id ORDER BY l.ts DESC""",
+            (int(time.time()) - 30 * 86400,),
         ).fetchall()
         live = (
             set()
@@ -48,12 +55,12 @@ def read(viewer, identity, q="", source="", offset=0, limit=30):
         )
     rows = []
 
-    def add(kind, label, body, ts=0):
+    def add(kind, label, body, ts=0, **extra):
         if not index.allowed(body):
             return
         if q and q.casefold() not in (body + " " + label).casefold():
             return
-        rows.append(dict(kind=kind, label=label, text=body, ts=int(ts)))
+        rows.append(dict(kind=kind, label=label, text=body, ts=int(ts), **extra))
 
     def indexed(kind, label, bank, items, dates=None):
         for key, text in items.items():
@@ -68,7 +75,7 @@ def read(viewer, identity, q="", source="", offset=0, limit=30):
             "default",
             *[
                 p.name
-                for p in (index.ROOT.parent / "profiles").glob("*")
+                for p in (base / "profiles").glob("*")
                 if p.is_dir() and not p.is_symlink()
             ],
         ]:
@@ -110,11 +117,61 @@ def read(viewer, identity, q="", source="", offset=0, limit=30):
                 if grant and grant[0] == key:
                     labels[key] = ("project", p.get("name", ""))
                     break
-    for b, text, ts in lessons:
+    for b, text, ts, auto, positive, negative in lessons:
         if b in labels:
-            add(*labels[b], text, ts)
+            add(
+                *labels[b],
+                text,
+                ts,
+                automatic=bool(auto),
+                positive=positive,
+                negative=negative,
+            )
     unavailable = []
-    if not local:
+    if local:
+        from scripts.scout import scout_ledger
+        from api import bot_scout
+        import json
+
+        directory = personal_context.home(identity) / "mnemosyne"
+        for path in directory.glob("bot-*--private.db"):
+            if not memory_banks.valid_key(path.stem):
+                continue
+            profile = memory_banks.describe(path.stem)["bot"]
+            if not group_chat.bot_allowed(identity, profile):
+                continue
+            try:
+                for text in index.personal(personal_context._safe(path)).values():
+                    add("personal", profile, text)
+            except Exception:
+                unavailable.append("personal")
+        if company_memory.path().is_file():
+            try:
+                for text in index.company(company_memory.path()).values():
+                    add("org", "", text)
+            except Exception:
+                unavailable.append("org")
+        for home in [base, *(base / "profiles").glob("*")]:
+            profile = "default" if home == base else home.name
+            jobs = home / "cron/jobs.json"
+            if not jobs.is_file() or not group_chat.bot_allowed(identity, profile):
+                continue
+            try:
+                data = json.loads(personal_context._safe(jobs).read_text())
+                jobs = bot_scout.scout_jobs(
+                    data if isinstance(data, list) else data["jobs"]
+                )
+                own = [j for j in jobs if scout_ledger.authorized_job(j, viewer.email)]
+                if len(own) != 1:
+                    continue
+                path = personal_context._safe(
+                    scout_ledger.person_ledger_path(home, viewer.email)
+                )
+                for _, _, status, title, ts in scout_ledger.memory_rows(path):
+                    add("scout", profile, title + " · " + status, ts)
+            except Exception:
+                unavailable.append("scout")
+    else:
 
         def collect(kind, fn):
             try:

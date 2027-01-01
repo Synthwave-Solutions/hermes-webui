@@ -126,6 +126,53 @@ def item_hash(source: str, id_or_url: str, title: str = "") -> str:
 
 # --- ledger ------------------------------------------------------------------------------
 
+def authorized_job(job,person):
+    return bool(person and job.get('id') and job.get('managed_by')=='scout'
+                and job.get('script')=='scout/scout_collect.py'
+                and job.get('enabled') is True and job.get('state') not in ('paused','disabled','completed')
+                and str(job.get('scout_person') or '').lower()==person
+                and str(job.get('owner_email') or '').lower()==person)
+
+
+def memory_rows(path):
+    """Bounded, owner-resolved history. No raw references or summaries leave the ledger."""
+    from contextlib import closing
+    if not path.is_file() or any(p.is_symlink() for p in (path,*path.parents)):return []
+    with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=.15)) as c:
+        rows=c.execute("""SELECT hash,source,ref,status,title,updated_at FROM seen
+           WHERE status IN ('notified','attached','saved') AND first_seen>? AND ref<>''
+           ORDER BY updated_at DESC LIMIT 100""",(int(time.time())-30*86400,)).fetchall()
+    result=[]
+    for key,source,ref,status,title,ts in rows:
+        title=re.sub(r'https?://\S+|[\w.+-]+@[\w.-]+|\b\d{6,}\b','',title or '')
+        title=' '.join(title.split())[:180]
+        if len(title)<5 or re.search(r'(?i)secret|token|medical|medisch|wachtwoord|bearer|password|api.key|iban|salaris|privé|patient|patiënt|diagnose|\b[\w-]{40,}\b',title):continue
+        result.append((key,hashlib.sha256((source+'\0'+ref).encode()).hexdigest(),status,title,int(ts)))
+    return result
+
+
+def memory_context(ctx,job,items):
+    person=ctx.get('person')
+    if not (ctx.get('person_explicit') and authorized_job(job,person) and job['id']==ctx.get('self_job')
+            and ctx['ledger']==person_ledger_path(ctx['home'],person)):return ''
+    rows=memory_rows(ctx['ledger'])
+    advice=[]
+    for i,item in enumerate(items[:12],1):
+        ref=item.get('id_or_url')
+        if not ref:continue
+        src=item.get('source') or ''
+        digest=hashlib.sha256((src+'\0'+ref).encode()).hexdigest()
+        for key,old,status,_,ts in rows:
+            if key!=item.get('hash') and (old==digest or (src=='afterthought' and ref==key)):
+                label={'saved':'bewaard','attached':'gekoppeld','notified':'gemeld'}[status]
+                date=time.strftime('%d-%m-%Y',time.gmtime(ts))
+                advice.append(f'Item {i} heeft dezelfde bron als een eerder {label} item van {date}. Controleer wat veranderd is.')
+                break
+    if any(row[2]=='saved' for row in rows):
+        advice.append('Controleer bij verwante items of er nog opvolging openstaat.')
+    return ''.join('\n'+line for line in advice[:4])
+
+
 class Ledger:
     def __init__(self, path: Path):
         self.path = Path(path)

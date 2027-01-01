@@ -5,3 +5,5 @@ __pycache__
 *.pyo
 tests/
 .env*
+.venv/
+.ruff_cache/

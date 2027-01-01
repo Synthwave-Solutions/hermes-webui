@@ -22,7 +22,7 @@ window.PersonalMemories = (() => {
     if (!company && options.sessionId) {
       const block = make('details');
       block.hidden = true;
-      make('summary', 'Voorkeuren en werkwijzen', block);
+      make('summary', 'Leeractiviteit en werkwijzen', block);
       const note = make('p', '', block);
       note.setAttribute('role','status');
       const area = make('div','',block);
@@ -38,12 +38,25 @@ window.PersonalMemories = (() => {
           block.hidden = false;
           area.replaceChildren();
           note.textContent = response.scopes.some(s=>s.kind==='project') ? 'Alleen voor dit project. Gedeelde voorstellen vereisen goedkeuring van de eigenaar.' : 'Persoonlijke voorkeuren gelden voor al je bots. Voorstellen zijn zichtbaar voor de beoordelaar. Deel geen klantgegevens. Indexering duurt enkele minuten.';
+          const drafts = new Map();
           for (const scope of response.scopes) {
             const box = make('article','',area);
             box.className = 'notes-source-card';
             make('strong',scope.label,box);
+            if (scope.activity) {
+              const labels = {completed:'zonder gemeten uitkomst', success:'geslaagde laatste stap', failed:'mislukte laatste stap', recovered:'hersteld'};
+              const counts = Object.entries(scope.activity).map(([k,n])=>n+' '+labels[k]);
+              make('p', counts.length ? 'Laatste 30 dagen · '+counts.join(' · ') : 'Nog geen gemeten activiteit in de afgelopen 30 dagen.', box).className='memory-detail-mtime';
+            }
             for (const row of scope.items) {
               make('p',(row.status === 'approved' ? 'Actief · ' : 'Ter beoordeling · ') + row.content,box);
+              if (row.updated) {
+                const origins = {pattern:'Automatisch patroon',decision:'Projectbesluit',correction:'Correctie',manual:'Handmatig'};
+                const info = [origins[row.origin], new Date(row.updated*1000).toLocaleString()];
+                if (row.observations) info.push(row.observations+' keer waargenomen');
+                info.push(row.positive+' bruikbaar',row.negative+' onjuist');
+                make('p',info.join(' · '),box).className='memory-detail-mtime';
+              }
               const action = (label,operation) => {
                 const b = make('button',label,box);
                 b.type='button'; b.className='btn-secondary';
@@ -53,9 +66,27 @@ window.PersonalMemories = (() => {
               if (row.status==='proposed' && scope.can_approve) action('Goedkeuren','approve');
               if (row.status==='approved') { action('Bruikbaar','success'); action('Onjuist','failure'); }
               if (scope.can_approve || row.mine) action('Intrekken','withdraw');
+              const targets = response.scopes.filter(t=>t.kind!==scope.kind && ['bot','team','department'].includes(t.kind));
+              if (targets.length && row.status==='approved' && (scope.can_approve || row.mine)) {
+                const line=make('div','',box);
+                const destination=make('select','',line);
+                destination.style.maxWidth='100%';
+                destination.setAttribute('aria-label','Voorstel voor');
+                targets.forEach(t=>destination.add(new Option(t.label,t.kind)));
+                const prepare=make('button','Voorstel voorbereiden',line);
+                prepare.type='button'; prepare.className='btn-secondary';
+                prepare.onclick=()=>{
+                  if (!live()) return;
+                  const field=drafts.get(destination.value);
+                  if (!field.value.trim()) field.value=row.content;
+                  note.textContent='Controleer de tekst en verwijder persoonlijke details voor je het voorstel indient.';
+                  field.focus();
+                };
+              }
             }
             const editor = make('form','',box);
             const field = make('textarea','',editor);
+            drafts.set(scope.kind,field);
             field.required=true; field.minLength=8; field.maxLength=1600;
             field.setAttribute('aria-label',scope.label);
             field.style.cssText='display:block;width:100%;margin:8px 0';

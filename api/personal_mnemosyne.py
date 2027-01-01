@@ -349,9 +349,11 @@ def attach(agent, identity, session, user_content=None, *, bot=None):
         def sync_turn(self, user_content, assistant_content, *, session_id='', messages=None):
             # Only the person's words, not model conclusions or tool output.
             if user_content and user_content.strip():
-                remember(identity, session, user_content[:MAX_CONTENT])
-                from api.semantic_adapter import observe
-                observe(identity, session, messages)
+                try:
+                    remember(identity, session, user_content[:MAX_CONTENT])
+                finally:
+                    from api.semantic_adapter import observe
+                    observe(identity, session, messages, user_content)
 
     manager = getattr(agent, '_memory_manager', None)
     if manager and manager.providers:

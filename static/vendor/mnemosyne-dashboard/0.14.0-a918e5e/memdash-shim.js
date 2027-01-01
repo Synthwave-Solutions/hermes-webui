@@ -777,6 +777,10 @@
           var block = textNode('article','','item sp-entry');
           block.append(textNode('strong', [labels[row.kind],row.label,row.ts?new Date(row.ts*1000).toLocaleDateString(nl?'nl-NL':'en-GB'):''].filter(Boolean).join(' · ')),
             textNode('div',row.text,'content'));
+          if (typeof row.positive === 'number') {
+            var origin = row.automatic ? (nl?'Geleerd patroon':'Learned pattern') : (nl?'Goedgekeurde kennis':'Approved knowledge');
+            block.append(textNode('small',origin+' · '+(nl?'Feedback in 30 dagen':'Feedback in 30 days')+' · '+row.positive+(nl?' bruikbaar':' helpful')+' · '+row.negative+(nl?' onjuist':' incorrect'),'muted'));
+          }
           results.append(block);
         });
         if (offset) pages.append(action(nl?'Vorige':'Previous',()=>load(offset-pageSize)));

@@ -14,6 +14,9 @@ RUN python -m venv /opt/synthpulse/hermes-agent/venv && /opt/synthpulse/hermes-a
  && rm /tmp/uv-overrides.txt
 COPY packaging/pi/office-requirements.txt /tmp/office-requirements.txt
 RUN /opt/synthpulse/hermes-agent/venv/bin/pip install --no-cache-dir -r /tmp/office-requirements.txt
+COPY packaging/pi/memory-requirements.txt packaging/pi/install_memory.py /tmp/
+ENV SP_WEBUI_MEMORY_MODEL=/opt/synthpulse/memory-model
+RUN /opt/synthpulse/hermes-agent/venv/bin/python -m pip install --no-cache-dir -r /tmp/memory-requirements.txt && /opt/synthpulse/hermes-agent/venv/bin/python /tmp/install_memory.py "$SP_WEBUI_MEMORY_MODEL"
 COPY . /opt/synthpulse/hermes-webui
 # The build context has no .git, so the version would resolve to 'unknown' and never change between
 # builds; the service worker cache name and the ?v= asset query then stay the same and browsers keep

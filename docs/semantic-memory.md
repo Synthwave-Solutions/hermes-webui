@@ -14,6 +14,20 @@ In managed deployments, a scheduled run is filed by profile and job owner. The s
 
 Scout feedback is processed on the following run. Only a single unambiguous status for a code in the pending run can update an existing item. Local-only jobs retain their existing restrictions. A silent or skipped run need not create new memory.
 
-Packaged WebUI images set `SYNTHPULSE_MEMORY_BRIDGE=builtin`. This stores reviewed lessons and outcome counters in the local state volume under `learning/`. Matching uses word overlap alongside the native personal and company providers. Scouts retain their own job ledger. No external model or central account credentials are required. An operator can select a separately installed trusted adapter for vector search and model-based analysis. Never copy a deployment database, account registry or API key into the image.
+Packaged WebUI images set `SYNTHPULSE_MEMORY_BRIDGE=builtin`. This stores reviewed lessons and outcome counters in the local state volume under `learning/`. Matching uses the bundled, digest-checked multilingual MiniLM model alongside word overlap and the native personal and company providers. Scouts retain their own job ledger. No external model or central account credentials are required. An operator can select a separately installed trusted adapter for central indexing and model-based analysis. Never copy a deployment database, account registry or API key into the image.
 
-Memory Explorer shows learned records only for the signed-in viewer. This list spans that person's authorized sources and bypasses the dashboard result cache. Lifecycle counts active episodes in the selected store separately from the paged previews. The personal backend in packaged images never scans a central account directory. Device and central search capabilities differ as described above.
+Memory Explorer shows learned records only for the signed-in viewer. This list spans that person's authorized sources and bypasses the dashboard result cache. Lifecycle counts active episodes in the selected store separately from the paged previews. The personal backend in packaged images never scans a central account directory. Devices resolve private and organization facts and Scout feedback directly from their own authorized sources.
+
+## Learning after a completed turn
+
+A completed, authenticated WebUI turn contributes an outcome to the active bot or project. An interrupted or delegated turn is skipped. A tool success means only that the last recognized operation reported success. User ratings are counted separately. Automatic patterns use fixed wording and require three different sessions in thirty days. Repeated failures require a reviewer. Tool arguments, tool output and generated conclusions are excluded from lessons.
+
+Single-line corrections beginning with “Correctie”, “Voortaan” or “From now on” become proposals. Repeated identical corrections count once per session. “Projectbesluit”, “Besluit”, “We hebben besloten” and “We decided” capture an explicit decision in a project. A private project owner's explicit decision is active immediately. Shared decisions await approval. Withdrawing clears lesson content and prevents reactivation by repeated observation. Original chat messages and independently curated facts have their own removal controls.
+
+Under personal memory, open **Leeractiviteit en werkwijzen** to review outcomes, evidence and feedback. Preparing a proposal only fills a draft. Check the destination and strip confidential details before submitting. Bots serving the same authorized team can use its approved lessons. Two negative reviews from distinct people in separate sessions suspend an active lesson.
+
+## Image checks
+
+The Pi and Cloud builds fetch the same pinned model during build. Runtime inference is offline. The cloud layer includes hash-locked CPython 3.14 wheels for both Linux architectures. Only the matching architecture is loaded. On an unavailable or cold model the keyword and native providers remain available. No central account directory, model provider credentials or existing database is included.
+
+For an isolated test, install the memory requirements from packaging/pi, run install_memory.py with a fresh target and point SP_WEBUI_MEMORY_MODEL at it. Run ./scripts/test.sh tests/test_learning_cycle.py tests/test_semantic_adapter.py. SP_TEST_BRIDGE_DIR optionally points at a trusted bridge source checkout for the managed-provider contract. The tests copy only the adapter code into a temporary directory.
