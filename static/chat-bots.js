@@ -208,6 +208,20 @@
     if (!(session.bot_participants || []).length && !liveRoutes[sid] && !inner.querySelector('.group-route-chip')) return;
     const turns = Array.from(inner.querySelectorAll('.assistant-turn'));
     const live = liveRoutes[sid];
+    // The stream can choose its speaker after the assistant row was mounted.
+    const active = workingState(sid);
+    const bots = window.SynPulseFriendlyTools?.bots;
+    if (active && bots?.avatarHtml) {
+      const role = inner.querySelector('#liveAssistantTurn .msg-role.assistant');
+      const icon = role?.querySelector('.role-icon');
+      if (icon && icon.dataset.speaker !== active.bot) {
+        const name = bots.name(active.bot);
+        icon.dataset.speaker = active.bot;
+        icon.innerHTML = bots.avatarHtml(active.bot, name, 'sp-chat-face');
+        const label = role.querySelector('.msg-role-name');
+        if (label) label.textContent = name;
+      }
+    }
     let target = null;
     if (live && live.reason) {
       const last = turns[turns.length - 1];

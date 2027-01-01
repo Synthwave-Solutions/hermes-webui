@@ -51,19 +51,30 @@ def effective_kind(name, meta, managed):
     kind=meta.get('kind')
     return kind if kind in KINDS else default_kind(name,meta.get('category'),managed)
 
+def _presentation(name, data):
+    from api.bot_builder import _KEY
+    ui = data.get('ui_meta')
+    meta = ui.get('hermes-bots') if isinstance(ui, dict) else None
+    meta = meta if isinstance(meta, dict) else {}
+    managed = data.get(_KEY) is not None
+    return meta, managed, effective_kind(name, meta, managed)
+
+
 def read_profile(name):
     from urllib.parse import quote
-    from api.bot_builder import _KEY as builder_key
     try:
         # Shared parsed document (reused while the file is unchanged): read only here.
         path=_path(name);data=profile_yaml_cache.load(path,_load)
-        ui=data.get('ui_meta');ui=ui if isinstance(ui,dict) else {}
-        meta=ui.get('hermes-bots');meta=copy.deepcopy(meta) if isinstance(meta,dict) else {}
+        meta, managed, kind = _presentation(name, data)
+        meta = copy.deepcopy(meta)
         revisions=data.get('_ui_meta_revisions');revisions=revisions if isinstance(revisions,dict) else {}
         revision=revisions.get('hermes-bots',0)
         image=path.parent/'assets/avatar.png'
         image_url='/api/profile/avatar?profile='+quote(name)+'&v='+str(image.stat().st_mtime_ns) if image.is_file() and not image.is_symlink() else ''
-        managed=data.get(builder_key) is not None
+        if not image_url and kind in KINDS:
+            from api.orbling import appearance
+            form, hue = appearance(name)
+            image_url=f'/api/profile/avatar?profile={quote(name)}&v=orbling2&form={form.stem}&hue={hue}'
         bot={k:meta[k] for k in BOT_TEXT_FIELDS if isinstance(meta.get(k),str)}
         if name == 'default':
             bot['title'] = bot.get('title') or 'SynthPulse'
@@ -78,7 +89,7 @@ def read_profile(name):
         return {
             'bot_configuration':configuration_summary(path.parent),
             'bot':bot,
-            'bot_kind':effective_kind(name,meta,managed),
+            'bot_kind':kind,
             'bot_managed':managed,
             'bot_knowledge_sources':meta.get('knowledge_sources',[]) if isinstance(meta.get('knowledge_sources'),list) else [],
             'bot_revision':max(0,revision) if isinstance(revision,int) and not isinstance(revision,bool) else 0,
@@ -512,7 +523,15 @@ def avatar_bytes(name):
     if assets.is_symlink():raise ValueError('Invalid assets directory')
     path=assets/'avatar.png'
     if path.is_symlink():raise ValueError('Invalid avatar file')
-    return path.read_bytes()
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        # Personal assistant profiles are separate from people's directory photos.
+        data = profile_yaml_cache.load(assets.parent / 'profile.yaml', _load)
+        if _presentation(name, data)[2] not in KINDS:
+            raise
+        from api.orbling import render
+        return render(name)
 
 
 def validate_sources(refs):

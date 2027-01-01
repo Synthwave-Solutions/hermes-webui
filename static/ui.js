@@ -8988,6 +8988,7 @@ async function handleComposerPrimaryAction(){
 
 function setBusy(v){
   S.busy=v;
+  window.SPOrbling?.sync();
   updateSendBtn();
   if(!v){
     if(typeof _clearActivityElapsedTimer==='function') _clearActivityElapsedTimer();
@@ -11867,11 +11868,14 @@ function _formatTurnTps(value){
 function isTpsDisplayEnabled(){
   return window._showTps===true;
 }
-function _assistantRoleHtml(tsTitle='', tpsText=''){
+function _assistantRoleHtml(tsTitle='', tpsText='', message=null){
   const _bn=assistantDisplayName();
-  const speaker=agentSpeakerName(_bn);
+  const id=message?.bot_profile || message?.cron_delivery?.owner_profile || S.session?.profile || S.activeProfile || 'default';
+  const speaker=message?.bot_profile ? String(message.bot_name||message.bot_profile) : agentSpeakerName(_bn);
+  const bots=window.SynPulseFriendlyTools?.bots;
+  const face=bots?.avatarHtml ? bots.avatarHtml(id,speaker,'sp-chat-face') : esc(speaker.charAt(0).toUpperCase());
   const tps=(isTpsDisplayEnabled()&&tpsText)?`<span class="msg-tps-inline" title="Tokens per second">${esc(tpsText)}</span>`:'';
-  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${esc(speaker.charAt(0).toUpperCase())}</div><span class="msg-role-name">${esc(speaker)}</span>${tps}</div>`;
+  return `<div class="msg-role assistant" ${tsTitle?`title="${esc(tsTitle)}"`:''}><div class="role-icon assistant">${face}</div><span class="msg-role-name">${esc(speaker)}</span>${tps}</div>`;
 }
 function _setAssistantTurnTps(turn, tpsText=''){
   if(!turn) return;
@@ -11891,12 +11895,12 @@ function _setAssistantTurnTps(turn, tpsText=''){
 function _setLiveAssistantTps(value){
   _setAssistantTurnTps($('liveAssistantTurn'), isTpsDisplayEnabled()?_formatTurnTps(value):'');
 }
-function _createAssistantTurn(tsTitle='', tpsText=''){
+function _createAssistantTurn(tsTitle='', tpsText='', message=null){
   const row=document.createElement('div');
   row.className='msg-row assistant-turn';
   row.dataset.role='assistant';
   if(S.session) row.dataset.sessionId=S.session.session_id;
-  row.innerHTML=`${_assistantRoleHtml(tsTitle, tpsText)}<div class="assistant-turn-blocks"></div>`;
+  row.innerHTML=`${_assistantRoleHtml(tsTitle, tpsText, message)}<div class="assistant-turn-blocks"></div>`;
   return row;
 }
 function _setLatestAssistantTurnLandmark(turn, isLatest){
@@ -17827,6 +17831,10 @@ function renderMessages(options){
       continue;
     }
 
+    // Adjacent replies from different bots need separate speaker headers.
+    if(currentAssistantTurn && m.bot_profile && currentAssistantTurn.dataset.botProfile !== m.bot_profile){
+      currentAssistantTurn=null;
+    }
     if(jobReport || renderVisWithIdx[vi-1]?.m?.cron_delivery || renderVisWithIdx[vi-1]?.m?.cron_context) currentAssistantTurn=null;
     if(!currentAssistantTurn){
       // typeof guard: this chunk is eval'd standalone by the #4793 harness,
@@ -17838,34 +17846,16 @@ function renderMessages(options){
         if(blocks) blocks.innerHTML='';
         for(const attr of _recycleResetAttrs) recycled.removeAttribute(attr);
         const role=recycled.querySelector('.msg-role.assistant');
-        if(role) role.outerHTML=_assistantRoleHtml(tsTitle, isTpsDisplayEnabled()?_formatTurnTps(m._turnTps):'');
+        if(role) role.outerHTML=_assistantRoleHtml(tsTitle, isTpsDisplayEnabled()?_formatTurnTps(m._turnTps):'', m);
         currentAssistantTurn=recycled;
       }else{
-        currentAssistantTurn=_createAssistantTurn(tsTitle, isTpsDisplayEnabled()?_formatTurnTps(m._turnTps):'');
+        currentAssistantTurn=_createAssistantTurn(tsTitle, isTpsDisplayEnabled()?_formatTurnTps(m._turnTps):'', m);
       }
       currentAssistantTurn.dataset.role='assistant';
+      currentAssistantTurn.dataset.botProfile=m.bot_profile || S.session?.profile || S.activeProfile || 'default';
       if(S.session) currentAssistantTurn.dataset.sessionId=S.session.session_id;
       currentAssistantTurn.dataset.recycleKey=rawIdx;
       inner.appendChild(currentAssistantTurn);
-    }
-    if(m.bot_profile){
-      const role=currentAssistantTurn.querySelector('.msg-role.assistant');
-      if(role){
-        const label=role.querySelector('.msg-role-name');
-        if(label) label.textContent=String(m.bot_name||m.bot_profile);
-        const icon=role.querySelector('.role-icon');
-        if(icon){
-          icon.textContent=String(m.bot_name||m.bot_profile).charAt(0).toUpperCase();
-          const avatar=document.createElement('img');
-          avatar.src='/api/profile/avatar?profile='+encodeURIComponent(String(m.bot_profile));
-          avatar.alt=''; avatar.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit';
-          avatar.onerror=()=>avatar.remove();
-          // The initial stays as fallback text; hide it once the photo shows.
-          avatar.onload=()=>{icon.style.fontSize='0';icon.style.color='transparent';};
-          icon.appendChild(avatar);
-        }
-        role.title=String(m.bot_name||'');
-      }
     }
     {
       const _bt=typeof window!=='undefined'&&window.SynPulseFriendlyTools&&window.SynPulseFriendlyTools.bots;

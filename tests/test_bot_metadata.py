@@ -238,3 +238,24 @@ def test_responsibilities_reach_the_bot_chat_prompt(monkeypatch):
     text=streaming._webui_ephemeral_system_prompt('',surface_context={'profile':'helper','workspace':''})
     assert text.count('Jouw verantwoordelijkheden: X')==1
     assert 'Jouw verantwoordelijkheden' not in streaming._webui_ephemeral_system_prompt('',surface_context={'profile':'other','workspace':''})
+
+
+def test_orbling_default_is_stable_and_yields_to_upload(home):
+    url = bots.read_profile('helper')['bot_avatar_url']
+    assert url.startswith('/api/profile/avatar?profile=helper&v=orbling')
+    first = bots.avatar_bytes('helper')
+    assert first == bots.avatar_bytes('helper')
+    assert Image.open(io.BytesIO(first)).size == (128, 128)
+    assert not (home / 'assets').exists()
+    (home / 'assets').mkdir()
+    (home / 'assets/avatar.png').write_bytes(b'custom')
+    assert bots.avatar_bytes('helper') == b'custom'
+
+
+def test_personal_assistant_has_its_own_orbling(home):
+    bots.save_profile('helper', {'kind':'person'}, 0)
+    profile = bots.read_profile('helper')
+    assert profile['bot_kind'] == 'person'
+    assert '&form=' in profile['bot_avatar_url'] and '&hue=' in profile['bot_avatar_url']
+    assert Image.open(io.BytesIO(bots.avatar_bytes('helper'))).size == (128, 128)
+    assert not (home / 'assets').exists()

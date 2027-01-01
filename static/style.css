@@ -2325,6 +2325,29 @@
   .steer-recovery button:hover{background:var(--hover-bg);color:var(--text)}
   .steer-recovery-retry{border-color:var(--accent);color:var(--accent);font-weight:600}
   .steer-recovery-retry:hover{color:var(--accent)}
+/* Transparent Orbling faces share the same fallback as teamwork cards. */
+.sp-bot-avatar:has(img) .sp-bot-avatar-initial { visibility:hidden; }
+.msg-role.assistant:has(.sp-chat-face img) { opacity:1; }
+.msg-role.assistant .role-icon.assistant:has(.sp-chat-face img),
+.msg-role .sp-chat-face:has(img) {
+  box-shadow:none;
+  background:transparent;
+  border:0;
+  border-radius:0;
+  overflow:visible;
+  width:26px;
+  height:26px;
+  flex-basis:26px;
+}
+/* Keep the static image in place until the first live frame is ready. */
+.sp-chat-face > .sp-orbling { position:absolute; inset:-1px; }
+.sp-chat-face > img:has(+ .sp-orbling[data-ready]) { visibility:hidden; }
+.sp-orbling:not([data-ready]) { visibility:hidden; }
+.chat-bot-recipient > .sp-orbling:not([data-ready]) { position:absolute; }
+.chat-bot-recipient > img:has(+ .sp-orbling[data-ready]) { display:none; }
+.chat-bot-recipient > .sp-orbling { margin:-2px 6px -2px -2px; }
+.chat-bot-recipient .sp-orbling, .chat-bot-recipient .sp-orbling span { overflow:visible; }
+
   .msg-role{font-size:12px;font-weight:500;letter-spacing:.01em;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
   .msg-role.user{color:var(--accent);}
   .msg-role.assistant{color:var(--accent-text);opacity:.6;}

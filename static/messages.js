@@ -5577,6 +5577,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
   }
 
   let _lastRenderMs=0, _renderCostMs=0;
+  let avatarTokenPending=false;
   let _probeCompressionOnNextToken=true;
   // Parse-result cache: _scheduleRender can accept a pre-computed _parseStreamState()
   // from the token event handler, avoiding a duplicate O(n) scan inside _doRender
@@ -5617,6 +5618,10 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       _cachedParsed=parsed;
       _cachedParsedText=assistantText;
       _cachedParsedReasoning=liveReasoningText;
+      if(avatarTokenPending){
+        avatarTokenPending=false;
+        window.SPOrbling?.signal(activeSid,streamId,parsed.inThinking ? 'thinking' : 'typing');
+      }
       _renderLiveThinking(parsed);
       const displayText = segmentStart===0
         ? parsed.displayText                          // first segment: uses think-tag stripping
@@ -5710,6 +5715,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const d=JSON.parse(e.data);
       assistantText+=d.text;
       syncInflightAssistantMessage();
+      avatarTokenPending=true;
       if(!S.session||S.session.session_id!==activeSid) return;
       // Several tokens can arrive before the next paint. Check the live DOM once
       // per frame, or immediately when a new compression starts between tokens.
@@ -5820,6 +5826,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const text=d.text||'';
       reasoningText += text;
       liveReasoningText += text;
+      avatarTokenPending=false;
+      window.SPOrbling?.signal(activeSid,streamId,'thinking');
       if(d.text&&S.session&&S.session.session_id===activeSid) _completeAutomaticCompressionOnLiveProgress(activeSid);
       syncInflightAssistantMessage();
       if(text&&S.session&&S.session.session_id===activeSid&&S.activeStreamId===streamId){
@@ -5844,6 +5852,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       _completeAutomaticCompressionOnLiveProgress(activeSid);
       const tc=upsertLiveToolCall(d,'start');
       if(!tc) return;
+      avatarTokenPending=false;
+      window.SPOrbling?.signal(activeSid,streamId,'working');
       const pendingDisplayTextBeforeTool=segmentStart===0
         ? (_parseStreamState().displayText||'')
         : _stripXmlToolCalls(assistantText.slice(segmentStart));
@@ -5882,6 +5892,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       _completeAutomaticCompressionOnLiveProgress(activeSid);
       const tc=upsertLiveToolCall(d,'complete');
       if(!tc) return;
+      avatarTokenPending=false;
+      window.SPOrbling?.signal(activeSid,streamId,'thinking');
       tc.is_error=!!d.is_error;
       const pendingDisplayTextBeforeComplete=segmentStart===0
         ? (_parseStreamState().displayText||'')
@@ -5982,6 +5994,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     source.addEventListener('approval',e=>{
       const d=JSON.parse(e.data);
       _applyToAnchor('approval',d,e);
+      avatarTokenPending=false;
+      window.SPOrbling?.signal(activeSid,streamId,'asking');
       showApprovalForSession(activeSid, d, d.pending_count || 1);
       playAttentionSound(_attentionSoundKey(activeSid,'approval',1));
       sendBrowserNotification('Approval required',d.description||'Tool approval needed',{sid:activeSid});
@@ -5990,6 +6004,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     source.addEventListener('clarify',e=>{
       const d=JSON.parse(e.data);
       _applyToAnchor('clarify',d,e);
+      avatarTokenPending=false;
+      window.SPOrbling?.signal(activeSid,streamId,'asking');
       showClarifyForSession(activeSid, d);
       playAttentionSound(_attentionSoundKey(activeSid,'clarify',1));
       sendBrowserNotification('Clarification needed',d.question||'Tool clarification needed',{sid:activeSid});
