@@ -1,0 +1,22 @@
+[Unit]
+Description=SynthPulse private DeerFlow mission engine
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=synthpulse-deerflow
+RuntimeDirectoryMode=0700
+ExecStart=%h/.local/share/synthpulse/deerflow-f253710/backend/.venv/bin/python -I %h/hermes-webui/deploy/deerflow/gateway.py
+Restart=on-failure
+RestartSec=12
+UMask=0077
+KillMode=control-group
+MemoryMax=2G
+TasksMax=192
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

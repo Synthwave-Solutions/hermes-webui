@@ -54,9 +54,9 @@ let _logsSeverityFilter = 'all';
 const APP_TITLEBAR_KEYS = {
   conversations: 'conversation_board_title', apps: 'tab_apps', modules: 'modules_title', approvals: 'tab_approvals', chat: 'tab_chat', tasks: 'tab_tasks', skills: 'tab_skills',
   memory: 'tab_memory', workspaces: 'tab_workspaces',
-  profiles: 'tab_profiles', todos: 'tab_todos', insights: 'tab_insights', logs: 'tab_logs', governance: 'tab_governance', integrations: 'tab_integrations', projects: 'tab_projects', settings: 'tab_settings',
+  profiles: 'tab_profiles', swarms: 'tab_swarms', todos: 'tab_todos', insights: 'tab_insights', logs: 'tab_logs', governance: 'tab_governance', integrations: 'tab_integrations', projects: 'tab_projects', settings: 'tab_settings',
 };
-const MAIN_VIEW_PANELS = ['conversations','studio','organisation','management','msp','apps','modules','approvals','settings','skills','memory','tasks','kanban','workspaces','profiles','insights','logs','governance','integrations','projects','plugin'];
+const MAIN_VIEW_PANELS = ['conversations','studio','swarms','organisation','management','msp','apps','modules','approvals','settings','skills','memory','tasks','kanban','workspaces','profiles','insights','logs','governance','integrations','projects','plugin'];
 const MAIN_VIEW_SIDEBAR_PANEL_FALLBACKS = { conversations: 'chat', plugin: 'settings', organisation: 'studio', management: 'studio' };
 // Organisation and Management live inside the Studio screen: one nav item, the
 // Studio sidebar is their second-level navigation.
@@ -413,6 +413,7 @@ async function switchPanel(name, opts = {}) {
   }
   const navigation = {};
   switchPanel.navigation = navigation;
+  if ($('mainSwarms')) window.SPSwarms?.leave();
   _currentPanel = nextPanel;
   if (pendingEntry) window.SynthPulseWorkspace?.finishEntry();
   if(window.SynthPulseSkillActivity) window.SynthPulseSkillActivity.sync();
@@ -435,7 +436,7 @@ async function switchPanel(name, opts = {}) {
   }
   if (opts.fromRailClick && typeof _isDesktopWidth === 'function' && !_isDesktopWidth()) {
     const sidebar = document.querySelector('.sidebar');
-    if (['chat', 'conversations', 'studio', 'skills', 'profiles', 'tasks', 'projects', 'insights', 'governance', 'integrations', 'approvals', 'modules', 'apps', 'msp'].includes(nextPanel)) {
+    if (['chat', 'conversations', 'studio', 'skills', 'profiles', 'swarms', 'tasks', 'projects', 'insights', 'governance', 'integrations', 'approvals', 'modules', 'apps', 'msp'].includes(nextPanel)) {
       _closeMobileSidebarAfterPanelSelection();
     } else if (sidebar) {
       sidebar.classList.remove('mobile-session-page');
@@ -449,6 +450,7 @@ async function switchPanel(name, opts = {}) {
     if (nextPanel === 'conversations') window.ConversationWorkbench.enter();
     if (nextPanel === 'msp' && window.SynthPulseMSP) await window.SynthPulseMSP.load();
     if (nextPanel === 'studio' && window.SPStudio) await window.SPStudio.load();
+    if (nextPanel === 'swarms') window.SPSwarms?.load();
     if (nextPanel === 'organisation' && window.SPOrg) await window.SPOrg.load();
     if (nextPanel === 'management' && window.SPManagement) await window.SPManagement.load();
     if (navPanel === 'studio' && window.SPStudio && window.SPStudio.renderSide) window.SPStudio.renderSide();
@@ -2736,6 +2738,7 @@ function _renderCronForm({ name, schedule, prompt, deliver, profile, toast_notif
         </div>` : '';
   const skillsBlock = isNoAgent ? '' : `
         <div class="detail-form-row">
+          ${isEdit ? '' : '<label><input id="swJob" type="checkbox" onchange="SPSwarms.toggleJob(this.checked)"> '+esc(t('sw_job'))+'</label>'}
           <label for="cronFormSkillSearch">${esc(t('cron_skills_label') || 'Skills')}</label>
           <div class="skill-picker-wrap">
             <input type="text" id="cronFormSkillSearch" placeholder="${esc(t('cron_skills_placeholder') || 'Add skills (optional)...')}" autocomplete="off" ${isEdit ? 'disabled' : ''}>
@@ -2981,6 +2984,7 @@ async function _populateCronFormModelSelect(selectedModel, selectedProvider){
 }
 
 function _renderCronSkillTags(){
+  if ($('swJob')) $('swJob').checked=_cronSelectedSkills.includes('swarm-start');
   const wrap=$('cronFormSkillTags');
   if(!wrap)return;
   wrap.innerHTML='';
@@ -2990,7 +2994,7 @@ function _renderCronSkillTags(){
     tag.dataset.skill=name;
     const rm=document.createElement('span');
     rm.className='remove-tag';rm.textContent='×';
-    rm.onclick=()=>{_cronSelectedSkills=_cronSelectedSkills.filter(s=>s!==name);tag.remove();};
+    rm.onclick=()=>{_cronSelectedSkills=_cronSelectedSkills.filter(s=>s!==name);_renderCronSkillTags();};
     tag.appendChild(document.createTextNode(name));
     tag.appendChild(rm);
     wrap.appendChild(tag);
@@ -10016,6 +10020,7 @@ function _orderedSidebarPanels(order){
   var available=_availableSidebarPanels();
   var requested=_sanitizeTabPanelList(Array.isArray(order)?order:_getTabOrder());
   var out=[];
+  if (requested.includes('profiles') && !requested.includes('swarms')) requested.splice(requested.indexOf('profiles')+1, 0, 'swarms');
   requested.forEach(function(panel){ if(available.indexOf(panel)!==-1&&out.indexOf(panel)===-1) out.push(panel); });
   available.forEach(function(panel){ if(out.indexOf(panel)===-1) out.push(panel); });
   return out;
@@ -10084,7 +10089,7 @@ window._navAudience = 'member';
 window._capabilityNavigation = false;
 // Navigation order agreed with Michaël (20 Sep 2026): daily work first, then
 // admin surfaces. Also the default order of the markup in index.html.
-const _MEMBER_NAV_ORDER = ['studio', 'profiles', 'modules','tasks', 'skills', 'projects', 'memory', 'integrations', 'workspaces', 'files', 'todos', 'organisation', 'management', 'insights', 'approvals', 'governance', 'logs', 'apps', 'msp'];
+const _MEMBER_NAV_ORDER = ['studio', 'profiles', 'swarms', 'modules','tasks', 'skills', 'projects', 'memory', 'integrations', 'workspaces', 'files', 'todos', 'organisation', 'management', 'insights', 'approvals', 'governance', 'logs', 'apps', 'msp'];
 function _canUseFeature(permission){
   const me=window.__GOV_ME__;
   if(!me)return false;
@@ -13280,6 +13285,7 @@ async function switchPluginPage(event, path, label) {
   }
   // Update _currentPanel so clicking sidebar items won't short-circuit,
   // but keep the sidebar panel views intact (no panelPlugin exists).
+  if ($('mainSwarms')) window.SPSwarms?.leave();
   _currentPanel = 'plugin';
   const mainEl = document.querySelector('main.main');
   if (mainEl) {

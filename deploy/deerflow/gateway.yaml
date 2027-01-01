@@ -1,0 +1,35 @@
+log_level: warning
+models:
+  - name: synthwave-auto
+    display_name: SynthPulse
+    use: langchain_openai:ChatOpenAI
+    model: synthwave-auto
+    api_key: $OMNIROUTE_API_KEY
+    base_url: http://127.0.0.1:20128/v1
+    request_timeout: 610
+    max_retries: 1
+sandbox:
+  use: deerflow.sandbox.local:LocalSandboxProvider
+tools: []
+tool_groups: []
+memory:
+  enabled: false
+title:
+  enabled: false
+agents_api:
+  enabled: false
+subagents:
+  timeout_seconds: 600
+  max_turns: 8
+  max_total_per_run: 8
+subagent_runtime:
+  max_running: 4
+  max_queued: 8
+database:
+  backend: sqlite
+  sqlite_dir: /state/db
+run_events:
+  backend: db
+auth:
+  local:
+    allow_registration: false

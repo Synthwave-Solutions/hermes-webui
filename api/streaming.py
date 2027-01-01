@@ -7860,6 +7860,10 @@ def _run_agent_streaming(
             )
             _profile_home_path = get_hermes_home_for_profile(execution_profile or getattr(s, 'profile', None))
             _profile_home = str(_profile_home_path)
+            # A group turn can run under a different bot from the chat. Capture
+            # this binding now since background callbacks outlive the turn.
+            from api.subagent_progress import delegating_profile
+            _delegating_profile = delegating_profile(execution_profile, s)
             # The engine propagates ContextVars into tool/review threads, not
             # WebUI threading.local state or process environment snapshots.
             # Bind before config reads and keep the scope until worker cleanup.
@@ -7879,6 +7883,7 @@ def _run_agent_streaming(
             _profile_runtime_env = get_profile_runtime_env(_profile_home_path)
             _safe_profile_runtime_env = filter_runtime_env_for_gateway_parity(_profile_runtime_env)
         except ImportError:
+            _delegating_profile = None
             _profile_home = os.environ.get('HERMES_HOME', '')
             _profile_runtime_env = {}
             _safe_profile_runtime_env = {}
@@ -8422,7 +8427,7 @@ def _run_agent_streaming(
                     try:
                         from api.subagent_progress import record as record_subagent
                         record_subagent(
-                            session_id, subagent,
+                            session_id, subagent, run_key=stream_id, profile=_delegating_profile,
                             tool_name=name if event_type == 'subagent.tool' else None,
                             child_session_id=cb_kwargs.get('child_session_id'),
                         )
@@ -8805,7 +8810,14 @@ def _run_agent_streaming(
             if _route_only:
                 _toolsets = bot_delegation.coordinator_toolsets(_toolsets)
             else:
+                _granted_toolsets = _toolsets
                 _toolsets = chat_mode_toolsets(_toolsets, _chat_mode)
+                if _chat_mode == 'normal' and not _coordinator:
+                    from api.swarm_mission_api import normal_tools
+                    _toolsets = normal_tools(
+                        _granted_toolsets, _toolsets, sender_identity, getattr(s, 'profile', None) or 'default',
+                        _personal_shared or execution_profile or continuation_ref or live_tool is not None, msg_text,
+                    )
 
             # The AI routes of a Cloud environment (api/ai_routes_tool.py): one
             # governed tool in its own toolset. It is the only name added here,
@@ -9477,7 +9489,11 @@ def _run_agent_streaming(
                 except Exception:
                     logger.debug('Could not skip model routing for a delegated turn', exc_info=True)
             _preparation_phase('conversation_ready')
-            with _run_timing_stage('agent_run'), voice_execution(_voice_auto, _turn_principal, session_id):
+            from api.swarm_mission_api import private_turn as _private_mission_turn
+            with _private_mission_turn(
+                sender_identity, getattr(s, 'profile', None) or 'default',
+                _personal_shared or execution_profile or continuation_ref or live_tool is not None, stream_id,
+            ), _run_timing_stage('agent_run'), voice_execution(_voice_auto, _turn_principal, session_id):
                 with chat_permissions.execution(s, _permission_mode, agent):
                     if live_tool is not None:
                         result = live_tool.run(agent, _turn_principal, session_id, _run_conversation_kwargs, cancel_event)

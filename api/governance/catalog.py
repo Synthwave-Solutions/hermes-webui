@@ -71,7 +71,7 @@ _SELF_ROUTES: frozenset[str] = frozenset({
     "/api/msp/app-state", "/api/msp/app-request", "/api/msp/app-intake", "/api/msp/app-support",
     # Team structure, organisation chart and Management (8 Nov 2026): every
     # handler decides from org_structure.request_scope itself.
-    "/api/org/structure", "/api/org/structure/me", "/api/org/chart",
+    "/api/swarms", "/api/org/structure", "/api/org/structure/me", "/api/org/chart",
     "/api/management/overview", "/api/management/job", "/api/management/pricing",
     "/api/value/job", "/api/value/chat", "/api/value/collect",
     "/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/api/studio/delete",
@@ -149,6 +149,8 @@ ROUTE_CATALOG: tuple[RouteRule, ...] = (
     RouteRule("/api/profile",             "profiles:read", "profiles:admin"),
 
     # sessions, projects, background
+    RouteRule("/api/swarms/deerflow", "sessions:read", "chat:use", match="exact"),
+    RouteRule("/api/swarms/missions", "sessions:read", "chat:use", match="exact"),
     RouteRule("/api/session/connectors", "integrations:read", "integrations:connect", match="exact"),
     RouteRule("/api/session/skill-updates", "chat:use", "skills:write", match="exact"),
     RouteRule("/api/session/yolo",        "sessions:read", "sessions:write", match="exact"),

@@ -1702,7 +1702,7 @@ window.__registerHermesLocale('en', {
     tab_workspaces: 'Spaces',
     tab_files: 'Files',
     files_open_chat_first: 'Files follow the active conversation: open or start a chat, then the file browser opens on its workspace.',
-    tab_profiles: 'Bots',
+    tab_profiles: 'Bots', tab_swarms: 'Swarms', sw_job: 'Run as a swarm',
     bot_identity: 'Bot identity',
     bot_name: 'Name',
     bot_description: 'Role and description',

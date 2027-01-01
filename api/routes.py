@@ -12518,6 +12518,14 @@ def handle_get(handler, parsed) -> bool:
         from api import msp_service
         return msp_service.handle_get(handler, parsed)
 
+    if parsed.path == "/api/swarms/missions":
+        from api.swarm_mission_api import handle
+        return handle(handler, mission_id=parse_qs(parsed.query).get("mission_id", [""])[0])
+
+    if parsed.path == "/api/swarms":
+        from api.swarms import overview
+        return overview(handler)
+
     if parsed.path in ("/api/org/structure", "/api/org/structure/me"):
         from api import org_structure
         return org_structure.handle_get(handler, parsed)
@@ -15068,6 +15076,14 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path in ("/api/msp/invoice", "/api/msp/order", "/api/msp/job-cost", "/api/msp/package", "/api/msp/tickets", "/api/msp/comment", "/api/msp/app-state", "/api/msp/app-request", "/api/msp/app-intake", "/api/msp/app-support"):
         from api import msp_service
         return msp_service.handle_post(handler, parsed.path, body)
+
+    if parsed.path == "/api/swarms/missions":
+        from api.swarm_mission_api import handle
+        return handle(handler, body)
+
+    if parsed.path == "/api/swarms/deerflow":
+        from api.swarm_runs import command
+        return command(handler, body)
 
     if parsed.path == "/api/org/structure":
         from api import org_structure

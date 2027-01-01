@@ -425,7 +425,7 @@ def _run_gateway_runs_api_streaming(
                     if event_name == "subagent":
                         from api.subagent_progress import remember, record
                         remember(STREAM_LIVE_TOOL_CALLS.setdefault(stream_id, []), event_payload)
-                        record(session_id, event_payload, tool_name=payload.get("last_tool"),
+                        record(session_id, event_payload, run_key=stream_id, tool_name=payload.get("last_tool"),
                                child_session_id=payload.get("child_session_id"))
                     if event_name == "reasoning":
                         reason_delta = event_payload.get("text")
@@ -836,7 +836,7 @@ def _run_gateway_chat_streaming(
                             if event_name == "subagent":
                                 from api.subagent_progress import remember, record
                                 remember(STREAM_LIVE_TOOL_CALLS.setdefault(stream_id, []), event_payload)
-                                record(session_id, event_payload, tool_name=payload.get("last_tool"),
+                                record(session_id, event_payload, run_key=stream_id, tool_name=payload.get("last_tool"),
                                child_session_id=payload.get("child_session_id"))
                             if event_name == "reasoning":
                                 reason_delta = event_payload.get("text")

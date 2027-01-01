@@ -1,0 +1,23 @@
+[Unit]
+Description=SynthPulse private mission worker
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/hermes-webui
+EnvironmentFile=%h/.hermes/webui/swarm-missions/worker.env
+Environment=HERMES_WEBUI_STATE_DIR=%h/.hermes/webui
+ExecStart=%h/hermes-webui/.venv/bin/python -m api.swarm_worker --db %h/.hermes/webui/swarm-missions/missions.sqlite3 --owner ${MISSION_OWNER} --workers 0 --timeout 1800 --web --status-file %h/.hermes/webui/swarm-missions/status.json
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=30
+UMask=0077
+MemoryMax=6G
+TasksMax=512
+Nice=5
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

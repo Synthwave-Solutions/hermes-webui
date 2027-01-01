@@ -4988,6 +4988,7 @@ main.main > #mainChat,
 main.main > #mainSettings,
 main.main > #mainSkills,
 main.main > #mainMemory,
+main.main > #mainSwarms,
 main.main > #mainTasks,
 main.main > #mainKanban,
 main.main > #mainStudio,
@@ -5004,7 +5005,7 @@ main.main > #mainGovernance,
 main.main > #mainProjects,
 main.main > #mainApprovals,
 main.main > #mainIntegrations{display:none;}
-main.main:not(.showing-conversations):not(.showing-settings):not(.showing-skills):not(.showing-memory):not(.showing-tasks):not(.showing-kanban):not(.showing-workspaces):not(.showing-profiles):not(.showing-insights):not(.showing-logs):not(.showing-governance):not(.showing-integrations):not(.showing-projects):not(.showing-plugin):not(.showing-approvals) > #mainChat{display:flex;}
+main.main:not(.showing-conversations):not(.showing-settings):not(.showing-skills):not(.showing-memory):not(.showing-swarms):not(.showing-tasks):not(.showing-kanban):not(.showing-workspaces):not(.showing-profiles):not(.showing-insights):not(.showing-logs):not(.showing-governance):not(.showing-integrations):not(.showing-projects):not(.showing-plugin):not(.showing-approvals) > #mainChat{display:flex;}
 main.main.showing-settings > #mainSettings{display:flex;overflow-y:auto;}
 main.main.showing-skills > #mainSkills{display:flex;}
 main.main.showing-memory > #mainMemory{display:flex;}

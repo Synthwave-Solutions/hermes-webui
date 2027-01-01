@@ -1596,7 +1596,7 @@ window.__registerHermesLocale('nl', {
   tab_workspaces: 'Ruimtes',
   tab_files: 'Bestanden',
   files_open_chat_first: 'Bestanden horen bij het actieve gesprek: open of start een gesprek, dan opent de bestandenlijst de werkruimte ervan.',
-  tab_profiles: 'Bots',
+  tab_profiles: 'Bots', tab_swarms: 'Swarms', sw_job: 'Als swarm uitvoeren',
   bot_identity: 'Identiteit van de bot',
   bot_name: 'Naam',
   bot_description: 'Rol en beschrijving',

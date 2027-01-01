@@ -7,9 +7,9 @@ after the parent turn has finished and its event stream has closed. Without a
 record that outlives the stream, their later progress and completion never
 reach the browser, which is why worker activity disappeared from the chat.
 
-Only operational state is kept: status, the short assigned-work label that the
-engine already sanitises, counters, timestamps and the NAMES of the tools a
-worker used. Tool arguments, previews and model reasoning are never stored.
+Operational state includes the delegating profile, status, the sanitised work
+label, counters, timestamps and tool names. Tool arguments, previews and model
+reasoning are never stored.
 """
 from __future__ import annotations
 
@@ -82,7 +82,21 @@ def _clean_tool(name) -> str:
     return text if _TOOL_RE.match(text) and not text.startswith("_") else ""
 
 
-def record(session_id, data, tool_name=None, now=None, child_session_id=None):
+def profile_id(value):
+    """Hermes profile identifiers only. No display names or free text."""
+    from api.profiles import _PROFILE_ID_RE
+    return value if isinstance(value, str) and _PROFILE_ID_RE.fullmatch(value) else None
+
+
+def delegating_profile(execution_profile, session):
+    """Mirror the host's validated turn binding, including isolated deployments."""
+    from api.profiles import _is_isolated_profile_mode, _isolated_profile_name
+    if _is_isolated_profile_mode():
+        return profile_id(_isolated_profile_name())
+    return profile_id(execution_profile or getattr(session, "profile", None))
+
+
+def record(session_id, data, tool_name=None, now=None, child_session_id=None, run_key=None, *, profile=None):
     """Fold one normalized worker event into the conversation record.
 
     ``tool_name`` is the child tool that produced the event (only its name is
@@ -108,10 +122,16 @@ def record(session_id, data, tool_name=None, now=None, child_session_id=None):
         prior = workers.get(wid)
         if prior is None:
             prior = {"id": wid, "status": status, "started_at": now, "steps": []}
+            # Trust the host's first binding only, never event payloads, summaries
+            # or a later turn's callbacks.
+            if profile and profile_id(profile):
+                prior["profile"] = profile
             workers[wid] = prior
         elif prior["status"] in _TERMINAL or _RANK[prior["status"]] > _RANK[status]:
             return None
         changed_status = prior.get("status") != status or prior.get("updated_at") is None
+        if run_key and _ID_RE.fullmatch(str(run_key)):
+            prior.setdefault("run_key", str(run_key))
         prior["status"] = status
         summary = " ".join(str(data.get("summary") or "").split())[:120]
         if summary:

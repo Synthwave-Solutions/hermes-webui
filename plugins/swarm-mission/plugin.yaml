@@ -1,0 +1,6 @@
+name: swarm-mission
+version: 1.0.0
+description: "Owner-bound durable missions for SynthPulse chat and scheduled tasks."
+author: Synthwave Solutions
+provides_tools:
+  - swarm_mission

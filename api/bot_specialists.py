@@ -432,6 +432,24 @@ _HANDOFF_STATUS = {'pending': 'queued', 'ready': 'queued', 'starting': 'running'
 _HANDOFF_STALE_SECONDS = 30 * 60
 
 
+def specialist_status(row):
+    state = row['state']
+    status = ('queued' if state in ('pending', 'ready') else
+              'running' if state in ('starting', 'started', 'completed', 'delivering', 'reporting') else
+              'completed' if state == 'delivered' else
+              'cancelled' if state == 'cancelled' else 'failed')
+    return status
+
+
+def handoff_status(row, now):
+    status = _HANDOFF_STATUS.get(row['state'], 'failed')
+    # A handoff that has not moved for half an hour will not finish by
+    # itself (its turn died): show it as not finished, not as working.
+    if status in ('queued', 'running') and now - float(row['updated'] or row['created'] or now) > _HANDOFF_STALE_SECONDS:
+        status = 'failed'
+    return status
+
+
 def _handoff_rows(db, session_id):
     """Read-only handoff records; any problem leaves the specialist list alone."""
     try:
@@ -473,21 +491,14 @@ def snapshot(session_id):
     result = []
     for row in rows:
         state = row['state']
-        status = ('queued' if state in ('pending', 'ready') else
-                  'running' if state in ('starting', 'started', 'completed', 'delivering', 'reporting') else
-                  'completed' if state == 'delivered' else
-                  'cancelled' if state == 'cancelled' else 'failed')
+        status = specialist_status(row)
         item = record(row, 'specialist', status, row['child_id'] if state not in ('pending', 'ready') else '')
         item['result_ready'] = state in ('completed', 'delivering', 'reporting')
         result.append(item)
     now = time.time()
     for row in handoffs:
         try:
-            status = _HANDOFF_STATUS.get(row['state'], 'failed')
-            # A handoff that has not moved for half an hour will not finish by
-            # itself (its turn died): show it as not finished, not as working.
-            if status in ('queued', 'running') and now - float(row['updated'] or row['created'] or now) > _HANDOFF_STALE_SECONDS:
-                status = 'failed'
+            status = handoff_status(row, now)
             result.append(record(row, 'handoff', status))
         except (KeyError, IndexError, TypeError):
             continue
