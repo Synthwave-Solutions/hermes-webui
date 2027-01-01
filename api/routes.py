@@ -12530,6 +12530,10 @@ def handle_get(handler, parsed) -> bool:
         from api import org_structure
         return org_structure.handle_get(handler, parsed)
 
+    if parsed.path in ("/api/studio/dossier", "/api/studio/dossier/export"):
+        from api import studio_dossier
+        return studio_dossier.handle(handler, parsed)
+
     if parsed.path in ("/api/studio/usecases", "/api/studio/usecase", "/api/studio/backlog", "/api/studio/playbooks",
                        "/api/studio/delivery-projects", "/api/studio/playbook", "/api/studio/media", "/api/studio/prompts",
                        "/api/studio/profile", "/api/studio/summary", "/api/studio/roadmap", "/api/studio/roadmap/options",
@@ -15088,6 +15092,10 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/org/structure":
         from api import org_structure
         return org_structure.handle_post(handler, parsed, body)
+
+    if parsed.path == "/api/studio/dossier":
+        from api import studio_dossier
+        return studio_dossier.handle(handler, parsed, body)
 
     if parsed.path in ("/api/studio/usecase", "/api/studio/step", "/api/studio/delete", "/api/studio/backlog",
                        "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbook",

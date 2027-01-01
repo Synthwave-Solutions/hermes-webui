@@ -160,7 +160,8 @@ def main() -> int:
     try:
         proc, log, base_url = start_server(env, art)
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage",
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_PATH") or None,
+                                         args=["--no-sandbox", "--disable-dev-shm-usage",
                                                              "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
             ctx = browser.new_context(base_url=base_url, viewport={"width": 1440, "height": 960}, locale="nl-NL", permissions=["microphone"])
             assert ctx.request.post("/api/auth/login", data={"password": PASSWORD}).ok
@@ -179,8 +180,10 @@ def main() -> int:
             page.wait_for_selector('.st-launch-item[data-wp-studio="jobs"]', timeout=20000)  # shows once the server said this person may see tasks
             tiles = page.eval_on_selector_all(".st-launch-item", "els => els.map(e => e.dataset.wpStudio)")
             side = page.eval_on_selector_all("#studioHubNav [data-st-hub]", "els => els.map(e => e.dataset.stHub)")
-            assert side == ["home", "me"] + tiles and len(tiles) == 10, (side, tiles)
-            assert page.evaluate("() => [...document.querySelectorAll('.st-launch-item, #studioHubNav [data-st-hub]')].every(e => e.querySelector('svg')?.childElementCount)")
+            # The administrator also has two labelled sidebar-only tools below the shared sections.
+            assert side == ["home", "me"] + tiles + ["plan", "progress"] and len(tiles) == 10, (side, tiles)
+            assert page.evaluate("""() => [...document.querySelectorAll('.st-launch-item, #studioHubNav [data-st-hub]')]
+              .every(e => ['plan','progress'].includes(e.dataset.stHub) ? e.innerText.trim() : e.querySelector('svg')?.childElementCount)""")
             for key in tiles:
                 hub(page, "home")
                 page.locator(f'.st-launch-item[data-wp-studio="{key}"]').click(timeout=15000)
@@ -590,6 +593,8 @@ def main() -> int:
             browser.close()
         code = 0
     except Exception as exc:
+        import traceback
+        traceback.print_exc()
         print("FAIL " + str(exc)[:1500], flush=True)
         if page is not None:
             try:

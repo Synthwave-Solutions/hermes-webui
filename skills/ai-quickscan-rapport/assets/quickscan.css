@@ -1,0 +1,148 @@
+
+
+.doc figure {
+  margin: 20px 0 0;
+  padding: 0;
+}
+
+.doc figure img,
+.doc figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.doc figcaption {
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+/* Story panels sit inside a section, so trim their default offset slightly. */
+.doc .doc-story { margin: 14px 0 0; }
+.doc .doc-story + h3 { margin-top: 22px; }
+
+/* Section rhythm: the kit resets doc-section margin, so restore breathing room. */
+.doc .doc-section + .doc-section { margin-top: 30px; }
+.doc .doc-section > p:first-of-type { margin-top: 0; }
+.doc .doc-table + p { margin-top: 14px; }
+
+/* Keep short tables whole; long tables may break with a repeated header. */
+.doc .doc-table--keep { break-inside: avoid; }
+.doc .doc-section__head,
+.doc .doc-section__rule { break-after: avoid; }
+.doc h3 { break-after: avoid; }
+
+/* Phase labels in tables */
+.doc .tag { display: inline-block; font-family: Montserrat, Arial, sans-serif; font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-right: 4px; white-space: nowrap; }
+.doc .tag.t1 { background: #dcfce7; color: #166534; }
+.doc .tag.t2 { background: #e6f5ff; color: #075985; }
+.doc .tag.tl { background: #e2e8f0; color: #334155; }
+.doc .tag.ta { background: #e0f2fe; color: #0c4a6e; }
+.doc .tag.td { background: #0f172a; color: #fff; }
+.doc figure { break-inside: avoid; }
+.doc code { font-size: 13px; background: #f1f5f9; padding: 1px 4px; border-radius: 4px; }
+.doc pre.doc-code { font-family: var(--font-mono, monospace); font-size: 11.5px; line-height: 1.5; background: #f1f5f9; border-left: 3px solid #009dff; border-radius: 6px; padding: 12px 14px; margin: 12px 0; white-space: pre-wrap; break-inside: avoid; }
+.doc td code { font-size: 12px; word-break: break-word; }
+.doc-cover__logo.client img{height:42px;max-height:42px;width:auto}
+
+/* v4 additions on top of the 2026-11-26-jci-reference profile. */
+.doc .doc-section.pb { break-before: page; }
+.doc .doc-section.pb:first-child { break-before: auto; }
+.doc .quote { margin: 16px 0 0; padding: 4px 0 4px 18px; border-left: 3px solid #009dff; font-family: Montserrat, Arial, sans-serif; font-weight: 600; font-size: 16px; line-height: 1.45; color: #0f172a; break-inside: avoid; }
+.doc .pain { background: #fff7ed; border: 1px solid #fcd9b0; border-radius: 12px; padding: 18px 20px; break-inside: avoid; }
+.doc .pain p { margin: 0; }
+.doc .pain .quote { border-left-color: #d97706; }
+.doc .pain__label { display: block; font: 700 10px var(--font-mono, monospace); letter-spacing: .14em; text-transform: uppercase; color: #b45309; margin-bottom: 8px; }
+.doc .tools { margin-top: 18px; font-size: 14px; color: #29364d; background: #f8f9fb; border-radius: 8px; padding: 10px 14px; break-inside: avoid; }
+.doc .tools__label { font: 700 10px var(--font-mono, monospace); letter-spacing: .14em; text-transform: uppercase; color: #009dff; margin-right: 10px; }
+.doc .note { font-size: 14px; background: #f1f5f9; border-radius: 8px; padding: 10px 14px; break-inside: avoid; }
+.doc .areas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.doc .area { display: flex; gap: 14px; align-items: flex-start; border: 1px solid #d7dce2; border-radius: 12px; padding: 14px 16px; break-inside: avoid; }
+.doc .area strong { display: block; font-family: Montserrat, Arial, sans-serif; font-size: 15px; color: #0f172a; }
+.doc .area span:not(.area__num) { display: block; font-size: 13.5px; color: #475569; margin-top: 4px; line-height: 1.45; }
+.doc .area__num, .doc .step__num { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #0f172a; color: #fff; font: 800 15px/32px Montserrat, Arial, sans-serif; text-align: center; }
+.doc .connect { margin-top: 16px; background: linear-gradient(110deg, #0f172a, #1e293b); border-radius: 12px; padding: 16px 20px; break-inside: avoid; }
+.doc .connect p { margin: 0; color: #fff; }
+.doc .connect__label { display: block; font: 700 10px var(--font-mono, monospace); letter-spacing: .14em; text-transform: uppercase; color: #48d9fe; margin-bottom: 6px; }
+.doc .steps { margin-top: 16px; display: grid; gap: 10px; }
+.doc .step { display: flex; gap: 14px; align-items: flex-start; border-left: 4px solid #009dff; background: #f8f9fb; border-radius: 0 10px 10px 0; padding: 12px 16px; break-inside: avoid; }
+.doc .step strong { font-family: Montserrat, Arial, sans-serif; color: #0f172a; }
+.doc .step p { margin: 4px 0 0; font-size: 14px; }
+.doc figure.sa svg { border-radius: 22px; box-shadow: 0 10px 30px rgba(5,11,24,.25); }
+/* Overview page, chapter 02 */
+.doc .ov { margin-top: 14px; }
+.doc .ov-kicker { display: block; font: 700 10px var(--font-mono, monospace); letter-spacing: .16em; text-transform: uppercase; color: #48d9fe; margin-bottom: 6px; }
+.doc .ov-goal { background: linear-gradient(120deg, #0f172a 0%, #13315c 70%, #0b5fc4 140%); border-radius: 16px; padding: 18px 22px; break-inside: avoid; }
+.doc .ov-goal p { margin: 0; color: #fff; font-family: Montserrat, Arial, sans-serif; font-weight: 600; font-size: 15px; line-height: 1.5; }
+.doc .ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.doc .ov-tile { position: relative; background: #fff; border: 1px solid #dde3ea; border-top: 5px solid var(--pp); border-radius: 14px; padding: 12px 14px 10px; box-shadow: 0 4px 14px rgba(15,23,42,.07); break-inside: avoid; display: flex; flex-direction: column; }
+.doc .ov-tile__head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.doc .ov-tile__head strong { font-family: Montserrat, Arial, sans-serif; font-size: 14.5px; line-height: 1.25; color: #0f172a; }
+.doc .ov-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--pp); color: #fff; font: 800 14px/28px Montserrat, Arial, sans-serif; text-align: center; }
+.doc .ov-row { display: flex; gap: 8px; align-items: baseline; margin-top: 5px; }
+.doc .ov-row p { margin: 0; font-size: 13px; line-height: 1.42; color: #475569; }
+.doc .ov-row p.ov-ai { color: #0f172a; font-weight: 500; }
+.doc .ov-tag { flex: none; width: 52px; font: 700 9px var(--font-mono, monospace); letter-spacing: .1em; text-transform: uppercase; padding: 3px 0; border-radius: 5px; text-align: center; }
+.doc .ov-tag--now { background: #f1f5f9; color: #64748b; }
+.doc .ov-tag--ai { background: var(--pp); color: #fff; }
+.doc .ov-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 9px; border-top: 1px dashed #e2e8f0; }
+.doc .ov-logos { display: flex; gap: 5px; }
+.doc .ov-logo { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.doc .ov-logo img { display: block; object-fit: contain; }
+.doc .ov-ch { font: 700 10px var(--font-mono, monospace); letter-spacing: .1em; text-transform: uppercase; color: var(--pp); }
+.doc .ov-connect { margin-top: 12px; display: flex; gap: 16px; align-items: center; background: radial-gradient(circle at 85% 50%, #143566 0%, #0b1a36 55%, #050b18 100%); border-radius: 16px; padding: 16px 20px; break-inside: avoid; }
+.doc .ov-connect strong { display: block; color: #fff; font-family: Montserrat, Arial, sans-serif; font-size: 16px; }
+.doc .ov-connect p { margin: 4px 0 0; color: #cbd5e1; font-size: 13px; line-height: 1.45; }
+.doc .ov-connect > div:first-child { flex: 1 1 52%; }
+.doc .ov-connect__logos { flex: 1 1 48%; display: grid; grid-template-columns: repeat(6, 30px); gap: 7px; justify-content: end; }
+.doc .ov-connect .ov-logo { background: #fff; border: none; box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+/* Quadrant and numbered priorities */
+.doc figure.quad { margin-top: 14px; }
+.doc .prio td { vertical-align: middle; }
+.doc .nb { display: inline-block; width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 800 12px/24px Montserrat, Arial, sans-serif; text-align: center; }
+.doc .nb.pp1 { background: #1c3060; } .doc .nb.pp2 { background: #0074ca; } .doc .nb.pp3 { background: #008388; }
+.doc .nb.pp4 { background: #1e7546; } .doc .nb.pp5 { background: #663e8e; } .doc .nb.pp6 { background: #4b5d78; }
+.doc .nb.pp0 { background: #0f172a; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #009dff; }
+
+.doc .why { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.doc .why__card { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #009dff; border-radius: 10px; padding: 10px 14px; break-inside: avoid; }
+.doc .why__card:last-child { grid-column: span 2; }
+.doc .why__card strong { display: block; font-family: Montserrat, Arial, sans-serif; font-size: 14px; color: #0f172a; }
+.doc .why__card p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; }
+.doc .ov-goal { padding: 14px 20px; }
+.doc .ov-goal p { font-size: 14px; }
+.doc .ov-grid { gap: 10px; margin-top: 10px; }
+.doc .ov-tile { padding: 10px 13px 8px; }
+.doc .ov-row p { font-size: 12.5px; line-height: 1.38; }
+.doc .ov-foot { padding-top: 7px; }
+.doc .ov-connect { margin-top: 10px; padding: 12px 18px; }
+
+/* Review round 2: calmer overview tiles and the priority table on its own page */
+.doc h3.pb-h { break-before: page; margin-top: 0; }
+.doc .ovt-legend { display: flex; gap: 18px; justify-content: flex-end; margin: 14px 0 0; font: 600 11px Roboto, Arial, sans-serif; color: #64748b; }
+.doc .ovt-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.doc .ovt-legend .now::before { content: ""; width: 14px; height: 2px; background: #cbd5e1; }
+.doc .ovt-legend .ai::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #0f172a; }
+.doc .ovt-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 30px; margin-top: 4px; }
+.doc .ovt { display: flex; gap: 14px; padding: 15px 0 14px; border-top: 1px solid #e5e9f0; break-inside: avoid; }
+.doc .ovt__num { flex: none; width: 40px; font: 300 27px/1 Montserrat, Arial, sans-serif; color: var(--pp); letter-spacing: -.02em; }
+.doc .ovt__body h4 { margin: 0 0 6px; font: 700 14.5px/1.25 Montserrat, Arial, sans-serif; color: #0f172a; }
+.doc .ovt__now { margin: 0; font-size: 12.5px; line-height: 1.45; color: #64748b; }
+.doc .ovt__ai { position: relative; margin: 3px 0 0; padding-left: 13px; font-size: 13px; line-height: 1.45; color: #0f172a; }
+.doc .ovt__ai::before { content: ""; position: absolute; left: 0; top: .5em; width: 7px; height: 7px; border-radius: 50%; background: var(--pp); }
+.doc .ovt__logos { display: flex; gap: 9px; margin-top: 9px; }
+.doc .ovt__logo { display: block; object-fit: contain; }
+.doc .ov-goal { padding: 18px 22px; }
+.doc .ov-goal p { font-size: 15px; }
+.doc .ov-connect { margin-top: 16px; }
+
+.doc .prio { font-size: 13.5px; }
+.doc .prio td, .doc .prio th { padding-top: 7px; padding-bottom: 7px; }
+.doc .prio .tag { white-space: nowrap; }
+
+.doc figure.workflow { break-before: page; } .doc figure.workflow img { max-height: 239mm; object-fit: contain; }
+.doc .ovt__logo { width: 18px; height: 18px; } .doc .ov-logo img { width: 20px; height: 20px; } .doc .ovt__logos { flex-wrap: wrap; }

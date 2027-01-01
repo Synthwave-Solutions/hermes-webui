@@ -634,7 +634,9 @@
     body.innerHTML = `<div class="st-top">${stepper(doc)}
         <div class="st-picks">${doc.scan_scope ? `<span class="ucp-scope">${H(SPPortfolio.t(doc.scan_scope))}${doc[doc.scan_scope] ? ' · '+H(St.audiences?.[doc.scan_scope]?.[doc[doc.scan_scope]] || doc[doc.scan_scope]) : ''}</span>` : `<label class="om-inline-form om-small om-muted st-team-pick">${H(w('team'))} <select class="om-select" data-st-team ${doc.editable === false ? 'disabled' : ''}><option value="">${H(w('none'))}</option>${St.teams.map(t => `<option value="${H(t.key)}" ${doc.team === t.key ? 'selected' : ''}>${H(t.name)}</option>`).join('')}</select></label>`}
         ${consultantPick(doc)}</div></div>
+      ${window.SPStudioDossier?.html() || ""}
       ${interviewHtml(doc)}<div class="st-layout ${conv ? '' : 'conv-closed'} ${result ? '' : 'is-blank'}">${result ? '' : conv}<section class="st-canvas" aria-live="polite">${St.busy ? `<p class="st-generation" role="status">${H(w('generating_'+St.busy))}</p>` : ''}${canvas}${tasks}</section>${result ? conv : ''}</div>`;
+    window.SPStudioDossier?.mount(body.querySelector("[data-dossier]"),doc);
     window.SPVisualBoards?.useCase(body.querySelector('.st-canvas'),doc);
     void window.SPStudioTasks?.mount?.(body);
     const notes = body.querySelector('.st-notes');

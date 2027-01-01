@@ -25,7 +25,7 @@ from pathlib import Path
 import yaml
 
 POLICY = os.environ.get("HERMES_WEBUI_GOVERNANCE_POLICY", os.path.expanduser("~/.hermes/dashboard-governance.yaml"))
-ROUTES = ["/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/api/studio/delete",
+ROUTES = ["/api/studio/dossier", "/api/studio/dossier/export", "/api/studio/usecases", "/api/studio/usecase", "/api/studio/step", "/api/studio/delete",
           "/api/studio/backlog", "/api/studio/backlog/order", "/api/studio/autopilot", "/api/studio/playbooks",
           "/api/studio/playbook", "/api/studio/playbook/delete", "/api/studio/playbook/draft", "/api/studio/playbook/run", "/api/studio/media",
           "/api/studio/prompts", "/api/studio/profile", "/api/studio/summary",

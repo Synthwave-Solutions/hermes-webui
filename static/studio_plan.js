@@ -395,8 +395,11 @@
     const main = P.tab === 'systems' ? systemsHtml() : P.tab === 'diagrams' ? diagramsHtml() : ganttHtml() + notesHtml();
     host.innerHTML = `<div class="rm pl" data-tour="studio-quickscan-roadmap"><p class="om-intro">${H(w('intro'))}</p>${stripHtml()}
       <div class="rm-bar-row">${tabs}${actions}</div>${P.importing ? importHtml() : ''}${main}</div>`;
-    if (P.tab === 'diagrams' && typeof renderMermaidBlocks === 'function') { try { renderMermaidBlocks(host); fitDiagrams(host, 40); } catch (_e) {} }
+    if (P.tab === 'diagrams') renderDiagrams(host);
     if (P.open && editable) void mountPickers();
+  }
+  function renderDiagrams(host) {
+    if (typeof renderMermaidBlocks === 'function') { try { renderMermaidBlocks(host); fitDiagrams(host, 40); } catch (_e) {} }
   }
   // The inline viewer opens a diagram at the height of its frame, so a wide diagram runs off the side.
   // Those are fitted once, the way the viewer's own fit button does it. The diagrams arrive a moment after the paint.
@@ -409,7 +412,7 @@
       viewer.dataset.plFitted = '1';
       try { if (s.box && s.viewport && s.box.width * s.scale > s.viewport.clientWidth + 1 && typeof s.fit === 'function') s.fit(); } catch (_e) {}
     }
-    if (waiting && tries > 0) setTimeout(() => { if (P.tab === 'diagrams' && host.isConnected) fitDiagrams(host, tries - 1); }, 250);
+    if (waiting && tries > 0) setTimeout(() => { if (host.isConnected && !host.hidden) fitDiagrams(host, tries - 1); }, 250);
   }
   async function mountPickers(){
     if (!window.SpPicker) return;
@@ -532,5 +535,5 @@
     paint();                 // at once with what is known, then the fresh evidence
     await load();
   }
-  window.SPPlan = { render, title: () => w('tab_plan') };
+  window.SPPlan = { render, renderDiagrams, title: () => w('tab_plan') };
 })();

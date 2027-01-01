@@ -908,6 +908,16 @@ Each case appears once. The selected solution supplies its impact and effort. Un
 
 Choose **All matrix options** on the timeline to compare every solution identified in your quickscans. An alternative can be prepared as its own case. It retains the source evidence and audience, has its own pilot and schedule, and replaces its proposed row. Opening the same alternative again reuses its independent case.
 
+### Studio project files
+
+Open a use case and expand **Project file** to link an existing project. Project membership and access to the underlying scans are both required. Check **Project memory** for interview evidence and accepted lessons. Organisation administrators can copy an existing installation roadmap here after reviewing its title and work package count.
+
+Enter capacity, timing, financial assumptions and optional additional cost allocations under **Inputs**. Additional scans contribute to the roadmap. The open scan drives the process map and financial forecast. Choose **Create client roadmap** to save a draft. Open a Gantt bar to assign work, enter hours or pin a week relative to the project start. Edit decision branches under **Process & resources**. Save changes with **Create revised draft** before leaving the editor. The existing automation plan and build screen still require separate approval for real actions.
+
+Review the draft before approving it. Current approved and published versions have downloads under **Advice & returns**. Changed sources require a new version. **Publish internally** selects the active roadmap for the project. **Scout** shows outcomes for the active version, with optional reviews every 7, 30 or 90 days. If multiple tasks can report the same outcome, set the final task under **Inputs** using its store and job ID. Review proposed lessons before accepting or rejecting them. Accepted lessons can be retracted.
+
+Run `python tests/browser_studio_dossier.py` with Playwright and Chromium to exercise this workflow in isolated state. Set `CHROMIUM_PATH` for a system browser and `ST_ARTIFACT_DIR` to retain browser evidence.
+
 ### Scheduled tasks in Studio
 
 **Studio → Scheduled tasks** shows which scheduled task carries out which playbook or use case, with its last run, next run and failures. The same tasks appear on the playbook, in the Measure step of a use case and, as **Belongs to**, in the task screen. For tasks without a link Studio suggests playbooks from matching words. **Search further with AI** also lets a model compare them. A person approves every link.
@@ -933,3 +943,7 @@ Choose **New process map** to name a process, add playbooks and connect them. Gi
 For a delivery map, the editor can assign Build Engine step codes to each playbook. A project selector on the map and its playbooks shows current owners, status, deadlines and evidence. Select a step title to open the actual block in Build Engine. The selection stays in the browser session and viewing a step is read-only. A connected installation sets `STUDIO_BUILD_ENGINE_READER` to its trusted server-side Build Engine database adapter (providing `sql` and `lit`) and `STUDIO_BUILD_ENGINE_APP` to the HTTPS application origin. Live reads require an active verified account in both applications. Members see their assigned active projects, administrators with a linked account can see the active portfolio.
 
 **Organisation map** opens the department overview (`?studio_process=organization`). Select a department, then a process or any published organisation playbook in that department. A shared process appears once under each department that contributes a playbook. The department follows the playbook's owning team. Department, process and playbook views can be bookmarked. Editors can attach named HTTPS sources to a process map, including the Notion instruction or process brief it draws on.
+
+Studio stores dossiers in `STATE_DIR/studio/dossiers.sqlite3`. Back up that file with the Studio source scans using a consistent database snapshot. Set `SP_STUDIO_REVIEWS=0` to suspend the scheduler. Internal roles with existing route allowlists need `/api/studio/dossier` and `/api/studio/dossier/export`. The client-facing Dutch report uses the bundled `ai-quickscan-rapport` template and displays open evidence checks. Commercial assumptions stay in the workbook. Server-side PDF export requires a non-root sandboxed Chromium installation. HTML remains printable independently.
+
+Administrators can list reusable CLI, swarm and connection resources in `STATE_DIR/studio/resource-catalog.json`. Use a JSON array with type, id, name, users (explicit account emails), available, arch, data_levels and optional description, reliability and cost_cents. The planner makes recommendations only. Operators still review and start deployments through the existing governed actions.

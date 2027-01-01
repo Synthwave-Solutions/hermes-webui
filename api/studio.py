@@ -677,6 +677,8 @@ def run_step(view, body: dict) -> dict:
     org_block = f"Over de organisatie (gebruik dit als context, verzin er niets bij):\n{org}\n\n" if org else ""
     scope = doc.get("scan_scope") or ("team" if doc.get("team") else "individual")
     org_block += studio_portfolio.interview_context(doc)
+    from api import studio_dossier
+    org_block += studio_dossier.context(view, doc)
     person = studio_library.person_context_text(doc.get("owner") or view.email) if scope == "individual" else ""
     if person:
         org_block += f"Over de persoon die dit vertelt:\n{person}\n\n"

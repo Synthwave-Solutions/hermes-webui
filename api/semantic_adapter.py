@@ -25,7 +25,18 @@ def module():
 def extra(identity, session, query, existing):
     try:
         index = module()
-        return index.prefetch(identity, session, query, existing) if index else ""
+        if not index:
+            return ""
+        recalled = index.prefetch(identity, session, query, existing)
+        if getattr(session, "project_id", None) and hasattr(index, "ROOT") and not (index.ROOT / "disabled").exists():
+            try:
+                from api.studio_dossier import project_recall
+                notes = project_recall(identity, session, query)
+                if notes:
+                    return (notes + "\n" + (recalled or ""))[:2400]
+            except Exception as exc:
+                logging.getLogger(__name__).debug("Studio recall skipped (%s)", type(exc).__name__)
+        return recalled
     except Exception as exc:
         logging.getLogger(__name__).warning(
             "Semantic index unavailable (%s)", type(exc).__name__

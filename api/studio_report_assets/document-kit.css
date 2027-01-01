@@ -1,0 +1,467 @@
+/* ============================================================
+   SYNTHWAVE — DOCUMENT KIT
+   Reusable A4 print-document primitives for client deliverables
+   (onboarding docs, briefings, proposals). Link AFTER styles.css:
+     <link rel="stylesheet" href="styles.css">
+     <link rel="stylesheet" href="document-kit.css">
+   Kept SEPARATE from styles.css so the @page A4 rule never leaks
+   into decks / web pages that consume the system.
+   ============================================================ */
+
+/* ---- Page geometry (A4) ---- */
+:root {
+  --doc-page-w: 210mm;
+  --doc-page-h: 297mm;
+  --doc-side: 19mm;   /* left/right text inset */
+  --doc-band: 16mm;   /* top/bottom page margin (printed via table spacers) */
+  --doc-ink: var(--text-strong);
+}
+
+/* Screen scaffold: grey backdrop, pages float as white sheets */
+body.doc-body {
+  margin: 0;
+  background: var(--grey-150);
+  color: var(--text-body);
+  font-family: var(--font-body);
+  padding: 32px 16px 64px;
+}
+
+.doc-stack { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+
+/* The flowing content sheet */
+.doc {
+  box-sizing: border-box;
+  width: var(--doc-page-w);
+  max-width: 100%;
+  background: var(--white);
+  box-shadow: var(--shadow-lg);
+  border-radius: 2px;
+}
+.doc-frame { width: 100%; border-collapse: collapse; }
+.doc-frame > thead td, .doc-frame > tfoot td { padding: 0; }
+.doc-frame > tbody > tr > td { padding: 0 var(--doc-side); }
+.hdr-space, .ftr-space { height: var(--doc-band); }
+
+/* ============================================================
+   COVER  — full-bleed navy gradient sheet (page 1)
+   ============================================================ */
+.doc-cover {
+  box-sizing: border-box;
+  width: var(--doc-page-w);
+  max-width: 100%;
+  min-height: var(--doc-page-h);
+  background: var(--grad-navy);
+  color: var(--text-on-dark);
+  padding: var(--doc-band) var(--doc-side);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  border-radius: 2px;
+}
+/* the signature wave-blue glow, base-visible (print-safe) */
+.doc-cover::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10% auto auto;
+  width: 70%;
+  height: 70%;
+  background: var(--glow-blue);
+  pointer-events: none;
+}
+.doc-cover > * { position: relative; }
+
+.doc-cover__top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.doc-cover__mark { width: 56px; height: 56px; }
+.doc-cover__brandlogo { height: 46px; width: auto; display: block; }
+.doc-cover__client { display: inline-flex; align-items: center; background: #fff; border-radius: 10px; padding: 11px 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+.doc-cover__client img { height: 32px; width: auto; display: block; }
+.doc-cover__org {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-on-dark-muted);
+  text-align: right;
+}
+.doc-cover__center { margin-top: auto; margin-bottom: auto; padding: 28px 0; }
+.doc-cover .ds-eyebrow { color: var(--cyan-light); }
+.doc-cover__title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-extrabold);
+  font-size: 58px;
+  line-height: 1.02;
+  letter-spacing: var(--ls-tighter);
+  color: #fff;
+  margin: 14px 0 0;
+  text-wrap: balance;
+}
+.doc-cover__sub {
+  font-family: var(--font-body);
+  font-size: 19px;
+  line-height: 1.5;
+  color: var(--text-on-dark);
+  margin: 20px 0 0;
+  max-width: 30em;
+}
+.doc-cover__rule {
+  height: 3px; width: 64px; margin: 28px 0 0;
+  background: var(--grad-wave); border-radius: var(--radius-pill);
+}
+
+/* cover meta block (key/value rows) */
+.doc-cover__meta {
+  margin-top: 26px;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 28px;
+  font-size: 14px;
+}
+.doc-cover__meta dt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-on-dark-muted);
+  align-self: center;
+}
+.doc-cover__meta dd { margin: 0; color: var(--text-on-dark); }
+.doc-cover__foot {
+  margin-top: auto;
+  padding-top: 22px;
+  border-top: 1px solid rgba(150,180,220,0.20);
+  display: flex; justify-content: space-between; gap: 16px;
+  font-size: 12.5px; color: var(--text-on-dark-muted);
+}
+
+/* ============================================================
+   CONTENT TYPOGRAPHY
+   ============================================================ */
+.doc .ds-eyebrow { display: block; margin: 0 0 8px; }
+
+.doc h1.doc-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-extrabold);
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: var(--ls-tight);
+  color: var(--doc-ink);
+  margin: 4px 0 0;
+  text-wrap: balance;
+}
+.doc-lead {
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.62;
+  color: var(--text-body);
+  margin: 16px 0 0;
+  max-width: 62ch;
+}
+.doc p { font-size: 15px; line-height: 1.62; color: var(--text-body); margin: 12px 0 0; max-width: 70ch; }
+.doc p:first-child { margin-top: 0; }
+.doc strong { color: var(--text-strong); font-weight: var(--fw-medium); }
+.doc a { color: var(--accent); }
+.doc em { font-style: italic; }
+
+/* Section header: number chip + title + rule */
+.doc-section { margin: 38px 0 0; break-after: avoid; }
+.doc-section__head { display: flex; align-items: baseline; gap: 14px; }
+.doc-section__num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+  flex: none;
+  min-width: 1.4em;
+}
+.doc-section h2 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: 23px;
+  line-height: 1.22;
+  letter-spacing: var(--ls-tight);
+  color: var(--doc-ink);
+  margin: 0;
+}
+.doc-section__rule { height: 1px; background: var(--border); margin: 14px 0 0; }
+
+.doc h3 {
+  font-family: var(--font-display);
+  font-weight: var(--fw-semibold);
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--doc-ink);
+  margin: 26px 0 0;
+  break-after: avoid;
+}
+
+/* Bulleted / plain lists */
+.doc ul.doc-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; max-width: 70ch; }
+.doc ul.doc-list > li {
+  position: relative;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-body);
+}
+.doc ul.doc-list > li::before {
+  content: "";
+  position: absolute;
+  left: 2px; top: 0.62em;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ============================================================
+   CALLOUT — voice-dump / note panel (no left-border trope:
+   soft-fill panel + filled icon chip header)
+   ============================================================ */
+.doc-callout {
+  margin: 18px 0 0;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px 22px;
+  break-inside: avoid;
+}
+.doc-callout__head { display: flex; align-items: center; gap: 12px; }
+.doc-callout__icon {
+  flex: none;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius-md);
+  box-shadow: var(--glow-sm);
+}
+.doc-callout__icon i { width: 18px; height: 18px; }
+.doc-callout__label {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--accent-press);
+  text-transform: none;
+}
+.doc-callout__tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-press);
+  background: rgba(0,157,255,0.14);
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+}
+.doc-callout ul {
+  margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 9px;
+}
+.doc-callout ul > li {
+  position: relative; padding-left: 20px;
+  font-size: 14.5px; line-height: 1.55; color: var(--text-body);
+}
+.doc-callout ul > li::before {
+  content: ""; position: absolute; left: 3px; top: 0.6em;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+.doc-callout p { font-size: 14.5px; }
+
+/* Soft neutral note (Tip / Important / Note) */
+.doc-note {
+  margin: 16px 0 0;
+  background: var(--grey-100);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  break-inside: avoid;
+}
+.doc-note strong { color: var(--text-strong); }
+.doc-note--accent { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent-press); }
+.doc-note--accent strong { color: var(--accent-press); }
+
+/* ============================================================
+   TABLE — clean data table / matrix
+   ============================================================ */
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0 0;
+  font-size: 14px;
+  break-inside: auto;
+}
+.doc-table caption {
+  caption-side: top;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  padding-bottom: 8px;
+}
+.doc-table th {
+  text-align: left;
+  font-family: var(--font-display);
+  font-weight: var(--fw-semibold);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--text-on-dark);
+  background: var(--navy-900);
+  padding: 10px 14px;
+  vertical-align: middle;
+}
+.doc-table th:first-child { border-top-left-radius: var(--radius-sm); }
+.doc-table th:last-child { border-top-right-radius: var(--radius-sm); }
+.doc-table td {
+  padding: 11px 14px;
+  vertical-align: top;
+  line-height: 1.5;
+  color: var(--text-body);
+  border-bottom: 1px solid var(--border);
+}
+.doc-table tbody tr:nth-child(even) { background: var(--grey-50); }
+.doc-table tbody tr { break-inside: avoid; }
+.doc-table .num {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.doc-table .strong { color: var(--text-strong); font-weight: var(--fw-medium); }
+.doc-table code, .doc code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--accent-soft);
+  color: var(--accent-press);
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+}
+
+/* Contents (TOC) — compact two-column */
+.doc-toc { width: 100%; border-collapse: collapse; margin: 16px 0 0; font-size: 14.5px; }
+.doc-toc td { padding: 11px 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.doc-toc tr:first-child td { border-top: 1px solid var(--border-subtle); }
+.doc-toc .part {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent);
+  width: 64px;
+  white-space: nowrap;
+}
+.doc-toc .topic { color: var(--text-body); }
+.doc-toc .topic strong { color: var(--text-strong); font-weight: var(--fw-medium); }
+
+/* ============================================================
+   CHECKLIST — square checkbox rows
+   ============================================================ */
+.doc-checklist { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 11px; max-width: 72ch; }
+.doc-checklist > li {
+  position: relative;
+  padding-left: 32px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--text-body);
+  break-inside: avoid;
+}
+.doc-checklist > li::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0.05em;
+  width: 17px; height: 17px;
+  border: 2px solid var(--grey-400);
+  border-radius: var(--radius-xs);
+  background: var(--white);
+}
+.doc-checklist > li.is-owner::after {
+  /* small accent dot to flag owner-tagged rows when used with <span class=who> */
+}
+.doc-checklist .who {
+  display: inline-block;
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--accent-press);
+  background: var(--accent-soft);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  vertical-align: 1px;
+}
+.doc-checklist > li strong { color: var(--text-strong); font-weight: var(--fw-medium); }
+
+/* Numbered step list (how-to-record) */
+.doc-steps { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; max-width: 72ch; }
+.doc-steps > li {
+  position: relative;
+  padding-left: 40px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--text-body);
+  min-height: 26px;
+}
+.doc-steps > li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0; top: -1px;
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 50%;
+}
+
+/* Closing contact strip */
+.doc-contact {
+  margin: 40px 0 0;
+  padding: 22px 24px;
+  background: var(--grad-navy);
+  color: var(--text-on-dark);
+  border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; gap: 6px;
+  break-inside: avoid;
+}
+.doc-contact h3 { color: #fff; font-size: 18px; margin: 0; }
+.doc-contact p { color: var(--text-on-dark-muted); margin: 4px 0 0; font-size: 14px; max-width: none; }
+.doc-contact a { color: var(--cyan-light); }
+
+.doc-divider { height: 1px; background: var(--border); margin: 30px 0 0; }
+
+/* ============================================================
+   PRINT — A4, repeating page margins via table thead/tfoot
+   ============================================================ */
+@page { size: A4; margin: 0; }
+
+@media print {
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body.doc-body { margin: 0; padding: 0; background: #fff; }
+  .doc-stack { gap: 0; display: block; }
+  .doc, .doc-cover {
+    width: var(--doc-page-w);
+    max-width: none;
+    box-shadow: none !important;
+    border-radius: 0;
+    margin: 0;
+  }
+  .doc-cover { break-after: page; }
+  .doc { break-before: auto; }
+  .hdr-space, .ftr-space { height: var(--doc-band); }
+  h1, h2, h3, h4 { break-after: avoid; }
+  .doc-callout, .doc-note, .doc-contact, figure, blockquote, .doc-steps > li { break-inside: avoid; }
+  .doc-table tr, .doc-checklist > li { break-inside: avoid; }
+  .doc-story, .doc-jtbd, .doc-sign, .doc-sign__col { break-inside: avoid; }
+  .doc-story, .doc-jtbd { break-before: avoid; }
+  .doc-section__head + .doc-section__rule { break-after: avoid; }
+  .doc-table caption { break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .screen-only { display: none !important; }
+}
