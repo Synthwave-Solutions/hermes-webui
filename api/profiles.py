@@ -3348,6 +3348,8 @@ def create_profile_api(name: str, clone_from: str = None,
     _invalidate_list_profiles_cache()
     _invalidate_root_profile_cache()
 
+    from api.semantic_adapter import register
+    register("bot", name)
     # Find and return the newly created profile info.
     # When hermes_cli is not importable, list_profiles_api() also falls back
     # to the stub default-only list and won't find the new profile by name.

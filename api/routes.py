@@ -17666,6 +17666,8 @@ def handle_post(handler, parsed) -> bool:
         }
         projects.append(proj)
         save_projects(projects)
+        from api.semantic_adapter import register
+        register("project", "private:" + str(proj.get("owner_email") or "").lower() + ":" + proj["project_id"])
         return j(handler, {"ok": True, "project": proj})
 
     if parsed.path == "/api/projects/rename":
@@ -22124,6 +22126,9 @@ def _handle_memory_read(handler, parsed=None):
                 query=params.get("q", [""])[0], offset=params.get("offset", [0])[0]))
         sid = params.get("session_id", [""])[0]
         session = personal_context.session_for(identity, sid)
+        if params.get("section", [""])[0] in ("learning", "hindsight"):
+            from api.semantic_adapter import panel
+            return j(handler, panel(identity, session))
         if params.get("section", [""])[0] == "mnemosyne":
             from api import personal_mnemosyne
             return j(handler, personal_mnemosyne.listing(
@@ -27991,6 +27996,9 @@ def _handle_memory_write(handler, body):
             except Conflict as exc:
                 return bad(handler, str(exc), 409)
         session = personal_context.session_for(identity, body.get("session_id"))
+        if body.get("section") in ("learning", "hindsight"):
+            from api.semantic_adapter import panel
+            return j(handler, panel(identity, session, body))
         if body.get("section") == "mnemosyne":
             from api import personal_mnemosyne
             try:
@@ -28254,7 +28262,8 @@ def _handle_session_import_cli(handler, body):
     # gated on whether this profile has opted into project organization (#5379)
     cron_project_id = None
     if is_cron_session(sid, cli_source_tag):
-        cron_project_id = ensure_cron_project(create=_profile_has_user_projects())
+        from api.cron_projects import for_import
+        cron_project_id = for_import(profile, sid)
 
     if _read_only_view:
         session_payload = {

@@ -66,9 +66,7 @@ MAX_FILE_ENTRIES = 25
 MAX_CONVERSATIONS = 25
 MAX_JOBS = 25
 
-# The two system projects api/models.py mints on demand. Both are created
-# WITHOUT an owner_email, so a scoped (non-admin) caller never sees them at
-# all; the label matters for admins, who do.
+# Scheduler projects may be owner-specific. Webhooks and legacy rows may be unowned.
 SYSTEM_PROJECT_NAMES = frozenset({CRON_PROJECT_NAME, WEBHOOK_PROJECT_NAME})
 
 

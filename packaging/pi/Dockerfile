@@ -21,6 +21,7 @@ COPY . /opt/synthpulse/hermes-webui
 ARG WEBUI_VERSION=
 RUN if [ -n "$WEBUI_VERSION" ]; then printf "__version__ = '%s'\n" "$WEBUI_VERSION" > /opt/synthpulse/hermes-webui/api/_version.py; fi
 RUN /opt/synthpulse/hermes-agent/venv/bin/pip install --no-cache-dir -r /opt/synthpulse/hermes-webui/requirements.txt
+ENV SYNTHPULSE_MEMORY_BRIDGE=builtin
 ENV HERMES_WEBUI_AGENT_DIR=/opt/synthpulse/hermes-agent HERMES_WEBUI_PYTHON=/opt/synthpulse/hermes-agent/venv/bin/python SP_WEBUI_DIR=/opt/synthpulse/hermes-webui HERMES_WEBUI_DISABLE_LOCAL_VENV=1 HERMES_WEBUI_AUTO_INSTALL=0 HERMES_WEBUI_HOST=0.0.0.0 HERMES_WEBUI_PORT=8787 HERMES_HOME=/home/synthpulse/.synthpulse-engine HERMES_RUNTIME_DIR=/opt/synthpulse/tool-runtime
 ENV PATH=/opt/synthpulse/hermes-agent/venv/bin:$PATH
 RUN useradd -m -u 1000 -s /bin/bash synthpulse && mkdir -p /home/synthpulse/.synthpulse-engine /opt/synthpulse/tool-runtime && chown synthpulse:synthpulse /opt/synthpulse/tool-runtime && chown -R synthpulse:synthpulse /home/synthpulse

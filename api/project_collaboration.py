@@ -203,6 +203,9 @@ def handle(handler, path, body=None, query=None):
             project['workspace'] = str(folder)
             _save([p for p in rows if p.get('project_id') != pid] + [project])
             from api.governance.audit import append_audit_event
+            if not project.get("deleted"):
+                from api.semantic_adapter import register
+                register("project", "shared:" + pid)
             append_audit_event('project_membership_changed', subject_email=actor,
                 path=path, method='POST', reason='Explicit project update',
                 extra={'project_id':pid,'revision':project['revision'],'members':members,

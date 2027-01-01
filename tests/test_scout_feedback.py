@@ -212,3 +212,19 @@ def test_central_job_health_requires_matching_recipient_and_responsible_bot(coll
         assert not ledger.unclassified()
     finally:
         ledger.close()
+
+
+def test_feedback_only_changes_presented_items_once(collector, tmp_path):
+    with collector.scout_ledger.Ledger(tmp_path / "seen.db") as ledger:
+        keys = []
+        for ref in ("first", "second", "third"):
+            h = collector.scout_ledger.item_hash("chat", ref, "Review")
+            ledger.record_shown(h, "chat", "Review", ref, "Review", 10000, now=10000)
+            keys.append(h)
+        a, b, c = keys
+        ledger.set_meta("pending_run", json.dumps({"at": 10000, "hashes": [a, b]}))
+        output(tmp_path, "reply.md", "# Cron Job: Scout\n## Response\n\nUpdate\n"
+               f"SCOUT-LEDGER: {a[:8]}=saved,{b[:8]}=ignored,{b[:8]}=notified,{c[:8]}=ignored", 10001)
+        collector.apply_feedback({"home": tmp_path, "self_job": "scout-job"}, ledger, 10010)
+        assert ledger.known(a) == "saved"
+        assert ledger.known(b) == ledger.known(c) == "new"

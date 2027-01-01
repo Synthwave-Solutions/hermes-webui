@@ -5031,29 +5031,14 @@ CRON_PROJECT_NAME = 'Cron Jobs'
 _CRON_PROJECT_LOCK = threading.Lock()
 
 
-def ensure_cron_project(create: bool = True) -> str | None:
-    """Return the project_id of the system "Cron Jobs" project for the active profile.
-
-    Each profile gets its own "Cron Jobs" project so cron-spawned sessions in
-    profile A don't surface under the cron chip of profile B (#1614). Lookup
-    keys on (name, profile) — a legacy untagged "Cron Jobs" project (no
-    `profile` field) is treated as belonging to whichever profile first calls
-    this in a given install, then re-tagged.
-
-    When `create` is False, only an EXISTING per-profile cron project is
-    resolved (exact tag, renamed-root alias, or legacy-untagged back-tag);
-    no new project is minted and None is returned instead. Callers gate
-    `create` on `_profile_has_user_projects()` so cron sessions don't force
-    a "Cron Jobs" chip onto installs that never opted into project
-    organization (#5379). Direct callers that omit `create` keep today's
-    unconditional-create behavior.
-
-    Thread-safe and idempotent.  Returns a 12-char hex project_id string, or
-    None if `create` is False and no existing cron project resolves.
-    """
+def ensure_cron_project(create: bool = True, *, profile=None, owner_email="") -> str | None:
+    """Keep scheduler projects separate per profile and authenticated job owner."""
     from api.profiles import get_active_profile_name, _is_root_profile
 
-    active = get_active_profile_name() or 'default'
+    owner_email = owner_email.strip().lower()
+    if not owner_email and os.environ.get('SYNTHPULSE_MEMORY_BRIDGE'):
+        return None
+    active = profile or get_active_profile_name() or 'default'
     with PROJECTS_LOCK, _CRON_PROJECT_LOCK:
         projects = load_projects()
         # Look for an existing per-profile cron project. Match either an exact
@@ -5063,6 +5048,10 @@ def ensure_cron_project(create: bool = True) -> str | None:
         for p in projects:
             if p.get('name') != CRON_PROJECT_NAME:
                 continue
+            if p.get('deleted') or p.get('collaboration') or p.get('kind') == 'space':
+                continue
+            if (p.get('owner_email') or '').strip().lower() != owner_email:
+                continue
             row_profile = p.get('profile')
             if row_profile == active:
                 return p['project_id']
@@ -5070,7 +5059,8 @@ def ensure_cron_project(create: bool = True) -> str | None:
                 return p['project_id']
         # Reuse a legacy untagged cron project — back-tag it to the active profile.
         for p in projects:
-            if p.get('name') == CRON_PROJECT_NAME and not p.get('profile'):
+            if (not owner_email and not p.get('owner_email') and not p.get('deleted')
+                    and p.get('name') == CRON_PROJECT_NAME and not p.get('profile')):
                 p['profile'] = active
                 save_projects(projects)
                 return p['project_id']
@@ -5083,10 +5073,14 @@ def ensure_cron_project(create: bool = True) -> str | None:
             'name': CRON_PROJECT_NAME,
             'color': '#6366f1',
             'profile': active,
+            **({'owner_email': owner_email} if owner_email else {}),
             'created_at': time.time(),
         })
         save_projects(projects)
-        return project_id
+    if owner_email:
+        from api.semantic_adapter import register
+        register('project', 'private:' + owner_email + ':' + project_id)
+    return project_id
 
 
 WEBHOOK_PROJECT_NAME = 'Webhooks'
@@ -5125,7 +5119,7 @@ def ensure_webhook_project() -> str:
         return project_id
 
 
-def _profile_has_user_projects() -> bool:
+def _profile_has_user_projects(profile=None) -> bool:
     """True if the active profile already has at least one real (non-system) project.
 
     "Opted into project organization" means `load_projects()` contains a
@@ -5138,7 +5132,7 @@ def _profile_has_user_projects() -> bool:
     """
     from api.profiles import get_active_profile_name, _is_root_profile
 
-    active = get_active_profile_name() or 'default'
+    active = profile or get_active_profile_name() or 'default'
     reserved = {CRON_PROJECT_NAME, WEBHOOK_PROJECT_NAME}
     for p in load_projects():
         if p.get('name') in reserved:
@@ -6091,20 +6085,22 @@ def _load_cli_sessions_uncached(
     if not db_path.exists():
         return cli_sessions
 
-    # Memoize the cron project ID for this scan so we don't pay a lock-acquire +
-    # disk-read of projects.json per cron session in the loop below.
-    # Resolved lazily on the first cron session we encounter.
-    # [resolved, project_id_or_None] — a plain `[None]` sentinel can't tell
-    # "not yet resolved" apart from "resolved to None" (the gated-closed
-    # case), which would re-pay the load_projects() read on every cron row
-    # in a cron-heavy zero-user-project scan — the exact I/O blowup #4842
-    # fixed, reintroduced by this gate if left as a bare None check.
-    _cron_pid_cache: list = [False, None]
-    def _cron_pid():
-        if not _cron_pid_cache[0]:
-            _cron_pid_cache[0] = True
-            _cron_pid_cache[1] = ensure_cron_project(create=_profile_has_user_projects())
-        return _cron_pid_cache[1]
+    # Resolve once per scan, with a separate project for each job owner.
+    _cron_projects = {}
+    _receipts = None
+    _job_rows = []
+
+    def _cron_pid(sid):
+        nonlocal _receipts
+        from api.cron_projects import assignments, owner
+        if _receipts is None:
+            _receipts = assignments(db_path)
+            _cron_job_names()
+        who = owner(sid, _receipts, _job_rows)
+        if who not in _cron_projects:
+            _cron_projects[who] = ensure_cron_project(
+                create=_profile_has_user_projects(_cli_profile), profile=_cli_profile, owner_email=who)
+        return _cron_projects[who]
 
     # Memoize the cron jobs.json job_id -> name map for this scan. The two row
     # loops below each looked up a cron job's friendly name by re-reading and
@@ -6120,6 +6116,9 @@ def _load_cli_sessions_uncached(
                 if _jobs_path.exists():
                     _jobs_data = json.loads(_jobs_path.read_text(encoding='utf-8'))
                     for _j in _jobs_data.get('jobs', []):
+                        if not isinstance(_j, dict):
+                            continue
+                        _job_rows.append(_j)
                         _jid = _j.get('id')
                         _jname = _j.get('name')
                         if _jid and _jname:
@@ -6156,7 +6155,7 @@ def _load_cli_sessions_uncached(
 
     def _state_row_project_id(sid: str, source: str | None) -> str | None:
         if is_cron_session(sid, source):
-            return _cron_pid()
+            return _cron_pid(sid)
         if is_webhook_session(sid, source):
             return _webhook_pid()
         return None
@@ -6296,7 +6295,7 @@ def _load_cli_sessions_uncached(
                     'updated_at': raw_ts,
                     'pinned': False,
                     'archived': _archived,
-                    'project_id': _cron_pid(),
+                    'project_id': _cron_pid(sid),
                     'profile': profile_value,
                     'source_tag': 'cron',
                     'raw_source': row.get('raw_source'),

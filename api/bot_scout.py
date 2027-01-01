@@ -330,6 +330,14 @@ def _is_on(job) -> bool:
 
 
 def sync_job(home, scout: dict, person: str):
+    job = _sync_job(home, scout, person)
+    if job:
+        from api.semantic_adapter import register
+        register("scout", job.get("id"), home=home, owner=person)
+    return job
+
+
+def _sync_job(home, scout: dict, person: str):
     """Make the Scout job of ``person`` in the store at ``home`` match
     ``scout``. Returns that job (or None when this person's Scout is off and
     never had one). Other people's jobs are left alone."""

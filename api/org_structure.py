@@ -143,6 +143,8 @@ def _write(data: dict) -> None:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
     os.replace(tmp, path)
+    from api.semantic_adapter import register
+    register("structure")
 
 
 def _audit(actor: str, action: str, detail: dict) -> None:

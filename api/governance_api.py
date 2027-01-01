@@ -421,6 +421,9 @@ def _mutate_policy(handler, parsed, subject: GovernanceSubject, *, op: str, targ
         old_etag=old_etag,
         new_etag=new_etag,
     )
+    if op in ("user_create", "user_update"):
+        from api.semantic_adapter import register
+        register("user", target.strip().lower())
     # Re-provision Hermes profiles from the new policy in the background.
     # User edits sync just that user; changes to assigned groups fan out.
     # Deletes keep the profile dir (data is never destroyed automatically).

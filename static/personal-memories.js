@@ -19,6 +19,54 @@ window.PersonalMemories = (() => {
       return element;
     };
     make('p', company ? _pmT('mem_intro_company','All bots can use this company knowledge. Only admins can change it. Your edits are kept when topics are merged automatically, and deleted topics stay deleted.') : _pmT('mem_intro_personal','Only you can see and edit these memories. Each bot has its own memory for you. Private chats with the same bot share memory; shared-chat memories stay within that chat and bot.'));
+    if (!company && options.sessionId) {
+      const block = make('details');
+      block.hidden = true;
+      make('summary', 'Voorkeuren en werkwijzen', block);
+      const note = make('p', '', block);
+      note.setAttribute('role','status');
+      const area = make('div','',block);
+      let busy = false;
+      async function refresh(change) {
+        if (busy || !live()) return;
+        busy = true;
+        const id = options.sessionId;
+        try {
+          if (change) await options.api('/api/memory/write', {method:'POST', body:JSON.stringify({...change,section:'learning',session_id:id})});
+          const response = await options.api('/api/memory?' + new URLSearchParams({section:'learning',session_id:id}));
+          if (!live() || id !== options.sessionId || !Array.isArray(response.scopes)) return;
+          block.hidden = false;
+          area.replaceChildren();
+          note.textContent = response.scopes.some(s=>s.kind==='project') ? 'Alleen voor dit project. Gedeelde voorstellen vereisen goedkeuring van de eigenaar.' : 'Persoonlijke voorkeuren gelden voor al je bots. Voorstellen zijn zichtbaar voor de beoordelaar. Deel geen klantgegevens. Indexering duurt enkele minuten.';
+          for (const scope of response.scopes) {
+            const box = make('article','',area);
+            box.className = 'notes-source-card';
+            make('strong',scope.label,box);
+            for (const row of scope.items) {
+              make('p',(row.status === 'approved' ? 'Actief · ' : 'Ter beoordeling · ') + row.content,box);
+              const action = (label,operation) => {
+                const b = make('button',label,box);
+                b.type='button'; b.className='btn-secondary';
+                b.onclick=async()=>{if (operation==='withdraw' && !await options.confirm()) return;
+                  if (live()) refresh({operation,scope:scope.kind,id:row.id});};
+              };
+              if (row.status==='proposed' && scope.can_approve) action('Goedkeuren','approve');
+              if (row.status==='approved') { action('Bruikbaar','success'); action('Onjuist','failure'); }
+              if (scope.can_approve || row.mine) action('Intrekken','withdraw');
+            }
+            const editor = make('form','',box);
+            const field = make('textarea','',editor);
+            field.required=true; field.minLength=8; field.maxLength=1600;
+            field.setAttribute('aria-label',scope.label);
+            field.style.cssText='display:block;width:100%;margin:8px 0';
+            make('button',scope.kind==='user'?'Voorkeur opslaan':scope.kind==='project'?'Projectkennis toevoegen':'Werkwijze voorstellen',editor).className='btn-secondary';
+            editor.onsubmit=e=>{e.preventDefault();refresh({scope:scope.kind,operation:'submit',content:field.value});};
+          }
+        } catch (e) { if(live() && change) note.textContent='Opslaan mislukt. Controleer de tekst en je rechten.'; }
+        finally { busy=false; }
+      }
+      queueMicrotask(()=>refresh());
+    }
     const form = make('form');
     form.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px';
     const search = make('input', '', form);

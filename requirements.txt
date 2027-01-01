@@ -27,3 +27,6 @@ websockets>=15,<16
 
 # Sign empty Web Push wakeups with the installation-specific VAPID key.
 PyJWT>=2.8,<3
+
+# Local personal and company memory, including ARM64 installs.
+mnemosyne-memory==4.0.0
