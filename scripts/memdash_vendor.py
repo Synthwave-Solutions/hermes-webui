@@ -96,6 +96,10 @@ FOOTER_OLD = (
 # (old, new, pinned number of matches before the replacement). "{name}"
 # placeholders in ``new`` are filled with content hashes after the table ran.
 INDEX_RULES: tuple[tuple[str, str, int], ...] = (
+    ('<button data-tab="lifecycle">', '<button data-tab="learned" hidden><span>LM</span>Learned memories</button>\n        <button data-tab="lifecycle">', 1),
+    ('<section id="lifecycle" class="tab">','<section id="learned" class="tab"></section>\n        <section id="lifecycle" class="tab">',1),
+    ('hot / warm / cold memory degradation dashboard','Conversation summaries in the selected store',1),
+    ('<div id="lifecycleThresholds"', '<div id="spLifecycle" class="sp-actions"></div><div id="lifecycleThresholds"',1),
     ("<title>Mnemosyne Dashboard</title>", "<title>Memory explorer</title>", 1),
     ('  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />\n', "", 1),
     ('  <link rel="stylesheet" href="/static/brand-fonts.css" />\n', "", 1),
@@ -137,6 +141,8 @@ INDEX_RULES: tuple[tuple[str, str, int], ...] = (
 )
 
 APP_RULES: tuple[tuple[str, str, int], ...] = (
+    ("if(section==='lifecycle') loadLifecycle();", "if(section==='learned') window.spLearned();\n  if(section==='lifecycle') loadLifecycle();",1),
+    ("const queues = data.queues || {};\n  const t = data.thresholds", "window.spLifecycle(data,loadLifecycle,()=>switchTab('learned'));\n  const queues = data.queues || {};\n  const t = data.thresholds",1),
     ("async function loadMemoria(){",
      (REPO / "scripts/memdash_structured.js").read_text() + "\nasync function loadMemoria(){\n  const version = ++structuredVersion;", 1),
     ("  const stats = await api('/api/memoria/stats');",

@@ -459,6 +459,16 @@ def _view(handler, identity, config, qs) -> bool:
         kwargs = views.normalize(view, raw)
     except views.ViewError:
         return _send(handler, {"error": "bad request"}, 400)
+    if view == "learned":
+        if not own or viewer.email != str(identity.get("email") or "").strip().lower():
+            return _not_found(handler)
+        from api import memdash_learning
+        try:
+            result = memdash_learning.read(viewer, identity, **kwargs)
+        except Exception as exc:
+            logger.warning("Learning view unavailable (%s)", type(exc).__name__)
+            return _unavailable(handler)
+        return _send(handler, views.filter_response(result, mask=False))
     spec = views.VIEWS[view]
     if spec.synthetic:
         return _synthetic(handler, view, kwargs, viewer, store, config, backend)
@@ -469,7 +479,7 @@ def _view(handler, identity, config, qs) -> bool:
     except Exception:
         version = ""
     cache_key = (store.ref, view, json.dumps(kwargs, sort_keys=True, default=str), version)
-    cached = _cache_get(cache_key)
+    cached = None if view == "lifecycle" else _cache_get(cache_key)
     if cached is not None:
         data, status = cached
     else:
@@ -482,7 +492,7 @@ def _view(handler, identity, config, qs) -> bool:
             return _not_found(handler)
         except backends.BackendUnavailable:
             raise _Stop(503) from None
-        if status == 200:
+        if status == 200 and view != "lifecycle":
             _cache_put(cache_key, data, status)
     mask = (not own) and config.mask_secrets
     return _send(handler, views.filter_response(data, mask=mask), status if status in (200, 404) else 200)

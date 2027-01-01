@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Memory explorer</title>
   <link rel="stylesheet" href="style.css?v=db7f345589a0" />
-  <link rel="stylesheet" href="memdash-overrides.css?v=94db8c289670" />
+  <link rel="stylesheet" href="memdash-overrides.css?v=8f77d1b3bff7" />
 </head>
 <body>
   <div class="aurora aurora-one"></div>
@@ -46,6 +46,7 @@
         <button data-tab="review"><span>RV</span>Review</button>
         <button data-tab="memories"><span>MM</span>Memories</button>
         <button data-tab="profile"><span>CB</span>Context Bank</button>
+        <button data-tab="learned" hidden><span>LM</span>Learned memories</button>
         <button data-tab="lifecycle"><span>LC</span>Lifecycle</button>
         <button data-tab="graph"><span>KG</span>Knowledge Graph</button>
         <button data-tab="memoria"><span>SM</span>Structured memory</button>
@@ -167,9 +168,10 @@
           </div>
         </section>
 
+        <section id="learned" class="tab"></section>
         <section id="lifecycle" class="tab">
-          <div class="section-head"><h2>Lifecycle</h2><span>hot / warm / cold memory degradation dashboard</span></div>
-          <div id="lifecycleThresholds" class="quick-actions glass"></div>
+          <div class="section-head"><h2>Lifecycle</h2><span>Conversation summaries in the selected store</span></div>
+          <div id="spLifecycle" class="sp-actions"></div><div id="lifecycleThresholds" class="quick-actions glass"></div>
           <div id="lifecycleCards" class="cards lifecycle-cards"></div>
           <div id="lifecycleQueues" class="review-queues lifecycle-queues"></div>
         </section>
@@ -475,6 +477,6 @@
   </div>
 
   <div id="detail" class="drawer hidden"><button id="closeDetail" aria-label="Close detail">×</button><div class="drawer-title">Detail</div><pre id="detailBody"></pre></div>
-  <script src="memdash-shim.js?v=f64a09a6be02"></script><script src="app.js?v=c2fd2c114ae7" crossorigin="anonymous"></script>
+  <script src="memdash-shim.js?v=c60c550c56f7"></script><script src="app.js?v=d9ddeb138a39" crossorigin="anonymous"></script>
 </body>
 </html>

@@ -121,6 +121,9 @@
     "Memories": "Herinneringen",
     "Context Bank": "Context",
     "Lifecycle": "Levensloop",
+    "Learned memories": "Geleerde herinneringen",
+    "Conversation summaries in the selected store": "Gesprekssamenvattingen in het gekozen geheugen",
+    "All compressed": "Alle ingekorte herinneringen",
     "Knowledge Graph": "Kennisnetwerk",
     "Structured memory": "Gestructureerd geheugen",
     "History": "Geschiedenis",
@@ -711,6 +714,85 @@
 
   // The shim runs at the end of the body: the static screens are there already.
   setLang(lang);
+  var ownView = params.get('own') === '1';
+  var learnedNav = document.querySelector('button[data-tab="learned"]');
+  if (learnedNav) learnedNav.hidden = !ownView;
+  function textNode(tag, text, cls) {
+    var node = document.createElement(tag);
+    node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  }
+  function action(label, fn) {
+    var b = textNode('button', label, 'tiny');
+    b.type = 'button';
+    b.onclick = fn;
+    return b;
+  }
+  window.spLifecycle = function(data, reload, openLearned) {
+    var nl = lang === 'nl', bar = document.getElementById('spLifecycle');
+    var date = new Date(data.generated_at);
+    bar.replaceChildren(textNode('span', (nl ? 'Bijgewerkt ' : 'Updated ') + date.toLocaleString(nl ? 'nl-NL' : 'en-GB')),
+      action(nl ? 'Vernieuwen' : 'Refresh', reload));
+    if (ownView) bar.append(action(nl ? 'Geleerde herinneringen bekijken' : 'View learned memories', openLearned));
+    (data.cards || []).forEach(function(card) {
+      if (card.key === 'recently_degraded') card.title = 'All compressed';
+    });
+    if (data.queues && data.queues.recently_degraded) data.queues.recently_degraded.title = 'All compressed';
+  };
+  window.spLearned = function() {
+    var root = document.getElementById('learned');
+    if (!ownView || !root) return;
+    var nl = lang === 'nl';
+    var labels = nl ? {account:'Account',personal:'Persoonlijk',user:'Voorkeuren',project:'Project',bot:'Bot',team:'Team',department:'Afdeling',org:'Organisatie',scout:'Scout'}
+      : {account:'Account',personal:'Personal',user:'Preferences',project:'Project',bot:'Bot',team:'Team',department:'Department',org:'Organization',scout:'Scout'};
+    var form = textNode('form','','sp-actions'), input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = nl ? 'Zoek in geleerde herinneringen' : 'Search learned memories';
+    input.setAttribute('aria-label', input.placeholder);
+    input.maxLength = 140;
+    var select = document.createElement('select');
+    select.setAttribute('aria-label', nl ? 'Bron' : 'Source');
+    select.add(new Option(nl ? 'Alle bronnen' : 'All sources',''));
+    Object.keys(labels).forEach(function(k){ select.add(new Option(labels[k],k)); });
+    var submit = textNode('button',nl ? 'Zoeken' : 'Search','primary tiny');
+    var status = textNode('p','','muted'), results = textNode('div','','sp-results'), pages = textNode('div','','sp-actions');
+    status.setAttribute('role','status');
+    var pageSize = 25, serial = 0;
+    async function load(offset) {
+      var request = ++serial;
+      status.textContent = nl ? 'Laden...' : 'Loading...';
+      results.replaceChildren(); pages.replaceChildren();
+      try {
+        var query = new URLSearchParams({q:input.value.trim(),source:select.value,limit:pageSize,offset:offset});
+        var response = await window.fetch('/api/learned?' + query);
+        if (!response.ok) throw Error();
+        var data = await response.json();
+        if (serial !== request || !root.contains(results)) return;
+        var range = data.total ? (offset+1)+' - '+(offset+data.items.length)+(nl?' van ':' of ')+data.total : (nl?'Geen resultaten':'No results');
+        status.textContent = range+' · '+(nl?'Gecontroleerd ':'Checked ')+new Date(data.checked*1000).toLocaleString(nl?'nl-NL':'en-GB');
+        if (data.partial.length) status.textContent += (nl?' · Niet beschikbaar: ':' · Unavailable: ')+data.partial.map(k=>labels[k]).join(', ');
+        Array.from(select.options).slice(1).forEach(function(o){o.textContent=labels[o.value]+' ('+(data.counts[o.value]||0)+')';});
+        data.items.forEach(function(row) {
+          var block = textNode('article','','item sp-entry');
+          block.append(textNode('strong', [labels[row.kind],row.label,row.ts?new Date(row.ts*1000).toLocaleDateString(nl?'nl-NL':'en-GB'):''].filter(Boolean).join(' · ')),
+            textNode('div',row.text,'content'));
+          results.append(block);
+        });
+        if (offset) pages.append(action(nl?'Vorige':'Previous',()=>load(offset-pageSize)));
+        if (offset+data.items.length<data.total) pages.append(action(nl?'Volgende':'Next',()=>load(offset+pageSize)));
+      } catch (_) {
+        if (serial===request) status.textContent = nl?'Geheugen tijdelijk niet beschikbaar.':'Memory temporarily unavailable.';
+      }
+    }
+    form.onsubmit = function(e){e.preventDefault();load(0);};
+    select.onchange = function(){load(0);};
+    form.append(input,select,submit,action(nl?'Vernieuwen':'Refresh',()=>load(0)));
+    root.replaceChildren(textNode('h2',nl?'Geleerde herinneringen':'Learned memories'),
+      textNode('p',nl?'Actieve kennis voor jouw account uit alle toegestane bronnen, los van het gekozen gesprek.':'Active knowledge for your account across authorized sources, independent of the selected conversation.','muted'),
+      form,status,results,pages);
+    load(0);
+  };
   watchLanguage();
 
   // ── Canvas colours ─────────────────────────────────────────────────────────

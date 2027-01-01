@@ -61,6 +61,7 @@ _OFFSET = Param("offset", "int", 0, 0, 100000)
 _Q = Param("q")
 
 VIEWS: dict[str, ViewSpec] = {
+    "learned": ViewSpec("", (_Q, Param("source"), _limit(30, 60), _OFFSET), synthetic=True),
     "stats": ViewSpec("stats"),
     "digest/today": ViewSpec("today_digest", (Param("day"), _limit(80, 300))),
     "review": ViewSpec("review_queues", (
@@ -206,6 +207,8 @@ def call(store, view: str, kwargs: dict):
     if view == "session":
         return method(kwargs.get("session_id") or "", limit=kwargs.get("limit", 200)), 200
     result = method(**kwargs)
+    if view == "lifecycle":
+        _active_counts(store, result, kwargs["limit"])
     if spec.wrap:
         result = {spec.wrap: result}
     return result, 200
@@ -290,3 +293,58 @@ def _mask(text: str) -> str:
     except Exception:
         # Masking must never be skipped silently for another person's store.
         return "[REDACTED]"
+
+def _active_counts(store, result, limit):
+    """Count all active episodes independently of the size of the preview."""
+    with store.connect() as db:
+        if "episodic_memory" not in store._tables(db):
+            return
+        cols = store._columns(db, "episodic_memory")
+        if not {
+            "tier",
+            "degraded_at",
+            "importance",
+            "superseded_by",
+            "valid_until",
+            "created_at",
+            "timestamp",
+        } <= set(cols):
+            return
+        t = result["thresholds"]
+        active = """COALESCE(superseded_by,'')='' AND (COALESCE(valid_until,'')='' OR julianday(valid_until)>julianday('now'))"""
+        age = "julianday('now')-julianday(coalesce(created_at,timestamp))"
+        recent = "coalesce(degraded_at,'')<>''"
+        values = db.execute(
+            f"""SELECT count(*) FILTER (WHERE coalesce(tier,1)=1),
+            count(*) FILTER (WHERE tier=2),count(*) FILTER (WHERE tier=3),
+            count(*) FILTER (WHERE (coalesce(tier,1)=1 AND {age}>=?) OR (tier=2 AND {age}>=?)),
+            count(*) FILTER (WHERE {recent}),count(*) FILTER (WHERE {recent} AND importance>0.5)
+            FROM episodic_memory WHERE {active}""",
+            (t["tier2_days"], t["tier3_days"]),
+        ).fetchone()
+        for key, n in zip(
+            (
+                "hot",
+                "warm",
+                "cold",
+                "due_for_degradation",
+                "recently_degraded",
+                "high_importance_degraded",
+            ),
+            values,
+        ):
+            result["counts"][key] = n
+        for card in result["cards"]:
+            card["count"] = result["counts"][card["key"]]
+        queue = result["queues"]["high_importance_degraded"]
+        queue["items"] = [
+            row
+            for row in store.list_memories(
+                kind="episodic",
+                status="active",
+                degraded_only=True,
+                sort="importance",
+                limit=limit,
+            )
+            if float(row.get("importance") or 0) > 0.5
+        ]

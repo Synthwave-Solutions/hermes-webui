@@ -31,6 +31,7 @@
 
   // App path -> the query parameters forwarded for it (addendum 6.6.5).
   var VIEW_PARAMS = {
+    'learned': ['source', 'q', 'limit', 'offset'],
     'stats': [], 'digest/today': ['day', 'limit'],
     'review': ['queue', 'q', 'min_importance', 'limit', 'offset'], 'lifecycle': ['limit'],
     'profile/inferred': ['limit'], 'patterns': ['limit'], 'constellation': ['limit'],
@@ -426,7 +427,7 @@
     iframe.className = 'memdash-frame';
     var bridge = { key: key, ref: ref, iframe: iframe, loads: 0, inflight: 0, closed: false, ready: false };
     iframe.addEventListener('load', function () { onFrameLoad(bridge); });
-    iframe.src = VENDOR_DIR + 'index.html#theme=' + (isDark() ? 'dark' : 'light') + '&lang=' + frameLang() + '&k=' + key;
+    iframe.src = VENDOR_DIR + 'index.html#theme=' + (isDark() ? 'dark' : 'light') + '&lang=' + frameLang() + '&own=' + (storeByRef(ref) && storeByRef(ref).own ? '1' : '0') + '&k=' + key;
     state.bridge = bridge;
     holder.replaceChildren(iframe);
     watchTheme();

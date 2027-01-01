@@ -323,10 +323,20 @@ class HubBackend:
         return data
 
 
+class DeviceBackend(InterimSqliteBackend):
+    """Only the signed-in person's own local files, with no legacy registry."""
+    _shared = None
+
+    def list_stores(self, viewer, identity=None):
+        return registry.personal_stores(viewer)
+
+
 def select_backend(*, is_hq: bool):
     """The configured backend, or ``BackendUnavailable`` (addendum 6.6.7)."""
     mode = os.environ.get("HERMES_WEBUI_MEMDASH_BACKEND", "").strip()
     hub_url = os.environ.get("HERMES_WEBUI_MNEMO_URL", "").strip()
+    if mode == "personal" and not hub_url and os.environ.get("SYNTHPULSE_MEMORY_BRIDGE") == "builtin":
+        return DeviceBackend.shared()
     if mode == "sqlite_interim":
         if hub_url:
             raise BackendUnavailable("the interim reader is off while a hub URL is set")

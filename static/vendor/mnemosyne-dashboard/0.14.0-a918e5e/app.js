@@ -458,6 +458,7 @@ function switchTab(name, opts={}){
   if(section==='today') loadTodayDigest();
   if(section==='profile') loadProfile();
   if(section==='review') loadReview();
+  if(section==='learned') window.spLearned();
   if(section==='lifecycle') loadLifecycle();
   if(section==='constellation') loadConstellation();
   if(section==='visualiser3d') loadThreeVisualiser();
@@ -1235,6 +1236,7 @@ function lifecycleQueueHtml(key, queue){
 }
 async function loadLifecycle(){
   const data = await api('/api/lifecycle?limit=80');
+  window.spLifecycle(data,loadLifecycle,()=>switchTab('learned'));
   const queues = data.queues || {};
   const t = data.thresholds || {};
   const weights = t.weights || {};

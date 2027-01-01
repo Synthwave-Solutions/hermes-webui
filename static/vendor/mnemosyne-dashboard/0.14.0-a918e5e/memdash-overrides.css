@@ -526,3 +526,13 @@ nav button[data-tab="settings"],
   #memoriaCards button.card:last-child { grid-column:1/-1; }
   #memoriaCards .label { font-size:9px; }
 }
+
+nav button[data-tab="learned"][hidden] {display:none!important}
+.sp-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.sp-actions input {flex:1 1 240px;min-width:0}
+.sp-actions select {max-width:100%}
+.sp-results {display:grid;gap:12px}
+.sp-entry {padding:16px;overflow-wrap:anywhere;cursor:text}
+.sp-entry .content {margin-top:8px;white-space:pre-wrap}
+#lifecycle .lifecycle-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+#lifecycle .lifecycle-card .label {white-space:normal;overflow-wrap:anywhere;letter-spacing:.08em}

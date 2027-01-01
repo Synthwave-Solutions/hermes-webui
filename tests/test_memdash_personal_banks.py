@@ -58,3 +58,32 @@ def test_bot_banks_are_named_and_still_owner_only(monkeypatch, tmp_path):
         assert env.view(bot['ref'],'stats').status==404
     finally:
         env.close()
+
+
+def test_learning_only_for_self_and_lifecycle_count_not_preview(monkeypatch, tmp_path):
+    import sqlite3
+    from api import memdash_learning, memdash_backend
+    env = H.Env(monkeypatch, tmp_path)
+    monkeypatch.setattr(config, 'STATE_DIR', env.state)
+    try:
+        path = personal_context.home({'email': H.MICHAEL}) / 'mnemosyne' / 'private.db'
+        H.make_bank(path, owner='demo')
+        with sqlite3.connect(path) as db:
+            db.executemany("INSERT INTO episodic_memory(id,content,tier,importance,degraded_at) VALUES (?, 'Example',2,.8,'2026-01-01')",
+                           [('example'+str(n),) for n in range(93)])
+            db.execute("UPDATE episodic_memory SET superseded_by='other' WHERE id='example0'")
+        env.as_user(H.MICHAEL)
+        ref = env.banks()['me']
+        data = env.view(ref, 'lifecycle', limit=3).body
+        assert data['counts']['high_importance_degraded'] == 92
+        assert len(data['queues']['high_importance_degraded']['items']) == 3
+        monkeypatch.setattr(memdash_learning, 'read', lambda viewer, identity, **kw: {'items':[kw['q']]})
+        assert env.view(ref, 'learned', q='first').body == {'items':['first']}
+        env.as_user(H.YASER)
+        assert env.view(ref, 'learned', q='first').status == 404
+        monkeypatch.setenv('HERMES_WEBUI_MEMDASH_BACKEND','personal')
+        monkeypatch.setenv('SYNTHPULSE_MEMORY_BRIDGE','builtin')
+        assert isinstance(memdash_backend.select_backend(is_hq=False),memdash_backend.DeviceBackend)
+        assert ref not in {s['ref'] for s in env.banks()['stores']}
+    finally:
+        env.close()
