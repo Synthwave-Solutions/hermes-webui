@@ -165,3 +165,13 @@ def test_catalog_is_passive_and_filtered(monkeypatch, tmp_path):
         )
     )
     assert {i["id"] for i in items} == {"erp:get_orders", "operator", "gws"}
+
+
+def test_long_explanation_and_acceptance_criteria_survive_round_trip():
+    long = "Controleer ordergegevens en overleg met de werkplaats. " * 9 + "Noor beslist."
+    sol = dict(title="Ordercontrole", how=long, test=long, execution=dict(review=long[:350]))
+    points = studio.clean_opportunities([dict(title="Dubbele orders", solutions=[sol])])
+    saved = studio.clean_opportunities(points)[0]["solutions"][0]
+    assert saved["how"] == saved["test"] == long
+    assert saved["execution"]["review"] == long[:350].strip()
+    assert studio._plan_text(long * 4).endswith("…")

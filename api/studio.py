@@ -152,6 +152,14 @@ def clean_goals(items) -> list:
             for g in (items or [])[:5] if isinstance(g, dict) and _txt(g.get("name"))]
 
 
+def _plan_text(value, limit=1200):
+    """Preserve multi-step explanations and mark unusually long input explicitly."""
+    full = _txt(value, limit + 1)
+    if len(full) <= limit:
+        return full
+    return (full[:limit-1].rsplit(" ", 1)[0] or full[:limit-1]) + "…"
+
+
 def _clean_solution(s, opp_id, j, legacy=None) -> dict:
     s = s if isinstance(s, dict) else {}
     legacy = legacy or {}
@@ -160,10 +168,10 @@ def _clean_solution(s, opp_id, j, legacy=None) -> dict:
     return {"id": _txt(s.get("id"), 24) or f"{opp_id}s{j + 1}",
             "title": _txt(s.get("title") or legacy.get("title"), 140),
             "building_block": block,
-            "execution": routing.clean(s.get("execution"), _txt),
+            "execution": routing.clean(s.get("execution"), _plan_text),
             "impact": _int(s.get("impact", legacy.get("impact", 3)), 1, 5),
             "effort": _int(s.get("effort", legacy.get("effort", 3)), 1, 5),
-            "how": _txt(s.get("how") or legacy.get("why"), 300), "test": _txt(s.get("test"), 240)}
+            "how": _plan_text(s.get("how") or legacy.get("why")), "test": _plan_text(s.get("test"))}
 
 
 def clean_opportunities(items) -> list:

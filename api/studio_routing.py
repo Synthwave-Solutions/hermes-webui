@@ -72,12 +72,12 @@ def clean(raw, text):
     if not isinstance(raw, dict):
         return {}
     result = {
-        k: text(raw.get(k), 220)
+        k: text(raw.get(k), 500)
         for k in ("trigger", "owner", "why", "review", "fallback")
     }
     tools = raw.get("tools")
     result["tools"] = [
-        {"type": t["type"], "name": text(t["name"], 100)}
+        {"type": t["type"], "name": text(t["name"], 120)}
         for t in (tools[:4] if isinstance(tools, list) else [])
         if isinstance(t, dict)
         and isinstance(t.get("type"), str)

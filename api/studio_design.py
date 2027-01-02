@@ -58,7 +58,7 @@ def _packages(doc, warnings):
 
     def add(key, name, kind, requires, criteria="", **data):
         item = dict(id=_key(source, key), source_id=source, opportunity_id="", name=_text(name),
-                    kind=kind, owner=_text(owner), criteria=_text(criteria, 300),
+                    kind=kind, owner=_text(owner), criteria=_text(studio._plan_text(criteria), 1200),
                     evidence="", goal="", reason="", depends_on=requires, weeks=1,
                     impact=0, effort=0, selected=False)
         item.update(data)
