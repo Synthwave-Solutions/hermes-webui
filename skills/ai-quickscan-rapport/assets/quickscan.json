@@ -1,6 +1,6 @@
 {
   "name": "ai-quickscan-rapport",
-  "version": "2026-12-17-studio.1",
+  "version": "2026-12-17-studio.2",
   "review": [
     "Controleer transcript, consultantnotities, post-its en de betekenis van de kleuren.",
     "Bevestig de klantnaam, de sessiedatum, de betrokken rollen en de doelen aan de primaire bron.",
@@ -13,7 +13,7 @@
   "pain": "<div class=\"pain\"><span class=\"pain__label\">Pijnpunt</span><p><strong>{text}</strong></p></div>",
   "tool": "<p class=\"tools\"><span class=\"tools__label\">Tools</span>{text}</p>",
   "priority": ["#", "Oplossing","Pijnpunt","Impact","Inspanning","Kwadrant"],
-  "quadrants": ["Snelle winst", "Groter project", "Lagere prioriteit", "Heroverwegen"],
+  "quadrants": ["Snelle winst", "Grotere projecten", "Kleine verbeteringen", "Lagere prioriteit"],
   "adoption": "Laat de proceseigenaar één team begeleiden bij een pilot. Laat medewerkers oefenen met uitzonderingen, broncontrole en het stopzetten van een onjuist voorstel. Vergelijk uitval, herstelwerk en kwaliteit met de nulmeting.",
   "foundation": "De Super Agent kan de overdracht tussen stappen begeleiden. Spreek per toepassing af welke gegevens de medewerker mag delen, wie een voorstel controleert en wie de definitieve beslissing neemt.",
   "glossary": [["Nulmeting","De uitgangssituatie waarmee jullie het effect vergelijken."],["Pilot","Een beperkte proef met vooraf gekozen criteria."],["Impact","De verwachte bijdrage aan het bedrijfsdoel."],["Inspanning","De geschatte hoeveelheid werk om de oplossing betrouwbaar in te voeren."]]

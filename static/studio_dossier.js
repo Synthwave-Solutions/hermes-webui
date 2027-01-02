@@ -166,8 +166,10 @@
       ${metric(t('Terugverdientijd (maanden)','Payback (months)'),f.payback_months)}
       </div>${msg(t('Een streepje betekent dat gegevens ontbreken of dat de waarde buiten de looptijd valt.',
                    'A dash means missing data or a value outside the horizon.'))}
-      ${available ? `<div class="sd-actions">${[['md','Markdown'],['html',t('Afdrukken','Print')],['pdf','PDF'],['xlsx','Excel']].filter(([format])=>format!=='pdf'||pdf).map(([format,label]) =>
-        `<a class="sm-btn" download href="${apiPath.slice(1)}/export?id=${encodeURIComponent(id)}&amp;version=${Number(v.version)}&amp;format=${format}">${label}</a>`).join('')}</div>` :
+      ${available ? `<div class="sd-actions">${[['md','Markdown'],['html','HTML'],['pdf','PDF'],['xlsx','Excel']].filter(([format])=>format!=='pdf'||pdf).map(([format,label]) =>
+        `<a class="sm-btn" download href="${apiPath.slice(1)}/export?id=${encodeURIComponent(id)}&amp;version=${Number(v.version)}&amp;format=${format}">${label}</a>`).join('')}
+        ${button('preview',t('Rapport bekijken en afdrukken','Preview and print report'))}</div>
+        <div data-report-preview></div>` :
         msg(t('Download een actuele, goedgekeurde versie.','Downloads require a current approved version.'))}
       <h4>${t('Adviesrapport','Advisory report')}</h4><div class="sd-report">${h(v.results?.report)}</div>`;
   }
@@ -390,6 +392,31 @@
         return;
       }
       const op = b.dataset.do;
+      if (op === 'preview') {
+        const container = root.querySelector('[data-report-preview]');
+        const link = root.querySelector('a[href*="format=html"]');
+        if (!container || !link) return;
+        b.disabled = true;
+        fetch(link.href, {cache:'no-store',mode:'same-origin'}).then(async response => {
+          if (!response.ok || !response.headers.get('content-type')?.startsWith('text/html')) throw Error();
+          const frame = document.createElement('iframe');
+          frame.title = t('Adviesrapport','Advisory report');
+          frame.setAttribute('sandbox','allow-same-origin allow-modals');
+          frame.style.cssText = 'background:white;width:100%;height:75vh;border:0';
+          const print = document.createElement('button');
+          print.type = 'button';
+          print.className = 'sm-btn primary';
+          print.textContent = t('Afdrukken of opslaan als PDF','Print or save as PDF');
+          print.disabled = true;
+          print.onclick = () => frame.contentWindow.print();
+          frame.onload = () => { print.disabled = false; };
+          frame.srcdoc = await response.text();
+          container.replaceChildren(print, frame);
+          container.scrollIntoView({block:'start'});
+        }).catch(() => { status.textContent = t('Rapport niet beschikbaar. Vernieuw het dossier.','Report unavailable. Refresh the dossier.'); })
+          .finally(() => { b.disabled = false; });
+        return;
+      }
       if (op === 'add' || op === 'remove') {
         if (op === 'add') {
           b.insertAdjacentHTML('beforebegin',costLine());

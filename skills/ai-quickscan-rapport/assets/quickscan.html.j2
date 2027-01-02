@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="synthwave-document-profile" content="2026-11-26-jci-reference">
+<title>{{ klant }} AI Quickscan · Rapport · Synthwave Solutions</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'">
+<style>{{ css|safe }}</style>
+</head>
+<body class="doc-body">
+<div class="doc-stack">
+
+<section class="doc-cover">
+  <img class="doc-cover__photo" src="{{ cover }}" alt="">
+  <div class="doc-cover__shade"></div>
+  <div class="doc-cover__top">
+    <div class="doc-cover__logo"><img src="{{ synthwave }}" alt="Synthwave Solutions"></div>
+    {% if logo %}<div class="doc-cover__logo client"><img src="{{ logo }}" alt="{{ klant }}"></div>{% endif %}
+  </div>
+  <div class="doc-cover__center">
+    <div class="ds-eyebrow">Reviewconcept</div>
+    <h1 class="doc-cover__title">AI Quickscan<br>{{ klant }}</h1>
+    <div class="doc-cover__rule"></div>
+    <dl class="doc-cover__meta"><div class="doc-cover__meta-row"><dt>Door</dt><dd>Synthwave Solutions</dd></div><div class="doc-cover__meta-row"><dt>Voor</dt><dd>{{ klant }}</dd></div><div class="doc-cover__meta-row"><dt>Rapportdatum</dt><dd>{{ datum }}</dd></div></dl>
+  </div>
+</section>
+
+<div class="doc">
+<table class="doc-frame">
+<thead><tr><td><div class="hdr-space"></div></td></tr></thead>
+<tbody><tr><td>{% macro link() %}{% if roadmap %}<div style="margin-top:24px;padding:22px 24px;background:#eff6ff;border-radius:12px;break-inside:avoid;display:flex;align-items:center;gap:18px">
+<div style="flex:1;font-family:Roboto,sans-serif;font-size:15px;line-height:1.55;color:#0f2542"><strong style="font:700 17px Montserrat,sans-serif">Jullie interactieve roadmap</strong><br>Bekijk de voorgestelde volgorde en kies samen de eerste stap.</div>
+<a href="{{ roadmap }}" style="display:inline-flex;align-items:center;justify-content:center;gap:14px;background:#1257d1;color:#fff;text-decoration:none;padding:17px 22px;border-radius:9px;font:700 16px Montserrat,sans-serif">Bekijk roadmap <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div>
+{% endif %}{% endmacro %}
+{% macro kop(n,t) %}<div class="doc-section__head"><span class="doc-section__num">{{ '%02d'|format(n) }}</span><h2>{{ t }}</h2></div>{% endmacro %}
+{% macro fig(src,n,t,cls='') %}<figure class="{{ cls }}"><img src="{{ src }}" alt="{{ t }}"><figcaption>Figuur {{ n }}. {{ t }}</figcaption></figure>{% endmacro %}
+{% macro tabel(koppen,rijen) %}<table class="doc-table"><thead><tr>{% for k in koppen %}<th>{{ k }}</th>{% endfor %}</tr></thead><tbody>
+{% for rij in rijen %}<tr>{% for cel in rij %}<td>{{ cel }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% endmacro %}
+{% set n=punten|length %}
+{% set kleuren=['#1c3060','#0074ca','#008388','#1e7546','#663e8e','#4b5d78'] %}
+<section class="doc-section">{{ kop(1,'Inleiding') }}
+{% for p in inleiding %}<p>{{ p }}</p>{% endfor %}
+<h3>Leeswijzer</h3><p>{{ leeswijzer }}</p>{{ link() }}</section>
+<section class="doc-section pb ov-page">{{ kop(2,'Jullie pijnpunten in één oogopslag') }}
+<p>{{ overzicht }}</p><div class="ov"><div class="ov-goal"><span class="ov-kicker">Waar jullie naartoe willen</span><p>{{ doel }}</p></div>
+<div class="ovt-legend"><span class="now">Vandaag</span><span class="ai">Met AI</span></div>
+<div class="ovt-grid">{% for p in punten %}
+<div class="ovt" style="--pp:{{ kleuren[loop.index0 % 6] }}"><div class="ovt__num">{{ '%02d'|format(loop.index) }}</div>
+<div class="ovt__body"><h4>{{ p.titel }}</h4><p class="ovt__now">{{ p.nu }}</p><p class="ovt__ai">{{ p.straks }}</p>
+<div class="ovt__logos">{% for a in p.apps %}<img class="ovt__logo" src="{{ apps[a] }}" alt="{{ a }}">{% endfor %}</div></div></div>{% endfor %}</div>
+<div class="ov-connect"><div><span class="ov-kicker">Wat alles verbindt</span><strong>De Super Agent</strong><p>{{ verbinding }} Hoofdstuk {{ n+5 }}.</p></div>
+<div class="ov-connect__logos">{% for naam,src in apps.items() %}<span class="ov-logo"><img src="{{ src }}" alt="{{ naam }}"></span>{% endfor %}</div></div></div></section>
+{% for p in punten %}
+<section class="doc-section pb">{{ kop(loop.index+2,'Pijnpunt '~loop.index~' · '~p.titel) }}
+<div class="pain"><span class="pain__label">Pijnpunt</span><p><strong>{{ p.kern }}</strong> {{ p.context }}</p></div>
+<h3>Wat AI kan doen</h3><ul class="doc-list">{% for titel,tekst in p.acties %}<li><strong>{{ titel }}</strong> {{ tekst }}</li>{% endfor %}</ul>
+<p class="tools"><span class="tools__label">Tools</span>{{ p.tools }}</p>
+{% if p.stappen %}<h3 class="pb-h">Processtappen en beslissingen</h3>
+{{ tabel(['Stap','Uitvoerder','Handeling','Vervolg'],p.stappen) }}{% endif %}
+{% for regel in p.uitzonderingen %}<p>{{ regel }}</p>{% endfor %}
+{{ fig(p.flow,loop.index,p.bijschrift,'workflow') }}</section>{% endfor %}
+<section class="doc-section pb">{{ kop(n+3,'Prioriteiten op basis van impact en inspanning') }}
+<p>{{ afweging }}</p>{% for chart in matrices %}{{ fig(chart,n+1,'Impact en inspanning per oplossing','quad') }}{% endfor %}
+<details class="score-data"><summary>Scores per vak</summary>{{ scores|safe }}</details>
+<h3 class="pb-h">Alle oplossingen op volgorde</h3>
+<table class="doc-table prio"><thead><tr><th>#</th><th>Oplossing</th><th>Pijnpunt</th><th>Impact</th><th>Inspanning</th><th>Kwadrant</th></tr></thead><tbody>
+{% for id,naam,p,impact,werk,vak,stijl in oplossingen %}<tr><td><span class="nb pp{{ p }}">{{ id }}</span></td><td>{{ naam }}</td><td>{{ p }}</td><td>{{ impact }}</td><td>{{ werk }}</td><td><span class="tag {{ stijl }}">{{ vak }}</span></td></tr>{% endfor %}</tbody></table></section>
+<section class="doc-section pb">{{ kop(n+4,'Voorgestelde volgorde') }}<p>{{ advies }}</p>
+<div class="steps">{% for titel,tekst in stappen %}<div class="step"><span class="step__num">{{ loop.index }}</span><div><strong>{{ titel }}</strong><p>{{ tekst }}</p></div></div>{% endfor %}</div>
+<div class="together"><h3>Adoptie en AI-geletterdheid</h3><p>{{ adoptie }}</p><h3>Keuzes bij de start</h3><ul class="doc-list">{% for k in keuzes %}<li>{{ k }}</li>{% endfor %}</ul></div></section>
+<section class="doc-section pb">{{ kop(n+5,'De Super Agent als fundament') }}<p>{{ fundament }}</p>{{ fig(agentbeeld,n+2,'De Super Agent en jullie systemen','sa') }}</section>
+<section class="doc-section pb"><h3>Wat de Super Agent verbindt</h3>{% if koppelingen %}{{ tabel(['Werkgebied','Koppeling','Ondersteunt'],koppelingen) }}{% else %}<p>Bevestig eerst de benodigde systemen en toegangsrechten.</p>{% endif %}
+<div class="together"><h3>Waarom één Super Agent?</h3><div class="why">{% for titel,tekst in voordelen %}<div class="why__card"><strong>{{ titel }}</strong><p>{{ tekst }}</p></div>{% endfor %}</div></div></section>
+<section class="doc-section">{{ kop(n+6,'Conclusie') }}{% for p in conclusie %}<p>{{ p }}</p>{% endfor %}{{ link() }}</section>
+<section class="doc-section pb">{{ kop(n+7,'Begrippenlijst') }}{{ tabel(['Begrip','Betekenis'],begrippen) }}</section>
+<p class="doc-end">{{ colofon }}</p></td></tr></tbody><tfoot><tr><td><div class="ftr-space"></div></td></tr></tfoot></table></div></div></body></html>

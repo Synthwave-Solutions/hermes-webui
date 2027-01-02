@@ -30,3 +30,6 @@ PyJWT>=2.8,<3
 
 # Local personal and company memory, including ARM64 installs.
 mnemosyne-memory==4.0.0
+
+# Studio Quickscan HTML and PDF templates
+Jinja2>=3.1.6,<4

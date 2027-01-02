@@ -1,0 +1,151 @@
+/* ============================================================
+   SYNTHWAVE — COLOR SYSTEM
+   Light-first. White base, soft grey surfaces, Wave Blue #009dff
+   as THE accent. Navy reserved for dark hero / footer blocks.
+   Base ramps first, then semantic aliases. NEVER orange as brand.
+   ============================================================ */
+
+:root {
+  /* ---- Neutral grey ramp (anchored on brand #EFEFEF + #B5B5B5) ---- */
+  --white: #FFFFFF;
+  --grey-50:  #FAFBFC;
+  --grey-100: #EFEFEF; /* rgb(239,239,239) — primary soft surface */
+  --grey-150: #E7E8EA;
+  --grey-200: #DEDFE2;
+  --grey-300: #CBCCD0;
+  --grey-400: #B5B5B5; /* brand mid grey — dividers, disabled, muted icons */
+  --grey-500: #909298;
+  --grey-600: #6B6E76;
+  --grey-700: #4B4E57;
+  --grey-800: #2C2F38;
+  --grey-900: #15171E;
+  --black: #000000;
+
+  /* ---- Wave Blue — the signature accent (the crest of the wave) ---- */
+  --blue-50:  #E5F4FF;
+  --blue-100: #CCEAFF;
+  --blue-200: #99D4FF;
+  --blue-300: #5CBAFF;
+  --blue-400: #1FA4FF;
+  --blue-500: #009DFF; /* WAVE BLUE — hét accent */
+  --blue-600: #0086DE;
+  --blue-700: #006CB5;
+  --blue-800: #00528A;
+
+  /* ---- Secondary light blues (circuit traces / soft accents) ---- */
+  --cyan-light: #48D9FE; /* synthwave blue */
+  --cyan-bright: #04CBFF; /* cyan calm */
+
+  /* ---- Navy (dark hero / footer surfaces + deepest ink) ---- */
+  --navy-950: #0A0F1C;
+  --navy-900: #0F172A; /* deep navy hero */
+  --navy-800: #16203A;
+  --navy-700: #1E293B;
+  --ink:      #172340; /* site foreground */
+
+  /* ---- Semantic status hues (functional only — not brand accents) ---- */
+  --green-500: #16A34A;
+  --green-100: #DCFCE7;
+  --amber-500: #D97706;
+  --amber-100: #FEF3C7;
+  --red-500:   #DC2626;
+  --red-100:   #FEE2E2;
+
+  /* ============================================================
+     SEMANTIC ALIASES  (use these in components, not raw ramps)
+     ============================================================ */
+
+  /* Backgrounds & surfaces */
+  --bg-app: var(--white);
+  --bg-subtle: var(--grey-100);   /* sectioned page bg / zebra */
+  --bg-deep: var(--grey-150);
+  --surface: var(--white);
+  --surface-card: var(--white);
+  --surface-elevated: var(--white);
+  --surface-inset: var(--grey-100);
+  --surface-dark: var(--navy-900); /* opt-in dark blocks on a light page */
+
+  /* Text */
+  --text-strong: var(--navy-900); /* headings */
+  --text-body: #3A4456;           /* body copy */
+  --text-muted: var(--grey-600);  /* secondary text */
+  --text-subtle: var(--grey-500); /* captions, meta */
+  --text-on-accent: #FFFFFF;      /* white ink on Wave Blue fills */
+  --text-on-dark: #F5F8FC;        /* on navy surfaces */
+  --text-on-dark-muted: #A3B1C6;
+
+  /* Borders & dividers */
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --border-accent: rgba(0, 157, 255, 0.45);
+
+  /* Accent roles */
+  --accent: var(--blue-500);
+  --accent-hover: var(--blue-600);
+  --accent-press: var(--blue-700);
+  --accent-soft: rgba(0, 157, 255, 0.10);
+  --accent-soft-hover: rgba(0, 157, 255, 0.16);
+  --secondary: var(--navy-900);       /* secondary solid = navy on white */
+  --secondary-hover: var(--navy-800);
+
+  /* Status */
+  --success: var(--green-500);
+  --success-soft: var(--green-100);
+  --warning: var(--amber-500);
+  --warning-soft: var(--amber-100);
+  --danger: var(--red-500);
+  --danger-soft: var(--red-100);
+  --info: var(--blue-500);
+  --info-soft: var(--accent-soft);
+
+  /* Signature gradients (the wave) */
+  --grad-wave: linear-gradient(135deg, #48D9FE 0%, #009DFF 100%); /* @kind color */
+  --grad-wave-deep: linear-gradient(135deg, #04CBFF 0%, #009DFF 55%, #006CB5 100%); /* @kind color */
+  --grad-wave-soft: linear-gradient(135deg, rgba(72,217,254,0.16) 0%, rgba(0,157,255,0.14) 100%); /* @kind color */
+  --grad-navy: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); /* @kind color */
+  --grad-hero: linear-gradient(180deg, #FFFFFF 0%, #EFEFEF 100%); /* @kind color */
+  /* Radial glows behind heroes & focal points */
+  --glow-blue: radial-gradient(60% 60% at 50% 40%, rgba(0,157,255,0.22) 0%, rgba(0,157,255,0) 70%); /* @kind color */
+  --glow-cyan: radial-gradient(60% 60% at 50% 50%, rgba(4,203,255,0.20) 0%, rgba(4,203,255,0) 70%); /* @kind color */
+
+  /* Selection */
+  --selection-bg: rgba(0, 157, 255, 0.20);
+}
+
+/* ============================================================
+   DARK THEME  — opt-in via [data-theme="dark"]
+   Deep navy base, Wave Blue kept vivid. Use for hero blocks,
+   footers, or a full dark surface.
+   ============================================================ */
+[data-theme="dark"] {
+  --bg-app: var(--navy-900);
+  --bg-subtle: var(--navy-800);
+  --bg-deep: var(--navy-950);
+  --surface: var(--navy-800);
+  --surface-card: var(--navy-700);
+  --surface-elevated: #243150;
+  --surface-inset: var(--navy-850, #131C30);
+  --surface-dark: var(--navy-950);
+
+  --text-strong: #F5F8FC;
+  --text-body: #C7D2E2;
+  --text-muted: #93A1BB;
+  --text-subtle: #6E7C97;
+  --text-on-accent: #FFFFFF;
+
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border: rgba(150, 180, 220, 0.16);
+  --border-strong: rgba(150, 180, 220, 0.30);
+  --border-accent: rgba(72, 217, 254, 0.5);
+
+  --accent: var(--blue-500);
+  --accent-hover: var(--blue-400);
+  --accent-press: var(--blue-300);
+  --accent-soft: rgba(0, 157, 255, 0.18);
+  --accent-soft-hover: rgba(0, 157, 255, 0.26);
+  --secondary: #FFFFFF;
+  --secondary-hover: #E5F4FF;
+
+  --selection-bg: rgba(72, 217, 254, 0.28);
+}

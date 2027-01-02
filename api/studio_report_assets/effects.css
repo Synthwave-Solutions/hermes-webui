@@ -1,0 +1,45 @@
+/* ============================================================
+   SYNTHWAVE — EFFECTS
+   Radii, borders, shadows and the signature Wave-Blue GLOW.
+   Light UI ⇒ soft, low-opacity navy-tinted shadows for depth;
+   accents reinforced with blue glow on hover / focus.
+   ============================================================ */
+
+:root {
+  /* Corner radii — rounded but not pill-soft; tech-precise */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;   /* default for cards, inputs, buttons (brand 0.75rem) */
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  /* Border widths */
+  --border-w: 1px;
+  --border-w-thick: 2px;
+
+  /* Ambient shadows (soft navy-tinted depth on white) */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 24px -6px rgba(15, 23, 42, 0.10);  /* brand card shadow */
+  --shadow-lg: 0 18px 44px -12px rgba(15, 23, 42, 0.16);
+  --shadow-xl: 0 32px 80px -20px rgba(15, 23, 42, 0.22);
+
+  /* Signature Wave-Blue glows — for accents, focus, hover lifts */
+  --glow-sm: 0 2px 10px rgba(0, 157, 255, 0.22);
+  --glow-md: 0 8px 30px -4px rgba(0, 157, 255, 0.32);   /* brand glow */
+  --glow-lg: 0 16px 48px -8px rgba(0, 157, 255, 0.40);
+  --glow-text: 0 0 18px rgba(0, 157, 255, 0.35);
+
+  /* Focus ring — accessible, on-brand */
+  --focus-ring: 0 0 0 3px rgba(0, 157, 255, 0.32);
+
+  /* Inner sheen for raised light panels */
+  --inner-top-light: inset 0 1px 0 rgba(255, 255, 255, 0.7); /* @kind shadow */
+
+  /* Glass / blur surfaces (frosted white) */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-blur: 16px;
+  --glass-border: rgba(15, 23, 42, 0.08);
+}

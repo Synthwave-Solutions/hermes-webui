@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import html
+from functools import lru_cache
 import io
 import json
 import os
@@ -304,6 +305,8 @@ def generate(docs, options, design):
     meta = dict(name=template["name"], version=template["version"], gaps=gaps,
                 sources=[d["id"] for d in docs])
     blocks = []
+    diagrams = []
+    plan = []
     markdown = ["# AI Quickscan · " + title, "", "Reviewconcept"]
 
     def add(kind, *values):
@@ -347,6 +350,9 @@ def generate(docs, options, design):
         active = doc is docs[0] and point["id"] == (selected_point or {}).get("id")
         tools = [text(tool) for step in (primary.get("process") or {}).get("as_is", []) for tool in step.get("tools", [])] if active else []
         add("tool", ", ".join(dict.fromkeys(tools)) or "Goedgekeurde toepassingen nog te bevestigen.")
+        diagram = dict(actions=[[text(sol["title"]), " ".join(text(sol[k]) for k in ("how", "test") if sol[k])]
+                                for sol in point["solutions"]], steps=[], exceptions=[])
+        diagrams.append(diagram)
         if active and graph.get("to_be"):
             add("heading", "Voorgestelde workflow")
             nodes = graph["to_be"]
@@ -359,9 +365,13 @@ def generate(docs, options, design):
                         dest = f"stap {index[to]}" if to in index else ("einde" if to.startswith("end_") else "escalatie")
                         links.append(" ".join([text(edge.get("label")), "→", dest]).strip())
                 role = "Team" if node.get("building_block", "human") == "human" else "Automatisering"
+                diagram["steps"].append(dict(label=text(node["label"]), actor=text(node.get("actor")),
+                                             building_block=text(node.get("building_block") or "human"), routes=links))
                 add("flow", j, role, text(node.get("actor")), text(node["label"]), " / ".join(links))
             for exc in graph.get("exceptions", []):
-                add("p", f"Bij {text(exc.get('when'))} volgt {text(exc.get('action'))}.")
+                rule = " ".join(text(exc.get(k)).strip().rstrip(".") + "." for k in ("when", "action") if exc.get(k))
+                diagram["exceptions"].append(rule)
+                add("p", rule)
             add("p", "Bevestig welke gegevens mogen worden verwerkt en wie uitzonderingen beoordeelt.")
         else:
             add("p", "Werk de processtappen en de menselijke controle uit vóór de pilot.")
@@ -379,6 +389,7 @@ def generate(docs, options, design):
         deps = ", ".join(str(positions[d]) for d in r.get("depends_on", []) if d in positions)
         when = f"week {r.get('start_week') or '?'}" + (" (voorlopig)" if r.get("provisional") else "")
         name = text(r.get("name")).replace(str(r.get("source_id") or "NO_SOURCE"), "Quickscan")
+        plan.append([f"{name} · {when}" + (f" na stap {deps}" if deps else ""), text(r.get("criteria"))])
         add("p", f"{i}. {name} · {when}" + (f" na stap {deps}" if deps else "") + ". " + text(r.get("criteria")))
     add("heading", "Adoptie en AI-geletterdheid")
     add("p", template["adoption"])
@@ -395,6 +406,7 @@ def generate(docs, options, design):
         add("p", term + " · " + definition)
     add("p", f"Synthwave Solutions · {meta['name']} · {meta['version']} · Reviewconcept")
     return {"forecast": forecast, "report": "\n\n".join(markdown) + "\n",
+            "quickscan": dict(diagrams=diagrams, plan=plan, date=time.strftime("%d-%m-%Y")),
             "blocks": blocks, "skill": meta, "title": title}
 
 
@@ -470,6 +482,9 @@ def _uri(path, mime):
 
 def _html(results):
     """Embed the approved reference kit. Never interpret stored text as markup."""
+    if results.get("quickscan"):
+        from api.studio_quickscan import render
+        return render(results, _SKILL, _ASSETS, _matrix, _uri)
     report = results["report"].splitlines()
     title = html.escape(report[0].removeprefix("# ")[:140])
     tags = []
@@ -538,9 +553,25 @@ def _html(results):
     <tfoot><tr><td><div class="ftr-space"></div></td></tr></tfoot></table></main></div></body></html>"""
 
 
+@lru_cache(maxsize=2)
+def _sandbox_available(executable):
+    """Check container sandbox support once, before offering server PDF."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="studio-sandbox-") as tmp:
+            check = subprocess.run([executable, "--headless", "--no-first-run",
+                                    "--disable-background-networking", "--disable-extensions",
+                                    "--user-data-dir=" + tmp + "/profile", "--dump-dom", "about:blank"],
+                                   env={"HOME": tmp, "PATH": os.defpath, "LANG": "C.UTF-8"},
+                                   timeout=8, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return check.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def pdf_available():
-    return bool(getattr(os, "geteuid", lambda: 1)() != 0 and
-                (shutil.which("chromium") or shutil.which("google-chrome")))
+    executable = shutil.which("chromium") or shutil.which("google-chrome")
+    return bool(getattr(os, "geteuid", lambda: 1)() != 0 and executable and
+                (not Path("/.dockerenv").exists() or _sandbox_available(executable)))
 
 
 def _pdf(results):

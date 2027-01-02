@@ -1,0 +1,83 @@
+/* ============================================================
+   SYNTHWAVE — TYPOGRAPHY SYSTEM
+   Montserrat Bold for display + headings (geometric, confident).
+   Roboto for body copy (legible, neutral) per the brandbook.
+   JetBrains Mono for code / data / technical specimens.
+   ============================================================ */
+
+:root {
+  /* Families */
+  --font-display: "Montserrat", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-heading: var(--font-display);
+  --font-body: "Roboto", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Weights — Montserrat is geometric; lean on 600/700/800 for impact */
+  --fw-regular: 400; /* @kind font */
+  --fw-medium: 500; /* @kind font */
+  --fw-semibold: 600; /* @kind font */
+  --fw-bold: 700; /* @kind font */
+  --fw-extrabold: 800; /* @kind font */
+
+  /* Type scale (1.250 major-third-ish, tuned) — px values */
+  --fs-display: 72px;   /* hero / slide titles */
+  --fs-h1: 52px;
+  --fs-h2: 40px;
+  --fs-h3: 30px;
+  --fs-h4: 23px;
+  --fs-title: 19px;     /* card titles, section labels */
+  --fs-body-lg: 18px;
+  --fs-body: 16px;
+  --fs-body-sm: 14px;
+  --fs-caption: 13px;
+  --fs-micro: 11px;     /* eyebrows / overlines */
+
+  /* Line heights */
+  --lh-tight: 1.05; /* @kind font */
+  --lh-snug: 1.18; /* @kind font */
+  --lh-heading: 1.25; /* @kind font */
+  --lh-body: 1.62; /* @kind font */
+  --lh-relaxed: 1.75; /* @kind font */
+
+  /* Letter spacing */
+  --ls-tighter: -0.03em;  /* @kind font */
+  --ls-tight: -0.015em;   /* @kind font */
+  --ls-normal: 0em; /* @kind font */
+  --ls-wide: 0.04em; /* @kind font */
+  --ls-eyebrow: 0.18em;   /* @kind font */
+}
+
+/* Reusable type roles — apply as classes anywhere */
+.ds-eyebrow {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-micro);
+  letter-spacing: var(--ls-eyebrow);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.ds-display {
+  font-family: var(--font-display);
+  font-weight: var(--fw-extrabold);
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tighter);
+  color: var(--text-strong);
+}
+.ds-h1 { font-family: var(--font-display); font-weight: var(--fw-extrabold); font-size: var(--fs-h1); line-height: var(--lh-snug); letter-spacing: var(--ls-tight); color: var(--text-strong); }
+.ds-h2 { font-family: var(--font-display); font-weight: var(--fw-bold); font-size: var(--fs-h2); line-height: var(--lh-heading); letter-spacing: var(--ls-tight); color: var(--text-strong); }
+.ds-h3 { font-family: var(--font-display); font-weight: var(--fw-bold); font-size: var(--fs-h3); line-height: var(--lh-heading); color: var(--text-strong); }
+.ds-h4 { font-family: var(--font-display); font-weight: var(--fw-semibold); font-size: var(--fs-h4); line-height: var(--lh-heading); color: var(--text-strong); }
+.ds-body { font-family: var(--font-body); font-weight: var(--fw-regular); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-body); }
+.ds-body-lg { font-family: var(--font-body); font-weight: var(--fw-regular); font-size: var(--fs-body-lg); line-height: var(--lh-relaxed); color: var(--text-body); }
+.ds-caption { font-family: var(--font-body); font-weight: var(--fw-medium); font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-muted); }
+.ds-mono { font-family: var(--font-mono); font-weight: var(--fw-regular); font-size: var(--fs-body-sm); letter-spacing: -0.01em; }
+
+/* The signature "écht" treatment — italic cyan emphasis inside text */
+.ds-echt {
+  font-style: italic;
+  font-weight: var(--fw-bold);
+  color: var(--accent);
+}
+
+/* Body uses Roboto; the .ds-h* / .ds-display roles use Montserrat. */
