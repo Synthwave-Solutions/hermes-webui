@@ -280,7 +280,7 @@ def generate(docs, options, design):
     One immutable sequence drives Markdown, HTML and PDF. Never copy transcripts,
     raw quotes, model instructions, resource identifiers or user email addresses.
     """
-    from api import studio
+    from api import studio, studio_routing
     primary = docs[0]
     selected_point, selected = studio.selection(primary)
     if primary.get("process_solution") and primary["process_solution"] != (selected or {}).get("id"):
@@ -352,6 +352,21 @@ def generate(docs, options, design):
         add("tool", ", ".join(dict.fromkeys(tools)) or "Goedgekeurde toepassingen nog te bevestigen.")
         diagram = dict(actions=[[text(sol["title"]), " ".join(text(sol[k]) for k in ("how", "test") if sol[k])]
                                 for sol in point["solutions"]], steps=[], exceptions=[])
+        diagram["plans"] = []
+        for number, sol in enumerate(point["solutions"], 1):
+            prefix = f"solution_{i}_{number}_"
+            chosen = active and sol["id"] == (selected or {}).get("id")
+            candidates = [r for r in design.get("resources", [])
+                          if r.get("step_id", "").startswith(prefix) or
+                          (chosen and r.get("step_id") and not r["step_id"].startswith("solution_")
+                           and (not sol["execution"] or r.get("action") == "reuse"))]
+            proposal = studio_routing.plan(sol, candidates, text)
+            diagram["plans"].append(proposal)
+            add("heading", "Uitvoeringsplan · " + proposal["title"])
+            for field in ("trigger", "role", "why", "owner", "action", "review", "fallback", "test"):
+                add("p", proposal[field])
+            for item in proposal["tools"] + proposal["resources"]:
+                add("p", item)
         diagrams.append(diagram)
         if active and graph.get("to_be"):
             add("heading", "Voorgestelde workflow")
@@ -398,6 +413,8 @@ def generate(docs, options, design):
     chapter(n + 5, h[5])
     add("p", template["foundation"])
     for item in design.get("resources", []):
+        if item.get("step_id", "").startswith("solution_"):
+            continue  # These are already shown in their own implementation plans.
         add("link", text(item.get("step")), text(item.get("name") or item.get("type")), text(item.get("reason")))
     chapter(n + 6, h[6])
     add("p", f"Toets de pilot aan {goals[0] if goals else 'het gekozen doel'}. Laat de proceseigenaar de aanpak overdragen en pas na beoordeling over uitbreiding beslissen.")

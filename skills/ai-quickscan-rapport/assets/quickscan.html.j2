@@ -37,6 +37,30 @@
 {% macro fig(src,n,t,cls='') %}<figure class="{{ cls }}"><img src="{{ src }}" alt="{{ t }}"><figcaption>Figuur {{ n }}. {{ t }}</figcaption></figure>{% endmacro %}
 {% macro tabel(koppen,rijen) %}<table class="doc-table"><thead><tr>{% for k in koppen %}<th>{{ k }}</th>{% endfor %}</tr></thead><tbody>
 {% for rij in rijen %}<tr>{% for cel in rij %}<td>{{ cel }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% endmacro %}
+{% macro planblad(punt,nummer,plan) %}
+<article class="qs-plan">
+  <div class="qs-status">Voorgesteld · Pijnpunt {{ punt }} · Oplossing {{ nummer }}</div>
+  <h3>Uitvoeringsplan · {{ plan.title|default('Titel nog te bepalen',true) }}</h3>
+  <div class="qs-action">
+    <strong>{{ plan.role|default('Werkwijze',true) }}</strong>
+    <p>{{ plan.action|default('Bepaal samen met de proceseigenaar welke handeling geschikt is voor een proef.',true) }}</p>
+  </div>
+  {% if plan.why|default('') %}<p>{{ plan.why }}</p>{% endif %}
+  {{ tabel(['Onderdeel','Afspraak voor de proef'],[
+    ['Startmoment',plan.trigger|default('Nog te bevestigen',true)],
+    ['Eigenaar',plan.owner|default('Wijs een verantwoordelijke medewerker aan.',true)],
+    ['Systemen',plan.tools|default([],true)|join(', ') or 'Nog te bevestigen'],
+    ['Menselijke controle',plan.review|default('Laat de verantwoordelijke medewerker de invoer en het resultaat controleren vóór vrijgave.',true)],
+    ['Bij afwijkingen',plan.fallback|default('Pauzeer de uitvoering en draag de aanvraag over aan de verantwoordelijke medewerker.',true)],
+    ['Praktijktest',plan.test|default('Leg de nulmeting en de criteria voor acceptatie vast vóór de proef.',true)],
+    ['Vrijgave','De proceseigenaar beoordeelt de proef en beslist over ingebruikname.']
+  ]) }}
+  <div class="qs-resources"><h4>Benodigde middelen en beschikbaarheid</h4>
+  {% if plan.resources|default([]) %}<ul class="doc-list">{% for middel in plan.resources %}<li>{{ middel }}</li>{% endfor %}</ul>
+  {% else %}<p>Bevestig welke middelen beschikbaar zijn en wie toegang mag geven.</p>{% endif %}
+  </div>
+</article>
+{% endmacro %}
 {% set n=punten|length %}
 {% set kleuren=['#1c3060','#0074ca','#008388','#1e7546','#663e8e','#4b5d78'] %}
 <section class="doc-section">{{ kop(1,'Inleiding') }}
@@ -56,12 +80,14 @@
 <div class="pain"><span class="pain__label">Pijnpunt</span><p><strong>{{ p.kern }}</strong> {{ p.context }}</p></div>
 <h3>Wat AI kan doen</h3><ul class="doc-list">{% for titel,tekst in p.acties %}<li><strong>{{ titel }}</strong> {{ tekst }}</li>{% endfor %}</ul>
 <p class="tools"><span class="tools__label">Tools</span>{{ p.tools }}</p>
-{% if p.stappen %}<h3 class="pb-h">Processtappen en beslissingen</h3>
-{{ tabel(['Stap','Uitvoerder','Handeling','Vervolg'],p.stappen) }}{% endif %}
+{% set punt=loop.index %}
+{% for plan in p.plannen %}{{ planblad(punt,loop.index,plan) }}{% endfor %}
+{% if p.stappen %}<div class="qs-steps"><h3 class="pb-h">Processtappen en beslissingen</h3>
+{{ tabel(['Stap','Uitvoerder','Handeling','Vervolg'],p.stappen) }}</div>{% endif %}
 {% for regel in p.uitzonderingen %}<p>{{ regel }}</p>{% endfor %}
 {{ fig(p.flow,loop.index,p.bijschrift,'workflow') }}</section>{% endfor %}
 <section class="doc-section pb">{{ kop(n+3,'Prioriteiten op basis van impact en inspanning') }}
-<p>{{ afweging }}</p>{% for chart in matrices %}{{ fig(chart,n+1,'Impact en inspanning per oplossing','quad') }}{% endfor %}
+<p>{{ afweging }}</p>{% for chart in matrices %}{{ fig(chart,n+loop.index,'Impact en inspanning per oplossing','quad') }}{% endfor %}
 <details class="score-data"><summary>Scores per vak</summary>{{ scores|safe }}</details>
 <h3 class="pb-h">Alle oplossingen op volgorde</h3>
 <table class="doc-table prio"><thead><tr><th>#</th><th>Oplossing</th><th>Pijnpunt</th><th>Impact</th><th>Inspanning</th><th>Kwadrant</th></tr></thead><tbody>
@@ -69,7 +95,7 @@
 <section class="doc-section pb">{{ kop(n+4,'Voorgestelde volgorde') }}<p>{{ advies }}</p>
 <div class="steps">{% for titel,tekst in stappen %}<div class="step"><span class="step__num">{{ loop.index }}</span><div><strong>{{ titel }}</strong><p>{{ tekst }}</p></div></div>{% endfor %}</div>
 <div class="together"><h3>Adoptie en AI-geletterdheid</h3><p>{{ adoptie }}</p><h3>Keuzes bij de start</h3><ul class="doc-list">{% for k in keuzes %}<li>{{ k }}</li>{% endfor %}</ul></div></section>
-<section class="doc-section pb">{{ kop(n+5,'De Super Agent als fundament') }}<p>{{ fundament }}</p>{{ fig(agentbeeld,n+2,'De Super Agent en jullie systemen','sa') }}</section>
+<section class="doc-section pb">{{ kop(n+5,'De Super Agent als fundament') }}<p>{{ fundament }}</p>{{ fig(agentbeeld,n+(matrices|length)+1,'De Super Agent en jullie systemen','sa') }}</section>
 <section class="doc-section pb"><h3>Wat de Super Agent verbindt</h3>{% if koppelingen %}{{ tabel(['Werkgebied','Koppeling','Ondersteunt'],koppelingen) }}{% else %}<p>Bevestig eerst de benodigde systemen en toegangsrechten.</p>{% endif %}
 <div class="together"><h3>Waarom één Super Agent?</h3><div class="why">{% for titel,tekst in voordelen %}<div class="why__card"><strong>{{ titel }}</strong><p>{{ tekst }}</p></div>{% endfor %}</div></div></section>
 <section class="doc-section">{{ kop(n+6,'Conclusie') }}{% for p in conclusie %}<p>{{ p }}</p>{% endfor %}{{ link() }}</section>

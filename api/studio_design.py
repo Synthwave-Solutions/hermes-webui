@@ -14,7 +14,7 @@ import re
 from collections import Counter
 from datetime import date
 
-from api import org_structure, studio, studio_library, studio_portfolio, studio_roadmap
+from api import org_structure, studio, studio_library, studio_portfolio, studio_roadmap, studio_routing
 
 log = logging.getLogger(__name__)
 MAX_WEEK = studio_roadmap.MAX_WEEKS
@@ -397,7 +397,7 @@ def _registered(email):
         return []
     fields = ("type", "id", "name", "description", "available", "arch", "data_levels", "reliability", "cost_cents")
     return [dict({k: row[k] for k in fields if k in row}, allowed=True)
-            for row in entries if isinstance(row, dict) and row.get("type") in ("swarm", "cli", "connection")
+            for row in entries if isinstance(row, dict) and row.get("type") in ("swarm", "cli", "connection", "tool")
             and isinstance(row.get("users"), list) and email in row["users"]]
 
 
@@ -437,6 +437,9 @@ def accessible_catalog(view):
                 catalog.append(dict(type="scout" if scout else "task", id=ref, name=job.get("name") or ref,
                                     allowed=True, available=True))
         catalog.extend(_registered(view.email))
+        if hasattr(access, "grants"):
+            catalog.extend(studio_routing.live_tools(identity, access, policy,
+                           lambda route: enforce.evaluate_request(identity, "GET", route).allow))
     except Exception:
         log.warning("Studio capability lookup incomplete. Unverified resources excluded.")
     return catalog
@@ -446,8 +449,14 @@ def _kind(block, label):
     words = label.casefold()
     if block == "human" or re.search(r"\b(goedkeuren|ondertekenen|approve|sign off)\b", words):
         return "human", "Menselijke beslissing vereist"
+    if block in studio_routing.ADVISORY and block != "custom":
+        return block, studio_routing.WHY[block]
     if block == "connection":
         return block, "Gegevensuitwisseling met een extern systeem"
+    if re.search(r"\b(bot[ -]?screen|schermovername)\b", words):
+        return "screen", studio_routing.WHY["screen"]
+    if re.search(r"\bmcp\b", words):
+        return "mcp", studio_routing.WHY["mcp"]
     if re.search(r"\b(cli|command.line|opdrachtregel)\b", words):
         return "cli", "Controleer de geregistreerde adapter en toegestane parameters"
     if re.search(r"\b(monitor\w*|bewaak\w*|signaleer\w*|wijzigingen|afwijkingen|alerts?|changes|scout)\b", words):
@@ -455,6 +464,8 @@ def _kind(block, label):
     if (re.search(r"\b(parallel|onafhankelijke|independent)\b", words)
             and re.search(r"\b(combine\w*|bundel\w*|samenvoeg\w*|synthesi\w*|vergelijk\w*|merge)\b", words)):
         return "swarm", "Onafhankelijke deeltaken kunnen parallel met één gezamenlijke controle"
+    if block == "custom":
+        return block, studio_routing.WHY[block]
     return {"bot": ("bot", "Specialistische beoordeling met projectcontext"),
             "skill": ("skill", "Herbruikbare bewerking"),
             "task": ("task", "Herhaalde uitvoering met een vaste uitvoerder")}.get(
@@ -475,7 +486,7 @@ def _eligible(entry, sensitivity):
     return isinstance(levels, list) and sensitivity in studio.DATA_LEVELS and sensitivity in levels
 
 
-def _resources(doc, process, graph, catalog):
+def _resources(doc, process, graph, catalog, extra=()):
     """Rank approved candidates per step. Missing authority always requires review."""
     items = []
     for node, step in zip(graph["to_be"], process["to_be"], strict=True):
@@ -483,7 +494,8 @@ def _resources(doc, process, graph, catalog):
     for c in studio.clean_components((doc.get("playbook") or {}).get("components")):
         if c["include"] and not any(c["name"] == item[1] and c["type"] == item[2] for item in items):
             items.append(("component_" + c["key"], _text(c["name"] or c["key"]),
-                          c["type"], c.get("description", ""), [c.get("reuse")]))
+                          c["type"], c.get("description") or c.get("why", ""), [c.get("reuse"), c.get("provider")]))
+    items.extend(extra)
     result = []
     level = process.get("data_sensitivity")
     permitted = [c for c in catalog if _eligible(c, level)]
@@ -494,6 +506,8 @@ def _resources(doc, process, graph, catalog):
 
     for key, label, block, note, requested in items:
         kind, reason = _kind(block, f"{label} {note}")
+        if key.startswith("solution_") and kind != "human":
+            kind, reason = block, studio_routing.WHY[block]
         search = studio._stems(f"{label} {note}")
         exact = {name.casefold() for name in [label, *requested] if name}
         matches = []
@@ -501,7 +515,10 @@ def _resources(doc, process, graph, catalog):
             if kind == "human" or candidate.get("type") != kind:
                 continue
             name, ref = candidate["name"], candidate["id"]
-            similarity = studio._reuse_score(search, name.replace("-", " "))
+            similarity = studio_routing.match_score(search, name, f"{label} {note}")
+            if kind == "mcp":
+                # A server match alone cannot distinguish reading from deleting.
+                similarity = studio_routing.mcp_score(ref, f"{label} {note}")
             if name.casefold() in exact or ref.casefold() in exact:
                 similarity += 100
             if not similarity:
@@ -514,7 +531,7 @@ def _resources(doc, process, graph, catalog):
         if matches:
             action, name, ref = "reuse", matches[0][3], matches[0][4]
             reason += ". Beschikbaar voor hergebruik"
-        elif kind != "human" and (kind in ("cli", "connection", "swarm") or level not in ("internal", "public")):
+        elif kind != "human" and (kind in ("cli", "connection", "swarm", "screen", "mcp", "tool", "custom") or level not in ("internal", "public")):
             action = "review"
             reason += ". Controleer beschikbaarheid, rechten en dataclassificatie"
         result.append(dict(step_id=key, step=label, type=kind, name=name, ref=ref, action=action,
@@ -541,7 +558,26 @@ def generate(docs: list[dict], options: dict, catalog: list[dict], previous: dic
     process = studio.clean_process(doc.get("process"))
     graph = _graph(doc, process, options, previous.get("graph", {}))
     roadmap["document"] = studio_roadmap.clean_roadmap(dict(roadmap["document"], diagrams=_diagrams(graph)))
-    return dict(roadmap=roadmap, graph=graph, resources=_resources(doc, process, graph, catalog))
+    # Assign evidence to one solution only, even when multiple scans reuse local IDs.
+    resources = _resources(doc, process, graph, catalog)
+    index = 0
+    for source in active:
+        extra = []
+        for point in studio.clean_opportunities(source.get("opportunities")):
+            index += 1
+            for number, sol in enumerate(point["solutions"], 1):
+                execution = sol["execution"]
+                if not execution:
+                    continue
+                prefix = f"solution_{index}_{number}_"
+                extra.append((prefix + "role", sol["title"], sol["building_block"], "", []))
+                for k, tool in enumerate(execution["tools"]):
+                    extra.append((prefix + str(k), tool["name"], tool["type"], "", []))
+        # Never infer a companion scan's classification from the primary one.
+        if extra:
+            resources.extend(_resources({}, dict(process, to_be=[]), {"to_be":[]},
+                                        catalog if source is doc else [], extra))
+    return dict(roadmap=roadmap, graph=graph, resources=resources)
 
 
 def _check_legacy_links(view, document, catalog):

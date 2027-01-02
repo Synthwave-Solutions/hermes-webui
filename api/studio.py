@@ -34,6 +34,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from api import org_structure, studio_portfolio
+from api import studio_routing as routing
 from api.helpers import j
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,8 @@ logger = logging.getLogger(__name__)
 _LOCK = threading.RLock()
 _ID_RE = re.compile(r"^uc_[a-f0-9]{12}$")
 PHASES = ("discover", "design", "playbook", "build", "measure")
-BLOCKS = ("task", "skill", "bot", "human", "connection", "custom")
-COMPONENT_TYPES = ("bot", "task", "skill", "human", "connection")
+BLOCKS = tuple(routing.LABELS)
+COMPONENT_TYPES = BLOCKS
 MAX_TEXT = 6000
 
 
@@ -64,7 +65,7 @@ def _load(uc_id: str) -> dict:
     try:
         return json.loads(_path(uc_id).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise KeyError("Use case not found")
+        raise KeyError("Use case not found") from None
 
 
 def _changed() -> None:
@@ -159,6 +160,7 @@ def _clean_solution(s, opp_id, j, legacy=None) -> dict:
     return {"id": _txt(s.get("id"), 24) or f"{opp_id}s{j + 1}",
             "title": _txt(s.get("title") or legacy.get("title"), 140),
             "building_block": block,
+            "execution": routing.clean(s.get("execution"), _txt),
             "impact": _int(s.get("impact", legacy.get("impact", 3)), 1, 5),
             "effort": _int(s.get("effort", legacy.get("effort", 3)), 1, 5),
             "how": _txt(s.get("how") or legacy.get("why"), 300), "test": _txt(s.get("test"), 240)}
@@ -175,9 +177,9 @@ def clean_opportunities(items) -> list:
         raw = [s for s in (o.get("solutions") or []) if isinstance(s, dict) and _txt(s.get("title"))][:4]
         solutions = [_clean_solution(s, opp_id, j) for j, s in enumerate(raw)] or [_clean_solution({}, opp_id, 0, o)]
         seen = set()
-        for j, s in enumerate(solutions):
+        for position, s in enumerate(solutions):
             if s["id"] in seen or not s["id"].startswith(opp_id):
-                s["id"] = f"{opp_id}s{j + 1}"
+                s["id"] = f"{opp_id}s{position + 1}"
             seen.add(s["id"])
         out.append({"id": opp_id, "title": _txt(o.get("title"), 140), "goal": _txt(o.get("goal"), 120),
                     "evidence": _txt(o.get("evidence"), 240), "pain": _txt(o.get("pain") or o.get("title"), 200), "cause": _txt(o.get("cause"), 200),
@@ -248,7 +250,7 @@ def clean_process(raw) -> dict:
             if to_be:
                 row["building_block"] = s.get("building_block") if s.get("building_block") in BLOCKS else "human"
                 row["note"] = _txt(s.get("note"), 240)
-                row["reuse"] = [_txt(r, 120) for r in (s.get("reuse") or [])[:3]]
+                row["reuse"] = []  # Session-specific suggestions never become shared source data.
                 row["replaces"] = sorted({_int(n, 1, 20) for n in (s.get("replaces") or [])[:10]
                                           if str(n).strip().lstrip("-").isdigit() and int(n) > 0})
             else:
@@ -302,10 +304,12 @@ def clean_components(items) -> list:
             key = f"{key}-{len(out) + 1}"
         seen.add(key)
         row = {"key": key, "type": c["type"], "name": _txt(c.get("name"), 100), "include": c.get("include", True) is not False,
-               "reuse": _txt(c.get("reuse"), 120)}
-        if c["type"] == "task":
+               "reuse": ""}
+        if c["type"] in routing.ADVISORY:
+            row.update(why=_txt(c.get("why"), 300), provider=_txt(c.get("provider"), 100))
+        elif c["type"] == "task":
             per = c.get("per") if c.get("per") in ("run", "day", "week") else "run"
-            row.update({"schedule": _txt(c.get("schedule"), 60) or "0 8 * * 1",
+            row.update({"schedule": _txt(c.get("schedule"), 60) if "schedule" in c else "0 8 * * 1",
                         "prompt": str(c.get("prompt") or "")[:4000], "bot": _txt(c.get("bot"), 64).lower(),
                         "before_minutes": _int(c.get("before_minutes"), 0, 6000),
                         "review_minutes": _int(c.get("review_minutes"), 0, 6000), "per": per})
@@ -481,7 +485,7 @@ Vraag naar een recent concreet voorbeeld, de betrokkene, frequentie, uitzonderin
 Werk met de beschikbare notities, post-its of transcripties als brongegevens. Leid geen rechten af uit een systeemnaam.
 3. OPLOSSINGEN (1 tot 3 voorstellen per kans): concreet wat de Super Agent, een bot of een geplande taak doet.
    - building_block: task (geplande taak), skill (werkwijze), bot (vaste AI-collega), connection (koppeling),
-     human (blijft mens), custom (maatwerksoftware).
+     human, custom, scout, swarm, cli, mcp, screen of tool.
    - impact 1-5: bijdrage aan de KPI van het doel. effort 1-5: bouwen plus verandering voor het team.
    - how: in een zin hoe het werkt. test: het kleinste experiment om het te bewijzen (bijv. "een week lang
      concepten laten maken en vergelijken").
@@ -503,7 +507,7 @@ Je krijgt het doel, de kans, de gekozen oplossing en wat de persoon vertelt over
    worden, zoals Excel, Outlook, Exact), pain (het knelpunt in die stap, leeg als er geen is) en decision (true als
    er in die stap een menselijke beslissing valt).
 3. ZOALS HET WORDT (to_be): per stap step, actor (agent, mens of systeem), building_block (task, skill, bot,
-   human, connection, custom), minutes (genoemd handwerk per keer inclusief controle, anders null), replaces (nummers van de
+   human, connection, custom, scout, swarm, mcp, cli, screen, tool), minutes (genoemd handwerk per keer inclusief controle, anders null), replaces (nummers van de
    as_is-stappen die deze stap vervangt) en een korte note. Beslissingen blijven bij de mens: een stap met
    decision in as_is komt terug als stap voor een mens (human). De agent maakt concepten en verstuurt nooit zelf.
 4. DATA: data_sensitivity is public, internal, confidential of personal (persoonsgegevens) met data_note (waarom,
@@ -523,7 +527,7 @@ Nederlands, eenvoudige woorden. Alleen JSON:
  "metrics": [{"name": "...", "baseline": "...", "target": "..."}], "questions": ["..."]}"""
 
 PLAYBOOK = """Maak van het nieuwe proces een uitvoerbaar Playbook voor SynthPulse. Geef elke component een
-type (bot, task, skill, human of connection) en een korte name, plus de velden hieronder:
+type (bot, task, skill, human, connection, scout, swarm, mcp, cli, screen, tool of custom) en een korte name, plus de velden hieronder:
 - bot: alleen als het team een vaste AI-collega voor dit werk nodig heeft. Velden: name (bijv. "Debiteuren Bot"),
   description, instructions (de rol in de jij-vorm, wat hij wel en niet doet, verstuurt nooit zelf iets).
   Een task die door deze bot gedaan wordt, krijgt bot: <de name van de bot>.
@@ -545,6 +549,19 @@ Zet dit in het JSON-object naast components als "automation_plan": {"outcome": "
 Geef drie korte fasen en alleen de benodigde componenten (maximaal 7). Houd iedere instructie of skill onder 120 woorden. Antwoord uitsluitend met het JSON-object met automation_plan en components."""
 
 
+DISCOVER += routing.GUIDE + routing.PLAN
+DESIGN += routing.GUIDE + """
+Maak voor ieder gekozen hulpmiddel een eigen to_be-stap met de juiste building_block.
+Benoem in note de aanleiding, invoer, gekozen bewerking, uitvoer en reden. Geef de mens een aparte controlestap.
+"""
+PLAYBOOK += routing.GUIDE + """
+Scout, swarm, mcp, cli, screen, tool en custom zijn voorstellen voor de operator. Gebruik voor elk zijn eigen
+type in kleine letters plus name, provider en why (bewerking, benodigde rechten, bewijs en terugval).
+Geen taak aanmaken om een ander type te simuleren. Leg in dependencies vast wie elk middel activeert.
+Neem het concrete plan per pijnpunt over en scherp het aan op basis van de deepdive en de uitzonderingsroutes.
+"""
+
+
 def _ask_json(system: str, user: str) -> dict:
     """One structured model call through OmniRoute; raises RuntimeError."""
     import urllib.request
@@ -553,7 +570,7 @@ def _ask_json(system: str, user: str) -> dict:
 
     url = os.environ.get("OMNIROUTE_URL", "http://127.0.0.1:20128/v1/chat/completions")
     model = os.environ.get("SP_STUDIO_MODEL", "synthwave-auto")
-    body = json.dumps({"model": model, "temperature": 0.2, "max_tokens": 4800 if system == PLAYBOOK else 3000, "stream": False,
+    body = json.dumps({"model": model, "temperature": 0.2, "max_tokens": 7200 if system == DISCOVER else 4800, "stream": False,
                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
     headers = {"Content-Type": "application/json"}
     key = _omniroute_key()
@@ -621,40 +638,16 @@ def _reuse_score(words: set, name: str) -> float:
     return 0
 
 
-def _reuse_candidates(text: str, limit: int = 3) -> list[str]:
-    """Existing tasks and skills whose names fit ``text`` well."""
+def _reuse_candidates(text, candidates):
+    """Only rank names from the current reader's already scoped catalog."""
     words = _stems(text)
-    if not words:
-        return []
-    scored = []
-    try:
-        from api import value_tracking
-
-        for _profile, job in value_tracking.iter_store_jobs():
-            name = str(job.get("name") or "")
-            score = _reuse_score(words, name)
-            if score:
-                scored.append((score, "Taak: " + name))
-    except Exception:
-        pass
-    try:
-        from api.profiles import get_hermes_home_for_profile
-
-        skills_root = Path(get_hermes_home_for_profile("default")) / "skills"
-        for skill in skills_root.glob("*/*/SKILL.md"):
-            score = _reuse_score(words, skill.parent.name.replace("-", " "))
-            if score:
-                scored.append((score, "Skill: " + skill.parent.name))
-    except Exception:
-        pass
-    scored.sort(key=lambda s: -s[0])
-    out = []
-    for _s, label in scored:
-        if label not in out:
-            out.append(label)
-        if len(out) >= limit:
-            break
-    return out
+    scores = []
+    for item in candidates:
+        name = item["name"]
+        score = (routing.mcp_score(item["id"], text) if item["type"] == "mcp" else routing.match_score(words, name, text))
+        if score:
+            scores.append((-score, routing.LABELS[item["type"]] + ": " + _txt(name, 100)))
+    return [label for _, label in sorted(set(scores))[:3]]
 
 
 def run_step(view, body: dict) -> dict:
@@ -685,6 +678,10 @@ def run_step(view, body: dict) -> dict:
     previous_questions = (doc.get("process") or {}).get("questions") if step == "design" else doc.get("questions")
     if previous_questions:
         org_block += "Open vragen uit de vorige ronde (geen bronfeiten): " + json.dumps(previous_questions, ensure_ascii=False) + "\n"
+    from api import studio_design
+    catalog = studio_design.accessible_catalog(view)
+    sensitivity = (doc.get("process") or {}).get("data_sensitivity")
+    org_block += routing.prompt_context(catalog, sensitivity)
     if step == "discover":
         answer = _ask_json(DISCOVER, f"{org_block}Team: {team_name or 'onbekend'}\nWat de persoon vertelt:\n{history}")
         opps = clean_opportunities(answer.get("opportunities"))
@@ -706,12 +703,13 @@ def run_step(view, body: dict) -> dict:
         goal = next((g for g in doc.get("goals") or [] if g.get("name") == opp.get("goal")), {})
         answer = _ask_json(DESIGN, f"{org_block}Doel: {goal.get('name') or opp.get('goal') or '-'} (KPI: {goal.get('kpi') or '-'})\n"
                                    f"Kans: {opp['title']} (oorzaak: {opp.get('cause') or '-'})\n"
+                                   f"Uitvoeringsvoorstel: {json.dumps(sol.get('execution') or {}, ensure_ascii=False)}\n"
                                    f"Gekozen oplossing: {sol['title']} [{sol['building_block']}]. Hoe: {sol.get('how') or '-'}\n"
                                    f"Eerder verteld (ook gebruiken voor de nulmeting):\n{history or '-'}\n"
                                    f"Huidig proces volgens de persoon:\n{text or history}")
         for s in answer.get("to_be") or []:
-            if isinstance(s, dict) and s.get("building_block") in ("task", "skill", "bot"):
-                s["reuse"] = _reuse_candidates(s.get("step", "") + " " + sol["title"])
+            if isinstance(s, dict):
+                s.pop("reuse", None)
         answer["description"] = text
         process = clean_process(answer)
         b = process["baseline"]
@@ -737,6 +735,7 @@ def run_step(view, body: dict) -> dict:
         freq = process.get("frequency") or {}
         data = process.get("data_sensitivity") or "onbekend"
         answer = _ask_json(PLAYBOOK, f"{org_block}Kans: {opp.get('title')}\nOplossing: {sol.get('title')} (test: {sol.get('test') or '-'})\n"
+                                     f"Uitvoeringsvoorstel: {json.dumps(sol.get('execution') or {}, ensure_ascii=False)}\n"
                                      f"Team: {team_name or 'onbekend'}\nNieuw proces:\n{to_be}\n"
                                      f"Nulmeting: {b['minutes_before'] if b.get('minutes_before') is not None else '?'} minuten handwerk per keer, straks "
                                      f"{b['minutes_after'] if b.get('minutes_after') is not None else '?'}; {freq.get('count') or '?'} keer per {freq.get('per') or 'week'}\n"
@@ -746,13 +745,27 @@ def run_step(view, body: dict) -> dict:
                                      f"Extra wensen: {text or 'geen'}")
         components = answer.get("components") or []
         for c in components:
-            if isinstance(c, dict) and c.get("type") in ("task", "skill"):
-                c["reuse"] = (_reuse_candidates(str(c.get("name") or "")) or [""])[0]
+            if isinstance(c, dict):
+                c.pop("reuse", None)
+                if c.get("type") == "task" and not _txt(c.get("schedule")):
+                    c.update(include=False, schedule="")
         update(view, {"id": doc["id"], "components": components, "automation_plan": answer.get("automation_plan"), "phase": "playbook", "notes": notes + [
             {"role": "agent", "text": f"Bouwplan met {len(components)} onderdelen. Controleer en kies Droogrun.", "at": time.time()}]}, expected_revision=doc.get("updated_at"))
     else:
         raise ValueError("Unknown step")
-    return _load(doc["id"])
+    result = _load(doc["id"])
+    if step in ("design", "playbook"):
+        level = (result.get("process") or {}).get("data_sensitivity")
+        def candidates(kind):
+            return [r for r in catalog if r["type"] == kind and studio_design._eligible(r, level)]
+        if step == "design":
+            for row in result["process"]["to_be"]:
+                if row["building_block"] != "human":
+                    row["reuse"] = _reuse_candidates(row["step"] + " " + sol["title"], candidates(row["building_block"]))
+        else:
+            for c in result["playbook"]["components"]:
+                c["reuse"] = (_reuse_candidates(c["name"], candidates(c["type"])) or [""])[0]
+    return result
 
 
 # ── HTTP ─────────────────────────────────────────────────────────────────────
@@ -802,7 +815,7 @@ def handle_get(handler, parsed) -> bool:
             return True
         doc = _load((parse_qs(parsed.query or "").get("id") or [""])[0])
         if not _visible(view, doc):
-            raise KeyError("Use case not found")
+            raise KeyError("Use case not found") from None
         j(handler, dict(doc, editable=_editable(view, doc), deletable=_deletable(view, doc)))
     except KeyError as e:
         j(handler, {"error": str(e).strip("'")}, status=404)

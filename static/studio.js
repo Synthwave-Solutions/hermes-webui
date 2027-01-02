@@ -68,7 +68,7 @@
     as_is: 'Zoals het nu gaat', to_be: 'Zoals het wordt', metrics: 'Succesmetingen', reuse: 'Bestaat al',
     bl_title: 'Nulmeting', bl_freq: 'Hoe vaak', bl_freq_unknown: 'nog bepalen', bl_min: 'Handwerk per keer', bl_hours: 'Uren per week', freq_day: 'per dag', freq_week: 'per week', freq_month: 'per maand', decision: 'Beslissing', replaces: 'Vervangt stap', data: 'Data', d_public: 'Openbaar', d_internal: 'Intern', d_confidential: 'Vertrouwelijk', d_personal: 'Persoonsgegevens', open_q: 'Nog nodig voor het bouwen',
     a_bot: 'Nieuwe bot, alleen voor jou zichtbaar, werkt voor het team', instructions: 'Instructies', live: 'Live praten', live_stop: 'Stop live', live_on: 'Live gesprek met de Super Agent: hij vult het werkvlak terwijl je praat. Wat je zegt komt ook in het tekstvak.', open_work: 'Open werk', conn_ok: 'Al verbonden', conn_req: 'Aangevraagd bij beheer', conn_none: 'Niet in de catalogus; vraag het aan via Verbindingen',
-    b_task: 'Geplande taak', b_skill: 'Skill', b_bot: 'Bot', b_human: 'Blijft mens', b_connection: 'Koppeling', b_custom: 'Maatwerk',
+    b_scout:'Scout', b_swarm:'Swarm', b_screen:'Bot Screen', b_cli:'CLI', b_mcp:'MCP', b_tool:'Tool', advisory:'Voorstel · controleer rechten en richt dit apart in. Studio activeert dit niet.', b_task: 'Geplande taak', b_skill: 'Skill', b_bot: 'Bot', b_human: 'Blijft mens', b_connection: 'Koppeling', b_custom: 'Maatwerk',
     include: 'Meenemen', name: 'Naam', schedule: 'Ritme (cron)', prompt: 'Opdracht', before: 'Min. eerst', now: 'Min. nu', per: 'Per',
     per_run: 'keer', per_day: 'dag', per_week: 'week', description: 'Beschrijving', content: 'Werkwijze', who: 'Wie', what: 'Wat',
     provider: 'Systeem', save: 'Opslaan', saved: 'Opgeslagen', regenerate: 'Opnieuw voorstellen',
@@ -145,7 +145,7 @@
     as_is: 'As it is', to_be: 'As it will be', metrics: 'Success measures', reuse: 'Already exists',
     bl_title: 'Baseline', bl_freq: 'How often', bl_freq_unknown: 'to be determined', bl_min: 'Manual work per run', bl_hours: 'Hours per week', freq_day: 'per day', freq_week: 'per week', freq_month: 'per month', decision: 'Decision', replaces: 'Replaces step', data: 'Data', d_public: 'Public', d_internal: 'Internal', d_confidential: 'Confidential', d_personal: 'Personal data', open_q: 'Still needed to build',
     a_bot: 'New bot, visible to you only, works for the team', instructions: 'Instructions', live: 'Talk live', live_stop: 'Stop live', live_on: 'Live conversation with the Super Agent: it fills the canvas while you talk. What you say also lands in the text box.', open_work: 'Open work', conn_ok: 'Already connected', conn_req: 'Requested from admins', conn_none: 'Not in the catalogue; request it in Connections',
-    b_task: 'Scheduled task', b_skill: 'Skill', b_bot: 'Bot', b_human: 'Stays human', b_connection: 'Connection', b_custom: 'Custom',
+    b_scout:'Scout', b_swarm:'Swarm', b_screen:'Bot Screen', b_cli:'CLI', b_mcp:'MCP', b_tool:'Tool', advisory:'Proposal · verify permissions and configure separately. Studio will not activate it.', b_task: 'Scheduled task', b_skill: 'Skill', b_bot: 'Bot', b_human: 'Stays human', b_connection: 'Connection', b_custom: 'Custom',
     include: 'Include', name: 'Name', schedule: 'Rhythm (cron)', prompt: 'Instruction', before: 'Min. before', now: 'Min. now', per: 'Per',
     per_run: 'run', per_day: 'day', per_week: 'week', description: 'Description', content: 'Way of working', who: 'Who', what: 'What',
     provider: 'System', save: 'Save', saved: 'Saved', regenerate: 'Propose again',
@@ -564,7 +564,11 @@
     const d = new Date(2024, 0, 7 + (+m[4] % 7)).toLocaleDateString(lang() === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'long' });
     return w('cron_week', { d, t });
   }
+  const advisory = c => ['swarm','scout','screen','mcp','cli','tool','custom'].includes(c.type);
   function compHtml(c, i){
+    if (advisory(c)) return `<div class="st-comp om-card"><div class="st-comp-head">${block(c.type)}<strong>${H(c.name)}</strong></div>
+      <p>${H([c.provider,c.why].filter(Boolean).join(' · '))}</p>
+      <p class="om-small">${H(w('advisory'))}</p></div>`;
     const f = (k, label, type, extra) => `<label class="om-field">${H(label)}<input data-st-f="${k}" data-i="${i}" ${type ? 'type="' + type + '"' : ''} value="${H(c[k] ?? '')}" ${extra || ''}></label>`;
     let fields = '';
     if (c.type === 'task') fields = f('name', w('name')) + `<label class="om-field">${H(w('schedule'))}<input data-st-f="schedule" data-i="${i}" value="${H(c.schedule ?? '')}"><span class="st-cron" data-st-cron aria-live="polite">${H(cronText(c.schedule))}</span></label>` + f('before_minutes', w('before'), 'number', 'min="0"') + f('review_minutes', w('now'), 'number', 'min="0"')
@@ -593,7 +597,9 @@
       <div class="om-value-actions"><button type="button" class="sm-btn" data-st-save-playbook>${H(w('save'))}</button><button type="button" class="sm-btn" data-st-make-playbook ${St.busy ? 'disabled' : ''}>${H(w('regenerate'))}</button><button type="button" class="sm-btn primary" data-st-goto="build">${H(w('next_build'))}</button></div>`;
   }
   function buildHtml(doc){
-    const comps = ((doc.playbook || {}).components || []).filter(c => c.include);
+    const comps = ((doc.playbook || {}).components || []).filter(c => c.include && !advisory(c));
+    if (!comps.length && (doc.playbook?.components || []).some(advisory))
+      return `<h3>${H(w('dry_title'))}</h3><p>${H(w('advisory'))}</p>`;
     const log = {};
     for (const b of doc.build_log || []) log[b.key] = b;
     const done = (doc.build_log || []).length > 0;
@@ -770,7 +776,7 @@
   async function runBuild(){
     const doc = St.doc;
     const order = { bot: 0, skill: 1, task: 2, human: 3, connection: 4 };
-    const comps = ((doc.playbook || {}).components || []).filter(c => c.include).sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
+    const comps = ((doc.playbook || {}).components || []).filter(c => c.include && !advisory(c)).sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
     St.building = true; render();
     const log = [];
     const botSlugs = {};

@@ -70,6 +70,7 @@ def render(result, skill, assets, score_table, uri):
                 acties=actions
                 or [["Eerste stap", "Werk een voorstel uit met de proceseigenaar."]],
                 tools=tools,
+                plannen=source.get("plans") or [],
                 apps=list(logos),
                 stappen=[
                     [
@@ -133,6 +134,29 @@ def render(result, skill, assets, score_table, uri):
     .doc .doc-table th{overflow-wrap:normal}.doc .doc-table td{word-break:normal}
     .doc .together,.doc .why{break-inside:avoid}
     .doc .tag{white-space:normal}.doc .ovt-grid{break-inside:auto}
+    .doc .qs-steps table{table-layout:fixed}
+    .doc .qs-steps th:first-child{width:9%}
+    .doc .qs-steps th:nth-child(2){width:25%}
+    .doc .qs-steps th:nth-child(3){width:39%}
+    .doc .qs-steps td:nth-child(2){overflow-wrap:break-word}
+    .doc .qs-steps tr,.doc .qs-plan tr,.doc .qs-plan li{break-inside:avoid}
+    .doc .qs-plan{break-before:page}
+    .doc .qs-plan .qs-status{font:700 12px Montserrat,sans-serif;color:#075985;
+        letter-spacing:.06em;text-transform:uppercase;break-after:avoid}
+    .doc .qs-plan h3{margin:10px 0 15px;font-size:23px}
+    .doc .qs-plan h4{font:700 16px Montserrat,sans-serif;margin:20px 0 8px;break-after:avoid}
+    .doc .qs-plan .qs-action{padding:14px 18px;background:#e7f5ff;border-left:4px solid #009dff;
+        border-radius:0 10px 10px 0;break-inside:avoid}
+    .doc .qs-plan .qs-action p{margin:6px 0 0}
+    .doc .qs-plan .doc-table{table-layout:fixed}
+    .doc .qs-plan .doc-table th:first-child{width:26%}
+    .doc .qs-plan .doc-table td:first-child{font-weight:700;color:#0f172a}
+    .doc .qs-plan .doc-table td{font-size:15px;line-height:1.55;padding:9px 13px}
+    .doc .qs-plan .doc-list{margin-top:5px}
+    .doc .qs-plan .doc-list li{margin:3px 0}
+    .doc .qs-plan .qs-resources{break-inside:avoid}
+    .doc figure.workflow img{max-height:228mm}
+    .doc figure.workflow figcaption{break-before:avoid}
     @media print{.score-data{display:none}}
     """
     template = Environment(autoescape=True, undefined=StrictUndefined).from_string(
